@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
@@ -41,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -49,6 +49,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -66,11 +67,15 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.repository.AiChatMessage
+import com.example.i18n.AppLanguage
+import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAppStrings
+import com.example.i18n.stringsFor
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.GlassPill
 import com.example.ui.components.ZavioMood
@@ -80,13 +85,12 @@ import com.example.ui.components.ZavioStatusCompanionPill
 import com.example.ui.components.ZavioTypingDotsWave
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedGlassBg
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassBorderDim
-import com.example.ui.theme.GlassFillLight
+import com.example.ui.theme.GamePulseTheme
+import com.example.ui.theme.NeonRose
 import com.example.ui.theme.SunsetAmber
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ZavioTheme
+import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -94,12 +98,15 @@ fun AiDiscoveryScreen(
     messages: List<AiChatMessage>,
     isReplying: Boolean,
     buildingCardMessageId: String?,
+    userName: String = "",
     onSendMessage: (String) -> Unit,
+    onRetryMessage: (messageId: String, prompt: String) -> Unit = { _, prompt -> onSendMessage(prompt) },
     onBuildInlineDossier: (messageId: String, gameTitle: String) -> Unit,
     onOpenGameDetail: (String) -> Unit,
     onBack: (() -> Unit)? = null
 ) {
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val density = LocalDensity.current
@@ -133,13 +140,14 @@ fun AiDiscoveryScreen(
         val (aiMood, aiMoodLabel) = when {
             isReplying -> ZavioMood.WILDCARD to (if (strings.isArabic) "يتحقق ويكتب..." else "Fact-Checking...")
             buildingCardMessageId != null -> ZavioMood.STORYWEAVER to (if (strings.isArabic) "يجهز الملف" else "Building Card")
+            messages.lastOrNull()?.isError == true -> ZavioMood.ANCHOR to (if (strings.isArabic) "تعذر الاتصال" else "Offline / Retry")
             messages.lastOrNull()?.attachedDossier != null -> ZavioMood.SUNBEAM to (if (strings.isArabic) "تم التجهيز" else "Ready")
             else -> ZavioMood.STARGAZER to (if (strings.isArabic) "بحث موثق" else "Verified AI")
         }
 
-        // Modern Pinned Conversational Header
+        // Modern Pinned Conversational Header (unified ZAVIO / زافيو branding)
         Surface(
-            color = Color(0xEC0C0C11),
+            color = palette.surfaceFrosted,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -153,15 +161,15 @@ fun AiDiscoveryScreen(
                 if (onBack != null) {
                     Surface(
                         shape = CircleShape,
-                        color = ElevatedGlassBg,
-                        border = BorderStroke(0.75.dp, GlassBorderDim),
-                        modifier = Modifier.size(44.dp)
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, palette.borderDim),
+                        modifier = Modifier.size(48.dp)
                     ) {
                         IconButton(onClick = onBack) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = strings.backLabel,
-                                tint = TextPrimary
+                                tint = palette.textPrimary
                             )
                         }
                     }
@@ -169,9 +177,9 @@ fun AiDiscoveryScreen(
                 ZavioMoodMascot(mood = aiMood, size = 38.dp)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (strings.isArabic) "مساعد زافيو الذكي" else "ZAVIO AI Intelligence",
+                        text = strings.appName,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -188,7 +196,7 @@ fun AiDiscoveryScreen(
                         Text(
                             text = if (strings.isArabic) "مدعوم بالبحث المباشر لتجنب المعلومات الوهمية" else "Live Search Grounded • Zero Hallucinations",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -201,9 +209,9 @@ fun AiDiscoveryScreen(
             }
         }
 
-        HorizontalDivider(color = GlassBorderDim.copy(alpha = 0.6f))
+        HorizontalDivider(color = palette.borderDim.copy(alpha = 0.6f))
 
-        // Conversational Stream (reverseLayout = true anchors newest replies cleanly above composer)
+        // Conversational Stream
         val reversed = remember(messages) { messages.asReversed() }
         LazyColumn(
             state = listState,
@@ -222,22 +230,32 @@ fun AiDiscoveryScreen(
                         isBuildingCard = buildingCardMessageId == msg.id,
                         buildCardLabel = strings.aiBuildCardBtn,
                         openCardLabel = strings.aiViewCardBtn,
+                        onRetry = { prompt -> onRetryMessage(msg.id, prompt) },
                         onBuildCard = { title -> onBuildInlineDossier(msg.id, title) },
                         onOpenGame = onOpenGameDetail
                     )
                 }
             }
 
-            // Sleek Hero Intro & Starter Prompts at Top of Thread
             item(key = "ai_welcome_header") {
+                val personalizedWelcome = remember(strings.aiChatWelcome, userName, strings.isArabic) {
+                    val clean = userName.trim()
+                    if (clean.isBlank()) {
+                        strings.aiChatWelcome
+                    } else if (strings.isArabic) {
+                        "أهلاً يا $clean! اسألني عن أي لعبة وسأرد عليك بإجابات سريعة ومختصرة."
+                    } else {
+                        "Hey $clean! Ask me about any game worldwide for quick, concise answers."
+                    }
+                }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
                     modifier = Modifier.padding(bottom = 6.dp)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = Color(0xFF14151D),
-                        border = BorderStroke(0.75.dp, GlassBorderDim),
+                        color = palette.surfaceCard,
+                        border = BorderStroke(0.75.dp, palette.borderDim),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -253,7 +271,7 @@ fun AiDiscoveryScreen(
                                     Text(
                                         text = strings.aiDiscoveryTitle,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary
+                                        color = palette.textPrimary
                                     )
                                     Text(
                                         text = strings.verifiedFactBadge,
@@ -263,9 +281,9 @@ fun AiDiscoveryScreen(
                                 }
                             }
                             Text(
-                                text = strings.aiChatWelcome,
+                                text = personalizedWelcome,
                                 style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 21.sp),
-                                color = TextSecondary
+                                color = palette.textSecondary
                             )
                         }
                     }
@@ -298,7 +316,7 @@ fun AiDiscoveryScreen(
                                         Text(
                                             text = prompt,
                                             style = MaterialTheme.typography.labelLarge,
-                                            color = TextPrimary
+                                            color = palette.textPrimary
                                         )
                                     }
                                 }
@@ -309,13 +327,13 @@ fun AiDiscoveryScreen(
             }
         }
 
-        // Modern Floating Pill Composer (ONLY this rises with IME!)
+        // Modern Floating Pill Composer
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color(0xEE09090D), Color(0xFF09090D))
+                        listOf(Color.Transparent, palette.background.copy(alpha = 0.94f), palette.background)
                     )
                 )
                 .navigationBarsPadding()
@@ -329,10 +347,10 @@ fun AiDiscoveryScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(28.dp),
-                color = Color(0xFF171822),
+                color = palette.surfaceCard,
                 border = BorderStroke(
                     1.dp,
-                    if (inputText.isNotBlank()) ElectricCyan.copy(alpha = 0.45f) else GlassBorderDim
+                    if (inputText.isNotBlank()) ElectricCyan.copy(alpha = 0.50f) else palette.borderDim
                 ),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -353,7 +371,7 @@ fun AiDiscoveryScreen(
                             Text(
                                 text = strings.aiChatHint,
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = TextSecondary,
+                                color = palette.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -361,7 +379,7 @@ fun AiDiscoveryScreen(
                         BasicTextField(
                             value = inputText,
                             onValueChange = { inputText = it },
-                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                            textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.textPrimary),
                             cursorBrush = SolidColor(ElectricCyan),
                             maxLines = 4,
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
@@ -383,13 +401,13 @@ fun AiDiscoveryScreen(
                     val canSend = inputText.isNotBlank() && !isReplying
                     Box(
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(48.dp)
                             .clip(CircleShape)
                             .background(
                                 if (canSend) {
                                     Brush.linearGradient(listOf(ElectricCyan, Color(0xFF1D6CE0)))
                                 } else {
-                                    Brush.linearGradient(listOf(ElevatedGlassBg, ElevatedGlassBg))
+                                    Brush.linearGradient(listOf(palette.surfaceElevated, palette.surfaceElevated))
                                 }
                             )
                             .clickable(enabled = canSend) {
@@ -410,7 +428,7 @@ fun AiDiscoveryScreen(
                             Icon(
                                 imageVector = Icons.Rounded.ArrowUpward,
                                 contentDescription = strings.sendReply,
-                                tint = if (canSend) Color.White else TextSecondary,
+                                tint = if (canSend) Color.White else palette.textSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -428,9 +446,11 @@ private fun ModernAiChatBubble(
     isBuildingCard: Boolean,
     buildCardLabel: String,
     openCardLabel: String,
+    onRetry: (String) -> Unit,
     onBuildCard: (String) -> Unit,
     onOpenGame: (String) -> Unit
 ) {
+    val palette = ZavioTheme.colors
     if (message.isUser) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -468,7 +488,11 @@ private fun ModernAiChatBubble(
             verticalAlignment = Alignment.Top
         ) {
             ZavioMoodMascot(
-                mood = if (message.text.isBlank()) ZavioMood.WILDCARD else ZavioMood.STARGAZER,
+                mood = when {
+                    message.isError -> ZavioMood.ANCHOR
+                    message.text.isBlank() -> ZavioMood.WILDCARD
+                    else -> ZavioMood.STARGAZER
+                },
                 size = 30.dp,
                 modifier = Modifier.padding(top = 4.dp)
             )
@@ -480,8 +504,11 @@ private fun ModernAiChatBubble(
                     bottomStart = 5.dp,
                     bottomEnd = 20.dp
                 ),
-                color = Color(0xFF161721),
-                border = BorderStroke(0.75.dp, GlassBorderDim),
+                color = if (message.isError) NeonRose.copy(alpha = 0.08f) else palette.surfaceCard,
+                border = BorderStroke(
+                    0.75.dp,
+                    if (message.isError) NeonRose.copy(alpha = 0.45f) else palette.borderDim
+                ),
                 modifier = Modifier.weight(1f, fill = false)
             ) {
                 Column(
@@ -495,7 +522,7 @@ private fun ModernAiChatBubble(
                         ) {
                             ZavioTypingDotsWave(dotColor = ElectricCyan)
                             Text(
-                                text = if (isArabic) "يتحقق من المصادر الرسمية..." else "Verifying official sources...",
+                                text = if (isArabic) "يتحقق ويكتب رداً مختصراً..." else "Preparing concise reply...",
                                 style = MaterialTheme.typography.labelLarge,
                                 color = ElectricCyan
                             )
@@ -510,24 +537,54 @@ private fun ModernAiChatBubble(
                         Text(
                             text = message.text,
                             style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp),
-                            color = TextPrimary
+                            color = if (message.isError) NeonRose else palette.textPrimary
                         )
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_zavio_vault_shield),
-                                contentDescription = null,
-                                tint = EmeraldPulse,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = if (isArabic) "زافيو • بحث موثق" else "ZAVIO • Grounded Search",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EmeraldPulse.copy(alpha = 0.85f)
-                            )
+                        if (message.isError && !message.retryPrompt.isNullOrBlank()) {
+                            Surface(
+                                shape = CircleShape,
+                                color = ElectricCyan.copy(alpha = 0.14f),
+                                border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { onRetry(message.retryPrompt) }
+                                    .testTag("ai_retry_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        tint = ElectricCyan,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (isArabic) "إعادة المحاولة" else "Retry",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.textPrimary
+                                    )
+                                }
+                            }
+                        } else {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_zavio_vault_shield),
+                                    contentDescription = null,
+                                    tint = EmeraldPulse,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = if (isArabic) "زافيو • بحث موثق" else "ZAVIO • Grounded Search",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = EmeraldPulse.copy(alpha = 0.85f)
+                                )
+                            }
                         }
                     }
 
@@ -535,7 +592,7 @@ private fun ModernAiChatBubble(
                     if (attached != null) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = ElevatedGlassBg,
+                            color = palette.surfaceElevated,
                             border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -552,7 +609,7 @@ private fun ModernAiChatBubble(
                                     Text(
                                         text = attached.title,
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary,
+                                        color = palette.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -565,9 +622,9 @@ private fun ModernAiChatBubble(
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = "${String.format("%.1f", attached.rating)} • ${attached.genre}",
+                                            text = "${String.format(Locale.US, "%.1f", attached.rating)} • ${attached.genre}",
                                             style = MaterialTheme.typography.labelMedium,
-                                            color = TextSecondary
+                                            color = palette.textSecondary
                                         )
                                     }
                                 }
@@ -612,7 +669,7 @@ private fun ModernAiChatBubble(
                                 Text(
                                     text = "$buildCardLabel: $gameTitle",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = TextPrimary,
+                                    color = palette.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -621,6 +678,27 @@ private fun ModernAiChatBubble(
                     }
                 }
             }
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun AiDiscoveryPreview() {
+    GamePulseTheme(isArabic = true, isDarkTheme = true) {
+        CompositionLocalProvider(
+            LocalAppStrings provides stringsFor(AppLanguage.ARABIC),
+            LocalAppLanguage provides AppLanguage.ARABIC
+        ) {
+            AiDiscoveryScreen(
+                messages = emptyList(),
+                isReplying = false,
+                buildingCardMessageId = null,
+                userName = "لاعب",
+                onSendMessage = {},
+                onBuildInlineDossier = { _, _ -> },
+                onOpenGameDetail = {}
+            )
         }
     }
 }

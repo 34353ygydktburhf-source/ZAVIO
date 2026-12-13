@@ -32,8 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Leaderboard
 import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -56,18 +57,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedGlassBg
-import com.example.ui.theme.GlassBorderBright
-import com.example.ui.theme.GlassBorderDim
-import com.example.ui.theme.GlassFillDark
-import com.example.ui.theme.GlassFillLight
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.SunsetAmber
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ZavioTheme
 
 /**
- * Calm, refined iOS dark canvas without loud neon blobs.
+ * Calm, refined adaptive canvas responding cleanly to Dark & Light themes.
  */
 @Composable
 fun AmbientLiquidGlassBackground(
@@ -76,15 +69,16 @@ fun AmbientLiquidGlassBackground(
     @Suppress("UNUSED_PARAMETER") accentSecondary: Color = ElectricCyan,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val palette = ZavioTheme.colors
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color(0xFF0E0E13),
-                        ObsidianBg,
-                        ObsidianBg
+                        palette.backgroundTop,
+                        palette.background,
+                        palette.background
                     )
                 )
             ),
@@ -93,22 +87,28 @@ fun AmbientLiquidGlassBackground(
 }
 
 /**
- * Clean iOS surface card used selectively for cards/forms that genuinely need a container.
- * Uses a quiet hairline border instead of neon outlines.
+ * Clean surface card with adaptive hairline border and dark/light surface contrast.
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(22.dp),
-    tintColor: Color = GlassFillLight,
-    borderHighlight: Color = GlassBorderDim,
+    tintColor: Color? = null,
+    borderHighlight: Color? = null,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
-    val resolvedFill = if (tintColor == GlassFillLight) GlassFillLight else tintColor
-    val resolvedBorder = if (borderHighlight == GlassBorderBright) GlassBorderDim else borderHighlight.copy(alpha = 0.35f)
+    val palette = ZavioTheme.colors
+    val resolvedFill = tintColor ?: palette.surfaceCard
+    val resolvedBorder = borderHighlight?.copy(alpha = 0.38f) ?: palette.borderDim
+    val elevationModifier = if (!palette.isDark && tintColor == null) {
+        Modifier.shadow(2.dp, shape, ambientColor = Color.Black.copy(alpha = 0.06f), spotColor = Color.Black.copy(alpha = 0.06f))
+    } else {
+        Modifier
+    }
     val baseModifier = modifier
+        .then(elevationModifier)
         .clip(shape)
         .background(resolvedFill)
         .border(width = 0.75.dp, color = resolvedBorder, shape = shape)
@@ -124,17 +124,18 @@ fun GlassPill(
     text: String,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    accentColor: Color = ElectricCyan,
+    accentColor: Color = ZavioTheme.colors.accentBlue,
     selected: Boolean = false,
     onClick: (() -> Unit)? = null
 ) {
+    val palette = ZavioTheme.colors
     val bgColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.16f) else ElevatedGlassBg,
+        targetValue = if (selected) accentColor.copy(alpha = if (palette.isDark) 0.16f else 0.12f) else palette.surfaceElevated,
         animationSpec = spring(),
         label = "pill_bg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.55f) else GlassBorderDim,
+        targetValue = if (selected) accentColor.copy(alpha = 0.55f) else palette.borderDim,
         animationSpec = spring(),
         label = "pill_border"
     )
@@ -156,7 +157,7 @@ fun GlassPill(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (selected) accentColor else TextSecondary,
+                    tint = if (selected) accentColor else palette.textSecondary,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(Modifier.width(6.dp))
@@ -164,7 +165,7 @@ fun GlassPill(
             Text(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
-                color = if (selected) TextPrimary else TextSecondary,
+                color = if (selected) palette.textPrimary else palette.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -180,6 +181,7 @@ fun GlassPageHeader(
     backContentDescription: String = "Back",
     trailingContent: @Composable (RowScope.() -> Unit)? = null
 ) {
+    val palette = ZavioTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -190,8 +192,8 @@ fun GlassPageHeader(
         if (onBack != null) {
             Surface(
                 shape = CircleShape,
-                color = ElevatedGlassBg,
-                border = BorderStroke(0.75.dp, GlassBorderDim),
+                color = palette.surfaceElevated,
+                border = BorderStroke(0.75.dp, palette.borderDim),
                 modifier = Modifier
                     .size(48.dp)
                     .testTag("back_button")
@@ -200,7 +202,7 @@ fun GlassPageHeader(
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = backContentDescription,
-                        tint = TextPrimary
+                        tint = palette.textPrimary
                     )
                 }
             }
@@ -210,7 +212,7 @@ fun GlassPageHeader(
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineMedium,
-                color = TextPrimary,
+                color = palette.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -218,7 +220,7 @@ fun GlassPageHeader(
                 Text(
                     text = subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -240,11 +242,12 @@ fun GlassPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector? = null,
-    accentGradient: List<Color> = listOf(ElectricCyan, ElectricCyan),
+    accentGradient: List<Color> = listOf(ZavioTheme.colors.accentBlue, ZavioTheme.colors.accentBlue),
     enabled: Boolean = true
 ) {
-    val bgColor = if (enabled) accentGradient.first() else Color(0xFF2C2C34)
-    val contentColor = if (enabled) Color.White else TextSecondary
+    val palette = ZavioTheme.colors
+    val bgColor = if (enabled) accentGradient.first() else palette.disabledBg
+    val contentColor = if (enabled) Color.White else palette.textSecondary
 
     Box(
         modifier = modifier
@@ -285,7 +288,7 @@ enum class MainNavTab(
     val icon: ImageVector
 ) {
     HOME("home", Icons.Rounded.Home),
-    CHARTS("charts", Icons.Rounded.Leaderboard),
+    COMMUNITY("community", Icons.Rounded.Forum),
     AI_HUB("ai_search", Icons.Rounded.AutoAwesome),
     FAVORITES("favorites", Icons.Rounded.Favorite)
 }
@@ -301,6 +304,7 @@ fun FloatingGlassNavBar(
     isStoreSelected: Boolean = false,
     unreadDeveloperCount: Int = 0
 ) {
+    val palette = ZavioTheme.colors
     val tabs = MainNavTab.entries
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }
 
@@ -312,15 +316,21 @@ fun FloatingGlassNavBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Floating iOS Frosted Glass Bottom Pill with Smooth Sliding Selection Indicator
+        // Floating Frosted Bottom Pill with Smooth Sliding Selection Indicator
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
+                .shadow(
+                    elevation = if (palette.isDark) 0.dp else 10.dp,
+                    shape = RoundedCornerShape(32.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.08f),
+                    spotColor = Color.Black.copy(alpha = 0.08f)
+                )
                 .clip(RoundedCornerShape(32.dp))
-                .background(GlassFillDark)
+                .background(palette.navBarFill)
                 .border(
                     width = 0.75.dp,
-                    color = Color.White.copy(alpha = 0.14f),
+                    color = palette.borderBright,
                     shape = RoundedCornerShape(32.dp)
                 )
                 .padding(horizontal = 6.dp, vertical = 5.dp)
@@ -343,7 +353,7 @@ fun FloatingGlassNavBar(
                         .width(slotWidth)
                         .height(52.dp)
                         .clip(RoundedCornerShape(26.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
+                        .background(palette.navBarIndicator)
                 )
             }
 
@@ -355,7 +365,7 @@ fun FloatingGlassNavBar(
                 tabs.forEach { tab ->
                     val selected = currentRoute == tab.route
                     val tint by animateColorAsState(
-                        targetValue = if (selected) TextPrimary else TextSecondary,
+                        targetValue = if (selected) palette.textPrimary else palette.textSecondary,
                         animationSpec = spring(),
                         label = "tab_tint"
                     )
@@ -400,20 +410,30 @@ fun FloatingGlassNavBar(
             }
         }
 
-        // Detached Circular Store Button on trailing edge (replaces Search here)
+        // Detached Circular Store Button on trailing edge
         val storeBorderColor by animateColorAsState(
-            targetValue = if (isStoreSelected) ElectricCyan.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.14f),
+            targetValue = if (isStoreSelected) palette.accentBlue.copy(alpha = 0.75f) else palette.borderBright,
             animationSpec = spring(),
             label = "store_btn_border"
         )
         val storeBgColor by animateColorAsState(
-            targetValue = if (isStoreSelected) ElectricCyan.copy(alpha = 0.26f) else GlassFillDark,
+            targetValue = if (isStoreSelected) {
+                palette.accentBlue.copy(alpha = if (palette.isDark) 0.28f else 0.16f)
+            } else {
+                palette.navBarFill
+            },
             animationSpec = spring(),
             label = "store_btn_bg"
         )
         Box(
             modifier = Modifier
                 .size(56.dp)
+                .shadow(
+                    elevation = if (palette.isDark) 0.dp else 10.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.08f),
+                    spotColor = Color.Black.copy(alpha = 0.08f)
+                )
                 .clip(CircleShape)
                 .background(storeBgColor)
                 .border(
@@ -429,7 +449,7 @@ fun FloatingGlassNavBar(
                 Icon(
                     imageVector = Icons.Rounded.Storefront,
                     contentDescription = storeLabel,
-                    tint = if (isStoreSelected) Color.White else TextPrimary,
+                    tint = if (isStoreSelected) palette.accentBlue else palette.textPrimary,
                     modifier = Modifier.size(24.dp)
                 )
                 if (unreadDeveloperCount > 0) {
@@ -438,7 +458,7 @@ fun FloatingGlassNavBar(
                             .align(Alignment.TopEnd)
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(SunsetAmber)
+                            .background(palette.accentAmber)
                     )
                 }
             }

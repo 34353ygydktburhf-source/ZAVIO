@@ -18,8 +18,11 @@ object DeveloperDefaults {
     const val INSTAPAY_URL = "https://ipn.eg/S/abdullahmustafasaab/instapay/3rCqDi"
 }
 
-fun DeveloperConfig?.resolvedDeveloperName(): String =
-    this?.developerName?.takeIf { it.isNotBlank() && it != "Official Developer" } ?: DeveloperDefaults.DEVELOPER_NAME
+fun DeveloperConfig?.resolvedDeveloperName(isArabic: Boolean = false): String {
+    val raw = this?.developerName?.takeIf { it.isNotBlank() && it != "Official Developer" }
+        ?: DeveloperDefaults.DEVELOPER_NAME
+    return if (isArabic && raw == DeveloperDefaults.DEVELOPER_NAME) "عبد الله مصطفى" else raw
+}
 
 fun DeveloperConfig?.resolvedStoreTitle(): String =
     this?.storeTitle?.takeIf { it.isNotBlank() && it != "GamePulse Official Store" } ?: DeveloperDefaults.STORE_TITLE
@@ -162,6 +165,42 @@ data class SupportMessage(
     val vaultSalt: String = "",
     val vaultIv: String = "",
     val vaultHint: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CommunityPost(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val authorName: String = "",
+    val authorRole: String = "USER", // USER, DEVELOPER
+    val gameId: String = "",
+    val gameTitle: String = "",
+    val topic: String = "REVIEW", // REVIEW, TIPS, SQUAD, HIGHLIGHT
+    val body: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CommunityLike(
+    @DocumentId val id: String = "",
+    val postId: String = "",
+    val userId: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class CommunityComment(
+    @DocumentId val id: String = "",
+    val postId: String = "",
+    val userId: String = "",
+    val authorName: String = "",
+    val authorRole: String = "USER",
+    val body: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 

@@ -38,6 +38,20 @@ fun buildAppTypography(isArabic: Boolean): Typography {
             lineHeight = 42.sp,
             letterSpacing = (-0.5).sp
         ),
+        displayMedium = TextStyle(
+            fontFamily = primary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 29.sp,
+            lineHeight = 37.sp,
+            letterSpacing = (-0.4).sp
+        ),
+        displaySmall = TextStyle(
+            fontFamily = primary,
+            fontWeight = FontWeight.Bold,
+            fontSize = 26.sp,
+            lineHeight = 34.sp,
+            letterSpacing = (-0.25).sp
+        ),
         headlineLarge = TextStyle(
             fontFamily = primary,
             fontWeight = FontWeight.Bold,
@@ -51,6 +65,12 @@ fun buildAppTypography(isArabic: Boolean): Typography {
             fontSize = 22.sp,
             lineHeight = 28.sp
         ),
+        headlineSmall = TextStyle(
+            fontFamily = primary,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 20.sp,
+            lineHeight = 26.sp
+        ),
         titleLarge = TextStyle(
             fontFamily = primary,
             fontWeight = FontWeight.Bold,
@@ -63,6 +83,12 @@ fun buildAppTypography(isArabic: Boolean): Typography {
             fontSize = 16.sp,
             lineHeight = 22.sp
         ),
+        titleSmall = TextStyle(
+            fontFamily = primary,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 14.sp,
+            lineHeight = 20.sp
+        ),
         bodyLarge = TextStyle(
             fontFamily = primary,
             fontWeight = FontWeight.Normal,
@@ -74,6 +100,12 @@ fun buildAppTypography(isArabic: Boolean): Typography {
             fontWeight = FontWeight.Normal,
             fontSize = 13.5.sp,
             lineHeight = 20.sp
+        ),
+        bodySmall = TextStyle(
+            fontFamily = primary,
+            fontWeight = FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 17.sp
         ),
         labelLarge = TextStyle(
             fontFamily = primary,

@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-gamepuls-6e4f462f-a54e-433f-9dce-f2718e574f35",
+      "database": "ai-studio-android-zavio-d680c964-4a28-482e-bdfb-8eddca1ce4cf",
       "rules": "firestore.rules"
     }
   ],

@@ -106,15 +106,10 @@ import com.example.ui.components.ZavioMoodMascot
 import com.example.ui.components.ZavioTypingDotsWave
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedGlassBg
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassBorderDim
-import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.NeonRose
-import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.SunsetAmber
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ZavioTheme
 import com.example.ui.viewmodel.DataState
 import com.example.util.AccountVaultCrypto
 import com.example.util.DecryptedAccountPacket
@@ -133,6 +128,7 @@ fun SupportTicketsScreen(
     onBack: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     var statusFilter by remember { mutableStateOf<String?>(null) }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -189,7 +185,7 @@ fun SupportTicketsScreen(
             }
         }
 
-        HorizontalDivider(color = GlassBorderDim.copy(alpha = 0.55f))
+        HorizontalDivider(color = palette.borderDim.copy(alpha = 0.55f))
 
         when (threadsState) {
             is DataState.Loading -> {
@@ -226,11 +222,10 @@ fun SupportTicketsScreen(
                         Text(
                             text = strings.noTicketsYet,
                             style = MaterialTheme.typography.bodyLarge,
-                            color = TextSecondary
+                            color = palette.textSecondary
                         )
                     }
                 } else {
-                    // Clean modern iOS Messages-style conversation list
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
@@ -306,7 +301,7 @@ fun SupportTicketsScreen(
                                         Text(
                                             text = thread.subject,
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = TextPrimary,
+                                            color = palette.textPrimary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
@@ -335,14 +330,14 @@ fun SupportTicketsScreen(
                                     Text(
                                         text = thread.lastMessage,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary,
+                                        color = palette.textSecondary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
                             HorizontalDivider(
-                                color = GlassBorderDim.copy(alpha = 0.35f),
+                                color = palette.borderDim.copy(alpha = 0.4f),
                                 modifier = Modifier.padding(start = 78.dp, end = 16.dp)
                             )
                         }
@@ -362,6 +357,7 @@ fun NewSupportTicketScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     val resolvedWhatsapp = whatsappNumber.takeIf { it.isNotBlank() && it != "201000000000" }
         ?: DeveloperDefaults.WHATSAPP_NUMBER
     var selectedCategory by remember { mutableStateOf("BUG_REPORT") }
@@ -371,13 +367,13 @@ fun NewSupportTicketScreen(
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ElectricCyan,
-        unfocusedBorderColor = GlassBorderDim,
-        focusedTextColor = TextPrimary,
-        unfocusedTextColor = TextPrimary,
+        unfocusedBorderColor = palette.borderDim,
+        focusedTextColor = palette.textPrimary,
+        unfocusedTextColor = palette.textPrimary,
         focusedLabelColor = ElectricCyan,
-        unfocusedLabelColor = TextSecondary,
-        focusedContainerColor = ElevatedGlassBg,
-        unfocusedContainerColor = ElevatedGlassBg
+        unfocusedLabelColor = palette.textSecondary,
+        focusedContainerColor = palette.surfaceElevated,
+        unfocusedContainerColor = palette.surfaceElevated
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -511,6 +507,7 @@ fun SupportThreadChatScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     val scope = rememberCoroutineScope()
     var replyText by remember { mutableStateOf("") }
     var isProcessingAttachment by remember { mutableStateOf(false) }
@@ -564,11 +561,10 @@ fun SupportThreadChatScreen(
         else -> ZavioMood.ANCHOR
     }
 
-    // Root Column has NO imePadding so top header stays pinned while ONLY the bottom composer rises!
     Column(modifier = Modifier.fillMaxSize()) {
         // Modern Conversational Header
         Surface(
-            color = Color(0xEE0C0C11),
+            color = palette.surfaceFrosted,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -581,17 +577,17 @@ fun SupportThreadChatScreen(
             ) {
                 Surface(
                     shape = CircleShape,
-                    color = ElevatedGlassBg,
-                    border = BorderStroke(0.75.dp, GlassBorderDim),
+                    color = palette.surfaceElevated,
+                    border = BorderStroke(0.75.dp, palette.borderDim),
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .testTag("back_button")
                 ) {
                     IconButton(onClick = onBack) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                             contentDescription = strings.backLabel,
-                            tint = TextPrimary
+                            tint = palette.textPrimary
                         )
                     }
                 }
@@ -608,7 +604,7 @@ fun SupportThreadChatScreen(
                     Text(
                         text = thread?.subject ?: strings.supportTicketsTitle,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -625,7 +621,7 @@ fun SupportThreadChatScreen(
                         Text(
                             text = thread?.let { "${it.userName} • ${it.category}" }.orEmpty(),
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -644,9 +640,8 @@ fun SupportThreadChatScreen(
             }
         }
 
-        HorizontalDivider(color = GlassBorderDim.copy(alpha = 0.6f))
+        HorizontalDivider(color = palette.borderDim.copy(alpha = 0.6f))
 
-        // Scrollable message stream anchored above keyboard/composer
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -696,7 +691,7 @@ fun SupportThreadChatScreen(
                                             Text(
                                                 text = if (strings.isArabic) "جارٍ تجهيز وإرسال المرفق..." else "Encrypting & uploading...",
                                                 style = MaterialTheme.typography.labelLarge,
-                                                color = TextPrimary
+                                                color = palette.textPrimary
                                             )
                                         }
                                     }
@@ -729,22 +724,21 @@ fun SupportThreadChatScreen(
             )
         }
 
-        // Modern Floating Pill Composer (ONLY this rises with IME!)
         if (thread != null) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color(0xF209090D))
+                    .background(palette.background.copy(alpha = 0.95f))
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(28.dp),
-                    color = Color(0xFF171822),
+                    color = palette.surfaceCard,
                     border = BorderStroke(
                         1.dp,
-                        if (replyText.isNotBlank()) ElectricCyan.copy(alpha = 0.45f) else GlassBorderDim
+                        if (replyText.isNotBlank()) ElectricCyan.copy(alpha = 0.45f) else palette.borderDim
                     ),
                     modifier = Modifier.fillMaxWidth()
                 ) {
@@ -759,7 +753,7 @@ fun SupportThreadChatScreen(
                             shape = CircleShape,
                             color = ElectricCyan.copy(alpha = 0.14f),
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                         ) {
                             IconButton(
@@ -794,7 +788,7 @@ fun SupportThreadChatScreen(
                                 Text(
                                     text = strings.replyHint,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = TextSecondary,
+                                    color = palette.textSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -802,7 +796,7 @@ fun SupportThreadChatScreen(
                             BasicTextField(
                                 value = replyText,
                                 onValueChange = { replyText = it },
-                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = TextPrimary),
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.textPrimary),
                                 cursorBrush = SolidColor(ElectricCyan),
                                 maxLines = 4,
                                 modifier = Modifier
@@ -814,13 +808,13 @@ fun SupportThreadChatScreen(
                         val canSend = replyText.isNotBlank()
                         Box(
                             modifier = Modifier
-                                .size(42.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
                                 .background(
                                     if (canSend) {
                                         Brush.linearGradient(listOf(ElectricCyan, Color(0xFF1D6CE0)))
                                     } else {
-                                        Brush.linearGradient(listOf(ElevatedGlassBg, ElevatedGlassBg))
+                                        Brush.linearGradient(listOf(palette.surfaceElevated, palette.surfaceElevated))
                                     }
                                 )
                                 .clickable(enabled = canSend) {
@@ -834,7 +828,7 @@ fun SupportThreadChatScreen(
                             Icon(
                                 imageVector = Icons.Rounded.ArrowUpward,
                                 contentDescription = strings.sendReply,
-                                tint = if (canSend) Color.White else TextSecondary,
+                                tint = if (canSend) Color.White else palette.textSecondary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -849,8 +843,8 @@ fun SupportThreadChatScreen(
         ModalBottomSheet(
             onDismissRequest = { showAttachmentMenu = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MidnightSurface,
-            contentColor = TextPrimary
+            containerColor = palette.surface,
+            contentColor = palette.textPrimary
         ) {
             Column(
                 modifier = Modifier
@@ -899,8 +893,8 @@ fun SupportThreadChatScreen(
         ModalBottomSheet(
             onDismissRequest = { showAppShareSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = MidnightSurface,
-            contentColor = TextPrimary
+            containerColor = palette.surface,
+            contentColor = palette.textPrimary
         ) {
             LazyColumn(
                 modifier = Modifier
@@ -914,7 +908,7 @@ fun SupportThreadChatScreen(
                     Text(
                         text = strings.shareGameApp,
                         style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                 }
                 if (installedApps.isNotEmpty()) {
@@ -928,8 +922,8 @@ fun SupportThreadChatScreen(
                     items(installedApps, key = { "share_inst_${it.packageName}" }) { app ->
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = ElevatedGlassBg,
-                            border = BorderStroke(0.75.dp, GlassBorderDim),
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(0.75.dp, palette.borderDim),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
@@ -954,8 +948,8 @@ fun SupportThreadChatScreen(
                                     tint = EmeraldPulse
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(app.appName, color = TextPrimary, style = MaterialTheme.typography.titleSmall)
-                                    Text(app.packageName, color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                    Text(app.appName, color = palette.textPrimary, style = MaterialTheme.typography.titleSmall)
+                                    Text(app.packageName, color = palette.textSecondary, style = MaterialTheme.typography.labelSmall)
                                 }
                                 Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, tint = EmeraldPulse)
                             }
@@ -973,8 +967,8 @@ fun SupportThreadChatScreen(
                 items(allGames, key = { "share_cat_${it.id}" }) { game ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
-                        color = ElevatedGlassBg,
-                        border = BorderStroke(0.75.dp, GlassBorderDim),
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, palette.borderDim),
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
@@ -1000,12 +994,12 @@ fun SupportThreadChatScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = if (strings.isArabic) game.titleAr else game.title,
-                                    color = TextPrimary,
+                                    color = palette.textPrimary,
                                     style = MaterialTheme.typography.titleSmall,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(game.developer, color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                                Text(game.developer, color = palette.textSecondary, style = MaterialTheme.typography.labelSmall)
                             }
                             Icon(Icons.AutoMirrored.Rounded.Send, contentDescription = null, tint = ElectricCyan)
                         }
@@ -1034,7 +1028,7 @@ fun SupportThreadChatScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(ObsidianBg)
+                    .background(Color.Black)
             ) {
                 Image(
                     bitmap = fullBmp,
@@ -1062,10 +1056,11 @@ private fun AttachmentOptionRow(
     accent: Color,
     onClick: () -> Unit
 ) {
+    val palette = ZavioTheme.colors
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = ElevatedGlassBg,
-        border = BorderStroke(0.75.dp, GlassBorderDim),
+        color = palette.surfaceElevated,
+        border = BorderStroke(0.75.dp, palette.borderDim),
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
@@ -1088,7 +1083,7 @@ private fun AttachmentOptionRow(
             Text(
                 text = label,
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary
+                color = palette.textPrimary
             )
         }
     }
@@ -1107,6 +1102,7 @@ private fun EncryptedAccountVaultSheet(
     ) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     val clipboard = LocalClipboardManager.current
     val providers = listOf("Google", "Facebook", "Email", "Phone", "Riot / Steam")
     var selectedProvider by remember { mutableStateOf("Google") }
@@ -1118,20 +1114,20 @@ private fun EncryptedAccountVaultSheet(
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = CyberViolet,
-        unfocusedBorderColor = GlassBorderDim,
-        focusedTextColor = TextPrimary,
-        unfocusedTextColor = TextPrimary,
+        unfocusedBorderColor = palette.borderDim,
+        focusedTextColor = palette.textPrimary,
+        unfocusedTextColor = palette.textPrimary,
         focusedLabelColor = CyberViolet,
-        unfocusedLabelColor = TextSecondary,
-        focusedContainerColor = ElevatedGlassBg,
-        unfocusedContainerColor = ElevatedGlassBg
+        unfocusedLabelColor = palette.textSecondary,
+        focusedContainerColor = palette.surfaceElevated,
+        unfocusedContainerColor = palette.surfaceElevated
     )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MidnightSurface,
-        contentColor = TextPrimary
+        containerColor = palette.surface,
+        contentColor = palette.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -1147,14 +1143,14 @@ private fun EncryptedAccountVaultSheet(
                 Text(
                     text = strings.addEncryptedAccount,
                     style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary
+                    color = palette.textPrimary
                 )
             }
 
             Text(
                 text = strings.accountProviderLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = TextSecondary
+                color = palette.textSecondary
             )
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1272,6 +1268,7 @@ private fun RichSupportMessageBubble(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     val clipboard = LocalClipboardManager.current
 
     val isDevMsg = msg.senderRole == "DEVELOPER"
@@ -1306,20 +1303,25 @@ private fun RichSupportMessageBubble(
             Spacer(Modifier.width(8.dp))
         }
 
-        val containerBrush = if (isMine) {
+        val bubbleBg = if (isMine) {
             Brush.linearGradient(listOf(Color(0xFF176EE5), Color(0xFF0EA5E9)))
         } else {
-            Brush.linearGradient(listOf(Color(0xFF161721), Color(0xFF1A1C28)))
+            Brush.linearGradient(listOf(palette.surfaceCard, palette.surfaceCard))
         }
 
-        Box(
+        Surface(
+            shape = bubbleShape,
+            color = Color.Transparent,
+            border = if (isMine) null else BorderStroke(0.75.dp, palette.borderDim),
             modifier = Modifier
                 .widthIn(max = 310.dp)
                 .clip(bubbleShape)
-                .background(containerBrush)
-                .padding(horizontal = 14.dp, vertical = 11.dp)
+                .background(bubbleBg)
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -1341,7 +1343,7 @@ private fun RichSupportMessageBubble(
                         Text(
                             text = "• $timeLabel",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isMine) Color.White.copy(alpha = 0.72f) else TextSecondary
+                            color = if (isMine) Color.White.copy(alpha = 0.72f) else palette.textSecondary
                         )
                     }
                 }
@@ -1367,7 +1369,7 @@ private fun RichSupportMessageBubble(
                             Text(
                                 text = msg.body,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (isMine) Color.White else TextPrimary
+                                color = if (isMine) Color.White else palette.textPrimary
                             )
                         }
                     }
@@ -1382,7 +1384,7 @@ private fun RichSupportMessageBubble(
                         }
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF0E1018),
+                            color = palette.surfaceElevated,
                             border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
                             modifier = Modifier.fillMaxWidth()
                         ) {
@@ -1408,7 +1410,7 @@ private fun RichSupportMessageBubble(
                                     Text(
                                         text = msg.sharedAppName.ifBlank { msg.body },
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary,
+                                        color = palette.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -1416,7 +1418,7 @@ private fun RichSupportMessageBubble(
                                         Text(
                                             text = msg.sharedAppPackage,
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = TextSecondary,
+                                            color = palette.textSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -1460,7 +1462,7 @@ private fun RichSupportMessageBubble(
 
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = Color(0xFF0E1018),
+                            color = palette.surfaceElevated,
                             border = BorderStroke(
                                 0.85.dp,
                                 if (decrypted != null) EmeraldPulse.copy(alpha = 0.55f) else CyberViolet.copy(alpha = 0.55f)
@@ -1488,14 +1490,14 @@ private fun RichSupportMessageBubble(
                                     Text(
                                         text = "${strings.accountVaultTitle} • ${msg.vaultProvider}",
                                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary
+                                        color = palette.textPrimary
                                     )
                                 }
                                 if (msg.vaultHint.isNotBlank()) {
                                     Text(
                                         text = msg.vaultHint,
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = TextSecondary
+                                        color = palette.textSecondary
                                     )
                                 }
 
@@ -1507,14 +1509,16 @@ private fun RichSupportMessageBubble(
                                             unlockCodeInput = it
                                             unlockError = false
                                         },
-                                        placeholder = { Text(strings.enterUnlockCodeHint, color = TextSecondary) },
+                                        placeholder = { Text(strings.enterUnlockCodeHint, color = palette.textSecondary) },
                                         singleLine = true,
                                         shape = RoundedCornerShape(12.dp),
                                         colors = OutlinedTextFieldDefaults.colors(
                                             focusedBorderColor = CyberViolet,
-                                            unfocusedBorderColor = GlassBorderDim,
-                                            focusedTextColor = TextPrimary,
-                                            unfocusedTextColor = TextPrimary
+                                            unfocusedBorderColor = palette.borderDim,
+                                            focusedTextColor = palette.textPrimary,
+                                            unfocusedTextColor = palette.textPrimary,
+                                            focusedContainerColor = palette.surfaceCard,
+                                            unfocusedContainerColor = palette.surfaceCard
                                         ),
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -1563,7 +1567,7 @@ private fun RichSupportMessageBubble(
                                         Text(
                                             text = unlocked.notes,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = TextSecondary
+                                            color = palette.textSecondary
                                         )
                                     }
                                 }
@@ -1575,7 +1579,7 @@ private fun RichSupportMessageBubble(
                         Text(
                             text = msg.body,
                             style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
-                            color = if (isMine) Color.White else TextPrimary
+                            color = if (isMine) Color.White else palette.textPrimary
                         )
                     }
                 }
@@ -1590,9 +1594,10 @@ private fun VaultCredentialRow(
     value: String,
     onCopy: () -> Unit
 ) {
+    val palette = ZavioTheme.colors
     Surface(
         shape = RoundedCornerShape(10.dp),
-        color = MidnightSurface,
+        color = palette.surfaceCard,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
@@ -1601,7 +1606,7 @@ private fun VaultCredentialRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                Text(label, style = MaterialTheme.typography.labelSmall, color = palette.textSecondary)
                 Text(
                     text = value,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),

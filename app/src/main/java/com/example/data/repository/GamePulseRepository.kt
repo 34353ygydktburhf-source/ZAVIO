@@ -4,6 +4,9 @@ import android.content.Context
 import com.example.R
 import com.example.data.firebase.OperationType
 import com.example.data.firebase.handleFirestoreError
+import com.example.data.model.CommunityComment
+import com.example.data.model.CommunityLike
+import com.example.data.model.CommunityPost
 import com.example.data.model.DeveloperConfig
 import com.example.data.model.GameDossier
 import com.example.data.model.SavedGame
@@ -744,6 +747,173 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // 5. Community Social Feed (/community_posts, /community_likes, /comments)
+    fun observeCommunityPosts(expectedUid: String): Flow<List<CommunityPost>> = flow {
+        requireUserId()
+        val path = "community_posts"
+        emitAll(
+            db.collection("community_posts")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CommunityPost::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    unwrapAndLogFlowError(error, OperationType.LIST, path, expectedUid)
+                }
+        )
+    }
+
+    fun observeCommunityLikes(expectedUid: String): Flow<List<CommunityLike>> = flow {
+        requireUserId()
+        val path = "community_likes"
+        emitAll(
+            db.collection("community_likes")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CommunityLike::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLogFlowError(error, OperationType.LIST, path, expectedUid)
+                }
+        )
+    }
+
+    fun observePostComments(postId: String, expectedUid: String): Flow<List<CommunityComment>> = flow {
+        requireUserId()
+        val path = "community_posts/$postId/comments"
+        emitAll(
+            db.collection("community_posts").document(postId).collection("comments")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        CommunityComment::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    unwrapAndLogFlowError(error, OperationType.LIST, path, expectedUid)
+                }
+        )
+    }
+
+    suspend fun createCommunityPost(
+        authorName: String,
+        isDeveloper: Boolean,
+        gameId: String,
+        gameTitle: String,
+        topic: String,
+        body: String
+    ): Result<String> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val cleanBody = body.trim().take(1500)
+        if (cleanBody.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Post body cannot be empty"))
+        }
+        val safeTopic = if (topic in listOf("REVIEW", "TIPS", "SQUAD", "HIGHLIGHT")) topic else "REVIEW"
+        val docRef = db.collection("community_posts").document()
+        val path = "community_posts/${docRef.id}"
+        return try {
+            docRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "authorName" to authorName.trim().take(80).ifBlank { "Player" },
+                    "authorRole" to if (isDeveloper) "DEVELOPER" else "USER",
+                    "gameId" to gameId.trim().take(120),
+                    "gameTitle" to gameTitle.trim().take(120),
+                    "topic" to safeTopic,
+                    "body" to cleanBody,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(docRef.id)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCommunityPost(postId: String): Result<Unit> {
+        val path = "community_posts/$postId"
+        return try {
+            requireUserId()
+            db.collection("community_posts").document(postId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun toggleCommunityLike(postId: String, currentlyLiked: Boolean): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val likeId = "${postId}_$uid"
+        val path = "community_likes/$likeId"
+        return try {
+            val docRef = db.collection("community_likes").document(likeId)
+            if (currentlyLiked) {
+                docRef.delete().await()
+            } else {
+                docRef.set(
+                    mapOf(
+                        "postId" to postId,
+                        "userId" to uid,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun addCommunityComment(
+        postId: String,
+        authorName: String,
+        isDeveloper: Boolean,
+        body: String
+    ): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val cleanBody = body.trim().take(600)
+        if (cleanBody.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Comment cannot be empty"))
+        }
+        val docRef = db.collection("community_posts").document(postId).collection("comments").document()
+        val path = "community_posts/$postId/comments/${docRef.id}"
+        return try {
+            docRef.set(
+                mapOf(
+                    "postId" to postId,
+                    "userId" to uid,
+                    "authorName" to authorName.trim().take(80).ifBlank { "Player" },
+                    "authorRole" to if (isDeveloper) "DEVELOPER" else "USER",
+                    "body" to cleanBody,
+                    "createdAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
             Result.failure(e)
         }
     }

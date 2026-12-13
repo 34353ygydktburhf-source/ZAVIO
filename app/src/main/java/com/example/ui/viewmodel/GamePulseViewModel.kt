@@ -4,6 +4,9 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.catalog.GlobalGamesCatalog
+import com.example.data.model.CommunityComment
+import com.example.data.model.CommunityLike
+import com.example.data.model.CommunityPost
 import com.example.data.model.CompatibilityReport
 import com.example.data.model.DeveloperConfig
 import com.example.data.model.DeveloperDefaults
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed interface DataState<out T> {
     data object Loading : DataState<Nothing>
@@ -89,6 +93,7 @@ class GamePulseViewModel(
     val aiCompatState: StateFlow<AiCompatUiState> = _aiCompatState.asStateFlow()
 
     private val _activeThreadId = MutableStateFlow<String?>(null)
+    private val _activePostIdForComments = MutableStateFlow<String?>(null)
 
     private val _transientDiscoveredGames = MutableStateFlow<List<GameDossier>>(emptyList())
 
@@ -217,28 +222,71 @@ class GamePulseViewModel(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
+    val communityPostsState: StateFlow<DataState<List<CommunityPost>>> =
+        repository.observeCommunityPosts(currentUserId)
+            .map<List<CommunityPost>, DataState<List<CommunityPost>>> { DataState.Success(it) }
+            .catch { error ->
+                val fsErr = unwrapFirestoreError(error)
+                if (fsErr == null && error is CancellationException) throw error
+                val root = fsErr ?: error
+                Log.w(TAG, "Error observing community posts", root)
+                emit(DataState.Error(root.message ?: "Failed to load community feed"))
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+
+    val communityLikesState: StateFlow<DataState<List<CommunityLike>>> =
+        repository.observeCommunityLikes(currentUserId)
+            .map<List<CommunityLike>, DataState<List<CommunityLike>>> { DataState.Success(it) }
+            .catch { error ->
+                val fsErr = unwrapFirestoreError(error)
+                if (fsErr == null && error is CancellationException) throw error
+                val root = fsErr ?: error
+                Log.w(TAG, "Error observing community likes", root)
+                emit(DataState.Error(root.message ?: "Failed to load likes"))
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+
+    val activePostCommentsState: StateFlow<DataState<List<CommunityComment>>> =
+        _activePostIdForComments.flatMapLatest { postId ->
+            if (postId.isNullOrBlank()) {
+                flowOf(DataState.Success(emptyList()))
+            } else {
+                repository.observePostComments(postId, currentUserId)
+                    .map<List<CommunityComment>, DataState<List<CommunityComment>>> { DataState.Success(it) }
+                    .catch { error ->
+                        val fsErr = unwrapFirestoreError(error)
+                        if (fsErr == null && error is CancellationException) throw error
+                        val root = fsErr ?: error
+                        Log.w(TAG, "Error observing post comments", root)
+                        emit(DataState.Error(root.message ?: "Failed to load comments"))
+                    }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+
     init {
         viewModelScope.launch {
             try {
-                // Claim /app_config/developer if this is the very first signed-in user
-                repository.ensureDeveloperConfigAndClaimIfFirst(
-                    defaultDeveloperName = currentUserDisplayName.ifBlank { DeveloperDefaults.DEVELOPER_NAME },
-                    defaultStoreTitle = DeveloperDefaults.STORE_TITLE,
-                    defaultStoreSubtitle = DeveloperDefaults.STORE_SUBTITLE,
-                    defaultStoreUrl = DeveloperDefaults.STORE_URL,
-                    defaultWhatsapp = DeveloperDefaults.WHATSAPP_NUMBER,
-                    defaultFacebookUrl = DeveloperDefaults.FACEBOOK_URL,
-                    defaultInstagramUrl = DeveloperDefaults.INSTAGRAM_URL,
-                    defaultInstapayUrl = DeveloperDefaults.INSTAPAY_URL
-                )
-                // Bootstrap initial user profile ONLY if missing so returning users keep their saved preferences & onboardingCompleted state
-                repository.bootstrapUserProfileIfMissing(
-                    displayName = currentUserDisplayName.ifBlank { "Player" },
-                    preferredLanguage = initialLanguage.code,
-                    creatorRegion = initialRegion.code,
-                    favoritePlatforms = initialPlatforms,
-                    favoriteGenres = initialGenres
-                )
+                withTimeoutOrNull(4_000L) {
+                    // Claim /app_config/developer if this is the very first signed-in user
+                    repository.ensureDeveloperConfigAndClaimIfFirst(
+                        defaultDeveloperName = currentUserDisplayName.ifBlank { DeveloperDefaults.DEVELOPER_NAME },
+                        defaultStoreTitle = DeveloperDefaults.STORE_TITLE,
+                        defaultStoreSubtitle = DeveloperDefaults.STORE_SUBTITLE,
+                        defaultStoreUrl = DeveloperDefaults.STORE_URL,
+                        defaultWhatsapp = DeveloperDefaults.WHATSAPP_NUMBER,
+                        defaultFacebookUrl = DeveloperDefaults.FACEBOOK_URL,
+                        defaultInstagramUrl = DeveloperDefaults.INSTAGRAM_URL,
+                        defaultInstapayUrl = DeveloperDefaults.INSTAPAY_URL
+                    )
+                    // Bootstrap initial user profile ONLY if missing so returning users keep their saved preferences & onboardingCompleted state
+                    repository.bootstrapUserProfileIfMissing(
+                        displayName = currentUserDisplayName.ifBlank { "Player" },
+                        preferredLanguage = initialLanguage.code,
+                        creatorRegion = initialRegion.code,
+                        favoritePlatforms = initialPlatforms,
+                        favoriteGenres = initialGenres
+                    )
+                }
             } finally {
                 _isBootstrapping.value = false
             }
@@ -282,6 +330,39 @@ class GamePulseViewModel(
                 favoriteGenres = existingProfile?.favoriteGenres ?: emptyList(),
                 onboardingCompleted = existingProfile?.onboardingCompleted ?: true
             )
+        }
+    }
+
+    fun updateUserAccountDetails(
+        displayName: String,
+        creatorRegion: CreatorRegion,
+        favoritePlatforms: List<String>,
+        favoriteGenres: List<String>,
+        onDone: () -> Unit = {}
+    ) {
+        _creatorRegion.value = creatorRegion
+        val existingProfile = (userProfileState.value as? DataState.Success)?.data
+        viewModelScope.launch {
+            val res = repository.saveOrUpdateUserProfile(
+                displayName = displayName.trim().ifBlank {
+                    existingProfile?.displayName ?: currentUserDisplayName.ifBlank { "Player" }
+                },
+                preferredLanguage = _language.value.code,
+                creatorRegion = creatorRegion.code,
+                favoritePlatforms = favoritePlatforms,
+                favoriteGenres = favoriteGenres,
+                onboardingCompleted = existingProfile?.onboardingCompleted ?: true
+            )
+            if (res.isSuccess) {
+                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                    "تم حفظ تعديلات الحساب"
+                } else {
+                    "Account details updated"
+                }
+                onDone()
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to update account"
+            }
         }
     }
 
@@ -370,28 +451,49 @@ class GamePulseViewModel(
         _aiSearchState.value = AiSearchUiState.Idle
     }
 
-    fun sendAiChatMessage(rawText: String) {
+    fun resolvedPlayerDisplayName(): String {
+        val profileName = (userProfileState.value as? DataState.Success)?.data?.displayName.orEmpty().trim()
+        return profileName.ifBlank { currentUserDisplayName.trim() }
+            .ifBlank { if (_language.value == AppLanguage.ARABIC) "صديقي" else "Player" }
+    }
+
+    fun sendAiChatMessage(rawText: String, replacingErrorId: String? = null) {
         val cleanText = rawText.trim()
         if (cleanText.isEmpty() || _isAiChatReplying.value) return
 
-        val userMsg = AiChatMessage(
-            id = "user_${System.currentTimeMillis()}",
-            isUser = true,
-            text = cleanText
-        )
+        val baseHistory = if (replacingErrorId != null) {
+            _aiChatMessages.value.filterNot { it.id == replacingErrorId }
+        } else {
+            _aiChatMessages.value
+        }
+
         val streamingId = "ai_stream_${System.currentTimeMillis()}"
-        val historyBefore = _aiChatMessages.value
-        _aiChatMessages.value = historyBefore + userMsg + AiChatMessage(
-            id = streamingId,
-            isUser = false,
-            text = ""
-        )
+        if (replacingErrorId != null) {
+            _aiChatMessages.value = baseHistory + AiChatMessage(
+                id = streamingId,
+                isUser = false,
+                text = ""
+            )
+        } else {
+            val userMsg = AiChatMessage(
+                id = "user_${System.currentTimeMillis()}",
+                isUser = true,
+                text = cleanText
+            )
+            _aiChatMessages.value = baseHistory + userMsg + AiChatMessage(
+                id = streamingId,
+                isUser = false,
+                text = ""
+            )
+        }
         _isAiChatReplying.value = true
 
+        val playerName = resolvedPlayerDisplayName()
         viewModelScope.launch {
             val result = aiRepository.chatAboutGaming(
-                history = historyBefore,
+                history = baseHistory,
                 userMessage = cleanText,
+                userName = playerName,
                 isArabic = _language.value == AppLanguage.ARABIC,
                 onStreamDelta = { partial ->
                     _aiChatMessages.value = _aiChatMessages.value.map { m ->
@@ -406,13 +508,29 @@ class GamePulseViewModel(
                     }
                 },
                 onFailure = { err ->
+                    val detail = err.localizedMessage.orEmpty()
+                    val isAppCheck = "app check" in detail.lowercase() || "403" in detail
                     val errText = if (_language.value == AppLanguage.ARABIC) {
-                        "تعذر الاتصال بالمساعد الذكي حالياً: ${err.localizedMessage ?: "حاول مجدداً"}"
+                        if (isAppCheck) {
+                            "تعذر التحقق من أمان التطبيق (App Check) على هذا التثبيت. تأكد من الاتصال أو استخدام النسخة الموقعة الرسمية."
+                        } else {
+                            "تعذر الاتصال بالمساعد الذكي حالياً: ${detail.ifBlank { "تحقق من الإنترنت وحاول مجدداً" }}"
+                        }
                     } else {
-                        "Could not reach AI assistant: ${err.localizedMessage ?: "Please try again"}"
+                        if (isAppCheck) {
+                            "App Check attestation failed for this debug install. Please ensure internet access or use the signed build."
+                        } else {
+                            "Could not reach AI assistant: ${detail.ifBlank { "Check your connection and retry" }}"
+                        }
                     }
                     _aiChatMessages.value = _aiChatMessages.value.map { m ->
-                        if (m.id == streamingId) m.copy(text = errText) else m
+                        if (m.id == streamingId) {
+                            m.copy(
+                                text = errText,
+                                isError = true,
+                                retryPrompt = cleanText
+                            )
+                        } else m
                     }
                 }
             )
@@ -690,6 +808,84 @@ class GamePulseViewModel(
             val res = repository.updateThreadStatus(thread.id, nextStatus)
             if (res.isFailure) {
                 _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to update status"
+            }
+        }
+    }
+
+    fun selectPostForComments(postId: String?) {
+        _activePostIdForComments.value = postId
+    }
+
+    fun createCommunityPost(
+        gameId: String,
+        gameTitle: String,
+        topic: String,
+        body: String,
+        onCreated: () -> Unit
+    ) {
+        val isDev = isOfficialDeveloper()
+        val authorName = if (isDev) {
+            (developerConfigState.value as? DataState.Success)?.data?.developerName
+                ?.takeIf { it.isNotBlank() } ?: currentUserDisplayName.ifBlank { "Developer" }
+        } else {
+            (userProfileState.value as? DataState.Success)?.data?.displayName
+                ?.takeIf { it.isNotBlank() } ?: currentUserDisplayName.ifBlank { "Player" }
+        }
+        viewModelScope.launch {
+            val res = repository.createCommunityPost(
+                authorName = authorName,
+                isDeveloper = isDev,
+                gameId = gameId,
+                gameTitle = gameTitle,
+                topic = topic,
+                body = body
+            )
+            if (res.isSuccess) {
+                onCreated()
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to publish post"
+            }
+        }
+    }
+
+    fun toggleCommunityLike(postId: String, currentlyLiked: Boolean) {
+        viewModelScope.launch {
+            val res = repository.toggleCommunityLike(postId, currentlyLiked)
+            if (res.isFailure) {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to update like"
+            }
+        }
+    }
+
+    fun deleteCommunityPost(postId: String) {
+        viewModelScope.launch {
+            val res = repository.deleteCommunityPost(postId)
+            if (res.isFailure) {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to delete post"
+            }
+        }
+    }
+
+    fun addCommunityComment(postId: String, body: String, onAdded: () -> Unit) {
+        val isDev = isOfficialDeveloper()
+        val authorName = if (isDev) {
+            (developerConfigState.value as? DataState.Success)?.data?.developerName
+                ?.takeIf { it.isNotBlank() } ?: currentUserDisplayName.ifBlank { "Developer" }
+        } else {
+            (userProfileState.value as? DataState.Success)?.data?.displayName
+                ?.takeIf { it.isNotBlank() } ?: currentUserDisplayName.ifBlank { "Player" }
+        }
+        viewModelScope.launch {
+            val res = repository.addCommunityComment(
+                postId = postId,
+                authorName = authorName,
+                isDeveloper = isDev,
+                body = body
+            )
+            if (res.isSuccess) {
+                onAdded()
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to post comment"
             }
         }
     }

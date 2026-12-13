@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,6 +44,8 @@ import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Inbox
@@ -102,20 +109,12 @@ import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedGlassBg
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassBorderDim
-import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.NeonRose
-import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.SunsetAmber
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ZavioTheme
 import com.example.ui.viewmodel.DataState
 import com.example.util.DeviceAnalyzer
-
-private val StoreSurfaceCard = Color(0xFF141620)
-private val StoreHairlineBorder = Color(0xFF252838)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,7 +144,8 @@ fun StoreAndSupportScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
-    val devName = developerConfig.resolvedDeveloperName()
+    val palette = ZavioTheme.colors
+    val devName = developerConfig.resolvedDeveloperName(strings.isArabic)
     val storeTitle = developerConfig.resolvedStoreTitle()
     val storeSubtitle = developerConfig.resolvedStoreSubtitle()
     val whatsapp = developerConfig.resolvedWhatsappNumber()
@@ -157,6 +157,7 @@ fun StoreAndSupportScreen(
     var editingOffer by remember { mutableStateOf<StoreItem?>(null) }
     var showAddOfferSheet by remember { mutableStateOf(false) }
     var orderingItem by remember { mutableStateOf<StoreItem?>(null) }
+    var devCardExpanded by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -175,10 +176,10 @@ fun StoreAndSupportScreen(
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = ElevatedGlassBg,
-                            border = BorderStroke(0.75.dp, StoreHairlineBorder),
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(0.75.dp, palette.borderDim),
                             modifier = Modifier
-                                .size(44.dp)
+                                .size(48.dp)
                                 .testTag("my_support_chats_button")
                         ) {
                             IconButton(onClick = onOpenMySupportChats) {
@@ -195,7 +196,7 @@ fun StoreAndSupportScreen(
                                 color = EmeraldPulse.copy(alpha = 0.16f),
                                 border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
                                 modifier = Modifier
-                                    .size(44.dp)
+                                    .size(48.dp)
                                     .testTag("add_store_offer_button")
                             ) {
                                 IconButton(
@@ -217,7 +218,7 @@ fun StoreAndSupportScreen(
             )
         }
 
-        // 2. Editorial Storefront Hero Banner
+        // 2. Editorial Storefront Hero Banner (keeps crisp light overlay text over dark promo art)
         item {
             Box(
                 modifier = Modifier
@@ -225,7 +226,7 @@ fun StoreAndSupportScreen(
                     .fillMaxWidth()
                     .height(176.dp)
                     .clip(RoundedCornerShape(24.dp))
-                    .border(0.75.dp, StoreHairlineBorder, RoundedCornerShape(24.dp))
+                    .border(0.75.dp, palette.borderDim, RoundedCornerShape(24.dp))
             ) {
                 Image(
                     painter = painterResource(id = R.drawable.img_store_promo),
@@ -239,9 +240,9 @@ fun StoreAndSupportScreen(
                         .background(
                             Brush.verticalGradient(
                                 colors = listOf(
-                                    ObsidianBg.copy(alpha = 0.30f),
-                                    ObsidianBg.copy(alpha = 0.88f),
-                                    Color(0xFF0E1018).copy(alpha = 0.96f)
+                                    Color(0x4D09090C),
+                                    Color(0xD909090C),
+                                    Color(0xF50E1018)
                                 )
                             )
                         )
@@ -283,7 +284,7 @@ fun StoreAndSupportScreen(
                                 Text(
                                     text = devName,
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary,
+                                    color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -297,12 +298,12 @@ fun StoreAndSupportScreen(
                             Text(
                                 text = strings.developerProfileTitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary
+                                color = Color(0xFFD1D5DB)
                             )
                         }
                         Surface(
                             shape = CircleShape,
-                            color = EmeraldPulse.copy(alpha = 0.22f),
+                            color = EmeraldPulse.copy(alpha = 0.24f),
                             border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.5f))
                         ) {
                             Row(
@@ -319,7 +320,7 @@ fun StoreAndSupportScreen(
                                 Text(
                                     text = strings.tabStoreSupport,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = TextPrimary
+                                    color = Color.White
                                 )
                             }
                         }
@@ -337,14 +338,14 @@ fun StoreAndSupportScreen(
                             Text(
                                 text = storeTitle,
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary,
+                                color = Color.White,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = storeSubtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = TextSecondary,
+                                color = Color(0xFFD1D5DB),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -366,13 +367,13 @@ fun StoreAndSupportScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Chat,
                                     contentDescription = null,
-                                    tint = ObsidianBg,
+                                    tint = Color.White,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Text(
                                     text = if (strings.isArabic) "تواصل" else "Support",
                                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = ObsidianBg
+                                    color = Color.White
                                 )
                             }
                         }
@@ -444,8 +445,8 @@ fun StoreAndSupportScreen(
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth(),
                             shape = RoundedCornerShape(22.dp),
-                            color = StoreSurfaceCard,
-                            border = BorderStroke(0.75.dp, StoreHairlineBorder)
+                            color = palette.surfaceCard,
+                            border = BorderStroke(0.75.dp, palette.borderDim)
                         ) {
                             Column(
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -461,7 +462,7 @@ fun StoreAndSupportScreen(
                                 Text(
                                     text = strings.noStoreOffersYet,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
+                                    color = palette.textSecondary
                                 )
                                 if (isDeveloper) {
                                     GlassPrimaryButton(
@@ -502,7 +503,7 @@ fun StoreAndSupportScreen(
             }
         }
 
-        // 5. Developer Console (iOS Grouped Section, Developer Only)
+        // 5. Developer Console (Developer Only)
         if (isDeveloper) {
             item {
                 Column(
@@ -519,8 +520,8 @@ fun StoreAndSupportScreen(
                     )
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = StoreSurfaceCard,
-                        border = BorderStroke(0.75.dp, StoreHairlineBorder)
+                        color = palette.surfaceCard,
+                        border = BorderStroke(0.75.dp, palette.borderDim)
                     ) {
                         Column(modifier = Modifier.fillMaxWidth()) {
                             StoreGroupedActionRow(
@@ -535,7 +536,7 @@ fun StoreAndSupportScreen(
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 54.dp),
                                 thickness = 0.5.dp,
-                                color = StoreHairlineBorder
+                                color = palette.borderDim
                             )
                             StoreGroupedActionRow(
                                 icon = Icons.Rounded.Add,
@@ -551,7 +552,7 @@ fun StoreAndSupportScreen(
                             HorizontalDivider(
                                 modifier = Modifier.padding(start = 54.dp),
                                 thickness = 0.5.dp,
-                                color = StoreHairlineBorder
+                                color = palette.borderDim
                             )
                             StoreGroupedActionRow(
                                 icon = Icons.Rounded.Edit,
@@ -565,7 +566,7 @@ fun StoreAndSupportScreen(
             }
         }
 
-        // 6. Direct Support & Official Developer Channels (Sleek iOS Grouped Menu)
+        // 6. Collapsible Official Developer Card (Banner + Avatar + Name ONLY until clicked)
         item {
             Column(
                 modifier = Modifier
@@ -573,38 +574,74 @@ fun StoreAndSupportScreen(
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = strings.developerProfileTitle,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = StoreSurfaceCard,
-                    border = BorderStroke(0.75.dp, StoreHairlineBorder)
+                    color = palette.surfaceCard,
+                    border = BorderStroke(0.75.dp, palette.borderDim)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        // Developer identity header inside grouped container
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                .height(98.dp)
+                                .clickable { devCardExpanded = !devCardExpanded }
+                                .testTag("store_dev_collapsible_header")
                         ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            Image(
+                                painter = painterResource(id = R.drawable.img_dev_banner),
+                                contentDescription = devName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                Color(0xDA0A0C14),
+                                                Color(0x9E0A0C14),
+                                                Color(0xCC0A0C14)
+                                            )
+                                        )
+                                    )
+                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(52.dp)
+                                        .clip(CircleShape)
+                                        .border(
+                                            1.8.dp,
+                                            Brush.linearGradient(listOf(SunsetAmber, NeonRose, CyberViolet)),
+                                            CircleShape
+                                        )
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.img_developer_avatar),
+                                        contentDescription = devName,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .scale(1.08f)
+                                    )
+                                }
+
                                 Row(
+                                    modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
                                         text = devName,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary,
+                                        color = Color.White,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -615,111 +652,99 @@ fun StoreAndSupportScreen(
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
-                                Text(
-                                    text = strings.developerProfileSubtitle,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = TextSecondary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .border(
-                                        1.5.dp,
-                                        Brush.linearGradient(listOf(SunsetAmber, NeonRose, CyberViolet)),
-                                        CircleShape
-                                    )
-                            ) {
-                                Image(
-                                    painter = painterResource(id = R.drawable.img_developer_avatar),
-                                    contentDescription = devName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .scale(1.08f)
+
+                                Icon(
+                                    imageVector = if (devCardExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
 
-                        HorizontalDivider(thickness = 0.5.dp, color = StoreHairlineBorder)
-
-                        StoreGroupedActionRow(
-                            icon = Icons.Rounded.BugReport,
-                            iconTint = ElectricCyan,
-                            title = strings.messageDeveloperInApp,
-                            onClick = onOpenNewTicket
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 54.dp),
-                            thickness = 0.5.dp,
-                            color = StoreHairlineBorder
-                        )
-                        StoreGroupedActionRow(
-                            icon = Icons.Rounded.Forum,
-                            iconTint = ElectricCyan,
-                            title = strings.supportTicketsTitle,
-                            onClick = onOpenMySupportChats
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 54.dp),
-                            thickness = 0.5.dp,
-                            color = StoreHairlineBorder
-                        )
-                        StoreGroupedActionRow(
-                            icon = Icons.Rounded.Chat,
-                            iconTint = EmeraldPulse,
-                            title = strings.chatOnWhatsapp,
-                            onClick = {
-                                val prefill = if (strings.isArabic) {
-                                    "مرحباً، أتواصل معك من تطبيق زافيو (ZAVIO) بخصوص:"
-                                } else {
-                                    "Hello! Reaching out from ZAVIO regarding:"
-                                }
-                                DeviceAnalyzer.openWhatsAppChat(context, whatsapp, prefill)
-                            },
-                            modifier = Modifier.testTag("whatsapp_chat_button")
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 54.dp),
-                            thickness = 0.5.dp,
-                            color = StoreHairlineBorder
-                        )
-                        StoreGroupedActionRow(
-                            icon = Icons.Rounded.Public,
-                            iconTint = Color(0xFF4C8DFF),
-                            title = strings.facebookLabel,
-                            onClick = { DeviceAnalyzer.openExternalUrl(context, facebookUrl) },
-                            modifier = Modifier.testTag("facebook_link_button")
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 54.dp),
-                            thickness = 0.5.dp,
-                            color = StoreHairlineBorder
-                        )
-                        StoreGroupedActionRow(
-                            icon = Icons.Rounded.CameraAlt,
-                            iconTint = NeonRose,
-                            title = strings.instagramLabel,
-                            onClick = { DeviceAnalyzer.openExternalUrl(context, instagramUrl) },
-                            modifier = Modifier.testTag("instagram_link_button")
-                        )
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 54.dp),
-                            thickness = 0.5.dp,
-                            color = StoreHairlineBorder
-                        )
-                        StoreGroupedActionRow(
-                            icon = Icons.Rounded.Favorite,
-                            iconTint = CyberViolet,
-                            title = strings.supportViaInstapay,
-                            badgeText = "InstaPay",
-                            badgeColor = CyberViolet,
-                            onClick = { DeviceAnalyzer.openExternalUrl(context, instapayUrl) },
-                            modifier = Modifier.testTag("instapay_support_button")
-                        )
+                        AnimatedVisibility(
+                            visible = devCardExpanded,
+                            enter = expandVertically() + fadeIn(),
+                            exit = shrinkVertically() + fadeOut()
+                        ) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
+                                StoreGroupedActionRow(
+                                    icon = Icons.Rounded.BugReport,
+                                    iconTint = ElectricCyan,
+                                    title = strings.messageDeveloperInApp,
+                                    onClick = onOpenNewTicket
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 54.dp),
+                                    thickness = 0.5.dp,
+                                    color = palette.borderDim
+                                )
+                                StoreGroupedActionRow(
+                                    icon = Icons.Rounded.Forum,
+                                    iconTint = ElectricCyan,
+                                    title = strings.supportTicketsTitle,
+                                    onClick = onOpenMySupportChats
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 54.dp),
+                                    thickness = 0.5.dp,
+                                    color = palette.borderDim
+                                )
+                                StoreGroupedActionRow(
+                                    icon = Icons.Rounded.Chat,
+                                    iconTint = EmeraldPulse,
+                                    title = strings.chatOnWhatsapp,
+                                    onClick = {
+                                        val prefill = if (strings.isArabic) {
+                                            "مرحباً، أتواصل معك من تطبيق زافيو (ZAVIO) بخصوص:"
+                                        } else {
+                                            "Hello! Reaching out from ZAVIO regarding:"
+                                        }
+                                        DeviceAnalyzer.openWhatsAppChat(context, whatsapp, prefill)
+                                    },
+                                    modifier = Modifier.testTag("whatsapp_chat_button")
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 54.dp),
+                                    thickness = 0.5.dp,
+                                    color = palette.borderDim
+                                )
+                                StoreGroupedActionRow(
+                                    icon = Icons.Rounded.Public,
+                                    iconTint = Color(0xFF4C8DFF),
+                                    title = strings.facebookLabel,
+                                    onClick = { DeviceAnalyzer.openExternalUrl(context, facebookUrl) },
+                                    modifier = Modifier.testTag("facebook_link_button")
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 54.dp),
+                                    thickness = 0.5.dp,
+                                    color = palette.borderDim
+                                )
+                                StoreGroupedActionRow(
+                                    icon = Icons.Rounded.CameraAlt,
+                                    iconTint = NeonRose,
+                                    title = strings.instagramLabel,
+                                    onClick = { DeviceAnalyzer.openExternalUrl(context, instagramUrl) },
+                                    modifier = Modifier.testTag("instagram_link_button")
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 54.dp),
+                                    thickness = 0.5.dp,
+                                    color = palette.borderDim
+                                )
+                                StoreGroupedActionRow(
+                                    icon = Icons.Rounded.Favorite,
+                                    iconTint = CyberViolet,
+                                    title = strings.supportViaInstapay,
+                                    badgeText = "InstaPay",
+                                    badgeColor = CyberViolet,
+                                    onClick = { DeviceAnalyzer.openExternalUrl(context, instapayUrl) },
+                                    modifier = Modifier.testTag("instapay_support_button")
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -758,17 +783,19 @@ private fun StoreFilterChip(
     selected: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = ZavioTheme.colors
     val bg by animateColorAsState(
-        targetValue = if (selected) Color.White else Color(0xFF1A1C26),
+        targetValue = if (selected) palette.selectedChipBg else palette.surfaceElevated,
         label = "store_filter_bg"
     )
     val fg by animateColorAsState(
-        targetValue = if (selected) Color(0xFF0A0B0E) else TextSecondary,
+        targetValue = if (selected) palette.onSelectedChip else palette.textSecondary,
         label = "store_filter_fg"
     )
     Surface(
         shape = CircleShape,
         color = bg,
+        border = if (selected) null else BorderStroke(0.75.dp, palette.borderDim),
         modifier = Modifier
             .clip(CircleShape)
             .clickable(onClick = onClick)
@@ -795,6 +822,7 @@ private fun StoreOfferCard(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     val (catLabel, catIcon, catColor) = when (item.category) {
         "GAME_ACCOUNT" -> Triple(strings.storeCatAccount, Icons.Rounded.Key, CyberViolet)
         "GIFT_CARD" -> Triple(strings.storeCatGiftCard, Icons.Rounded.CardGiftcard, SunsetAmber)
@@ -805,8 +833,8 @@ private fun StoreOfferCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(22.dp),
-        color = StoreSurfaceCard,
-        border = BorderStroke(0.75.dp, StoreHairlineBorder)
+        color = palette.surfaceCard,
+        border = BorderStroke(0.75.dp, palette.borderDim)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -848,7 +876,7 @@ private fun StoreOfferCard(
                     Text(
                         text = item.title,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -864,11 +892,11 @@ private fun StoreOfferCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         if (item.accountProvider.isNotBlank()) {
-                            Text("•", color = TextSecondary, style = MaterialTheme.typography.labelSmall)
+                            Text("•", color = palette.textSecondary, style = MaterialTheme.typography.labelSmall)
                             Text(
                                 text = item.accountProvider,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
+                                color = palette.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -894,7 +922,7 @@ private fun StoreOfferCard(
                 Text(
                     text = item.description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -923,7 +951,7 @@ private fun StoreOfferCard(
                         Text(
                             text = catLabel,
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
                 }
@@ -933,22 +961,22 @@ private fun StoreOfferCard(
                 if (isDeveloper) {
                     IconButton(
                         onClick = onEditClick,
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
-                            contentDescription = null,
+                            contentDescription = strings.editDeveloperStore,
                             tint = ElectricCyan,
                             modifier = Modifier.size(18.dp)
                         )
                     }
                     IconButton(
                         onClick = onDeleteClick,
-                        modifier = Modifier.size(38.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = null,
+                            contentDescription = strings.removeFromFavorites,
                             tint = NeonRose,
                             modifier = Modifier.size(18.dp)
                         )
@@ -957,7 +985,7 @@ private fun StoreOfferCard(
 
                 Surface(
                     shape = CircleShape,
-                    color = if (item.inStock) EmeraldPulse else Color(0xFF282B38),
+                    color = if (item.inStock) EmeraldPulse else palette.disabledBg,
                     modifier = Modifier
                         .clip(CircleShape)
                         .clickable(enabled = item.inStock, onClick = onOrderClick)
@@ -965,7 +993,7 @@ private fun StoreOfferCard(
                     Text(
                         text = strings.orderNowBtn,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (item.inStock) ObsidianBg else TextSecondary,
+                        color = if (item.inStock) Color.White else palette.textSecondary,
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
                     )
                 }
@@ -984,6 +1012,7 @@ private fun StoreGroupedActionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = ZavioTheme.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1002,7 +1031,7 @@ private fun StoreGroupedActionRow(
         Text(
             text = title,
             style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
-            color = TextPrimary,
+            color = palette.textPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -1023,7 +1052,7 @@ private fun StoreGroupedActionRow(
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = TextSecondary,
+                tint = palette.textSecondary,
                 modifier = Modifier.size(18.dp)
             )
         }
@@ -1059,6 +1088,7 @@ private fun StoreOfferEditorSheet(
     ) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     var title by remember { mutableStateOf(initial?.title.orEmpty()) }
     var gameTitle by remember { mutableStateOf(initial?.gameTitle.orEmpty()) }
     var category by remember { mutableStateOf(initial?.category ?: "TOP_UP") }
@@ -1069,20 +1099,20 @@ private fun StoreOfferEditorSheet(
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = EmeraldPulse,
-        unfocusedBorderColor = GlassBorderDim,
-        focusedTextColor = TextPrimary,
-        unfocusedTextColor = TextPrimary,
+        unfocusedBorderColor = palette.borderDim,
+        focusedTextColor = palette.textPrimary,
+        unfocusedTextColor = palette.textPrimary,
         focusedLabelColor = EmeraldPulse,
-        unfocusedLabelColor = TextSecondary,
-        focusedContainerColor = ElevatedGlassBg,
-        unfocusedContainerColor = ElevatedGlassBg
+        unfocusedLabelColor = palette.textSecondary,
+        focusedContainerColor = palette.surfaceElevated,
+        unfocusedContainerColor = palette.surfaceElevated
     )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MidnightSurface,
-        contentColor = TextPrimary
+        containerColor = palette.surface,
+        contentColor = palette.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -1096,7 +1126,7 @@ private fun StoreOfferEditorSheet(
             Text(
                 text = strings.addStoreOffer,
                 style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary
+                color = palette.textPrimary
             )
 
             FlowRow(
@@ -1173,7 +1203,7 @@ private fun StoreOfferEditorSheet(
                 Text(
                     text = if (strings.isArabic) "متوفر حالياً" else "Available in Stock",
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary
+                    color = palette.textPrimary
                 )
                 Switch(checked = inStock, onCheckedChange = { inStock = it })
             }
@@ -1199,13 +1229,14 @@ private fun StoreOrderConfirmSheet(
     onConfirm: (String) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     var playerIdNote by remember { mutableStateOf("") }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MidnightSurface,
-        contentColor = TextPrimary
+        containerColor = palette.surface,
+        contentColor = palette.textPrimary
     ) {
         Column(
             modifier = Modifier
@@ -1218,7 +1249,7 @@ private fun StoreOrderConfirmSheet(
             Text(
                 text = item.title,
                 style = MaterialTheme.typography.titleLarge,
-                color = TextPrimary
+                color = palette.textPrimary
             )
             Text(
                 text = "${item.gameTitle} • ${item.priceText}",
@@ -1234,11 +1265,11 @@ private fun StoreOrderConfirmSheet(
                 shape = RoundedCornerShape(14.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = EmeraldPulse,
-                    unfocusedBorderColor = GlassBorderDim,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    focusedContainerColor = ElevatedGlassBg,
-                    unfocusedContainerColor = ElevatedGlassBg
+                    unfocusedBorderColor = palette.borderDim,
+                    focusedTextColor = palette.textPrimary,
+                    unfocusedTextColor = palette.textPrimary,
+                    focusedContainerColor = palette.surfaceElevated,
+                    unfocusedContainerColor = palette.surfaceElevated
                 ),
                 modifier = Modifier.fillMaxWidth()
             )
@@ -1270,8 +1301,9 @@ fun DeveloperStoreSettingsScreen(
     onBack: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    var devName by remember(developerConfig) {
-        mutableStateOf(developerConfig.resolvedDeveloperName())
+    val palette = ZavioTheme.colors
+    var devName by remember(developerConfig, strings.isArabic) {
+        mutableStateOf(developerConfig.resolvedDeveloperName(strings.isArabic))
     }
     var storeTitle by remember(developerConfig) {
         mutableStateOf(developerConfig.resolvedStoreTitle())
@@ -1297,13 +1329,13 @@ fun DeveloperStoreSettingsScreen(
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ElectricCyan,
-        unfocusedBorderColor = StoreHairlineBorder,
-        focusedTextColor = TextPrimary,
-        unfocusedTextColor = TextPrimary,
+        unfocusedBorderColor = palette.borderDim,
+        focusedTextColor = palette.textPrimary,
+        unfocusedTextColor = palette.textPrimary,
         focusedLabelColor = ElectricCyan,
-        unfocusedLabelColor = TextSecondary,
-        focusedContainerColor = ElevatedGlassBg,
-        unfocusedContainerColor = ElevatedGlassBg
+        unfocusedLabelColor = palette.textSecondary,
+        focusedContainerColor = palette.surfaceElevated,
+        unfocusedContainerColor = palette.surfaceElevated
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -1348,7 +1380,7 @@ fun DeveloperStoreSettingsScreen(
                     Text(
                         text = devName,
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                     Text(
                         text = strings.accountRoleDeveloper,
@@ -1361,8 +1393,8 @@ fun DeveloperStoreSettingsScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(22.dp),
-                color = StoreSurfaceCard,
-                border = BorderStroke(0.75.dp, StoreHairlineBorder)
+                color = palette.surfaceCard,
+                border = BorderStroke(0.75.dp, palette.borderDim)
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),

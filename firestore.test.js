@@ -304,3 +304,90 @@ test("Internal store_items allow signed-in reads and developer-only writes", asy
   await assertFails(aliceDb.collection("store_items").doc("pubg_1800uc").delete());
 });
 
+test("Community posts, likes, and comments enforce ownership, role, and parent post existence", async () => {
+  const devDb = testEnv.authenticatedContext(DEV_UID).firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    devDb.collection("app_config").doc("developer").set({
+      developerUid: DEV_UID,
+      developerName: "Abdullah Mustafa",
+      storeTitle: "Alord Store",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice cannot impersonate DEVELOPER role
+  await assertFails(
+    aliceDb.collection("community_posts").doc("post_fake_dev").set({
+      userId: ALICE_UID,
+      authorName: "Alice",
+      authorRole: "DEVELOPER",
+      topic: "REVIEW",
+      body: "Fake admin post",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Alice creates a valid USER post
+  await assertSucceeds(
+    aliceDb.collection("community_posts").doc("post_1").set({
+      userId: ALICE_UID,
+      authorName: "Alice",
+      authorRole: "USER",
+      gameId: "pubg_mobile",
+      gameTitle: "PUBG MOBILE",
+      topic: "TIPS",
+      body: "Use 4-finger claw gyroscope for smooth sprays!",
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob can read posts, like using deterministic id, and comment
+  await assertSucceeds(bobDb.collection("community_posts").get());
+  await assertSucceeds(
+    bobDb.collection("community_likes").doc(`post_1_${BOB_UID}`).set({
+      postId: "post_1",
+      userId: BOB_UID,
+      createdAt: now,
+    })
+  );
+  // Deterministic ID mismatch or fake post fails
+  await assertFails(
+    bobDb.collection("community_likes").doc("random_like_id").set({
+      postId: "post_1",
+      userId: BOB_UID,
+      createdAt: now,
+    })
+  );
+  await assertFails(
+    bobDb.collection("community_likes").doc(`ghost_${BOB_UID}`).set({
+      postId: "ghost",
+      userId: BOB_UID,
+      createdAt: now,
+    })
+  );
+
+  // Bob comments on existing post
+  await assertSucceeds(
+    bobDb.collection("community_posts").doc("post_1").collection("comments").doc("c1").set({
+      postId: "post_1",
+      userId: BOB_UID,
+      authorName: "Bob",
+      authorRole: "USER",
+      body: "Great advice!",
+      createdAt: now,
+    })
+  );
+
+  // Bob cannot delete Alice's post; Dev can moderate/delete
+  await assertFails(bobDb.collection("community_posts").doc("post_1").delete());
+  await assertSucceeds(devDb.collection("community_posts").doc("post_1").delete());
+});
+
+

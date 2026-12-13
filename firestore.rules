@@ -116,6 +116,34 @@ service cloud.firestore {
              (!('vaultHint' in data) || (data.vaultHint is string && data.vaultHint.size() <= 120));
     }
 
+    function isOfficialDevCaller() {
+      return exists(/databases/$(database)/documents/app_config/developer) &&
+             get(/databases/$(database)/documents/app_config/developer).data.developerUid == request.auth.uid;
+    }
+
+    function isValidCommunityPost(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.authorRole in ['USER', 'DEVELOPER'] &&
+             (!('gameId' in data) || (data.gameId is string && data.gameId.size() <= 120)) &&
+             (!('gameTitle' in data) || (data.gameTitle is string && data.gameTitle.size() <= 120)) &&
+             data.topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1500;
+    }
+
+    function isValidCommunityComment(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.authorRole in ['USER', 'DEVELOPER'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 600;
+    }
+
+    function isValidCommunityLike(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128;
+    }
+
     // 1. Official Developer Config Singleton
     // The VERY FIRST user to sign in creates /app_config/developer and becomes the official developer.
     match /app_config/{configId} {
@@ -296,6 +324,78 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
+    }
+
+    // 4. TapTap-style Community Social Feed
+    match /community_posts/{postId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().userId == request.auth.uid &&
+                       (incoming().authorRole == 'USER' || (incoming().authorRole == 'DEVELOPER' && isOfficialDevCaller())) &&
+                       incoming().keys().hasAll(['userId', 'authorName', 'authorRole', 'topic', 'body', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorName', 'authorRole', 'gameId', 'gameTitle', 'topic', 'body', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidCommunityPost(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().authorRole == existing().authorRole &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidCommunityPost(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'gameId', 'gameTitle', 'body', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(postId) &&
+                       (existing().userId == request.auth.uid || isOfficialDevCaller());
+
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn();
+
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         exists(/databases/$(database)/documents/community_posts/$(postId)) &&
+                         incoming().postId == postId &&
+                         incoming().userId == request.auth.uid &&
+                         (incoming().authorRole == 'USER' || (incoming().authorRole == 'DEVELOPER' && isOfficialDevCaller())) &&
+                         incoming().keys().hasAll(['postId', 'userId', 'authorName', 'authorRole', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'userId', 'authorName', 'authorRole', 'body', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidCommunityComment(incoming());
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         (existing().userId == request.auth.uid || isOfficialDevCaller());
+      }
+    }
+
+    match /community_likes/{likeId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(likeId) &&
+                       incoming().userId == request.auth.uid &&
+                       likeId == (incoming().postId + '_' + request.auth.uid) &&
+                       exists(/databases/$(database)/documents/community_posts/$(incoming().postId)) &&
+                       incoming().keys().hasAll(['postId', 'userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['postId', 'userId', 'createdAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       isValidCommunityLike(incoming());
+
+      allow update: if false;
+
+      allow delete: if isSignedIn() &&
+                       isValidId(likeId) &&
+                       existing().userId == request.auth.uid;
     }
   }
 }

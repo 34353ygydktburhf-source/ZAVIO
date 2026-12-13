@@ -70,13 +70,9 @@ import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedGlassBg
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassBorderDim
-import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.SunsetAmber
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ZavioTheme
 
 @Composable
 fun NewUserWelcomeScreen(
@@ -85,7 +81,8 @@ fun NewUserWelcomeScreen(
     onContinue: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    val devName = developerConfig.resolvedDeveloperName()
+    val palette = ZavioTheme.colors
+    val devName = developerConfig.resolvedDeveloperName(strings.isArabic)
 
     AmbientLiquidGlassBackground {
         Column(
@@ -117,8 +114,8 @@ fun NewUserWelcomeScreen(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    ObsidianBg.copy(alpha = 0.4f),
-                                    ObsidianBg.copy(alpha = 0.92f)
+                                    Color.Black.copy(alpha = 0.38f),
+                                    Color.Black.copy(alpha = 0.90f)
                                 )
                             )
                         )
@@ -139,31 +136,31 @@ fun NewUserWelcomeScreen(
                         Text(
                             text = "${strings.welcomeGamerTitle} ${userName.ifBlank { "" }}".trim(),
                             style = MaterialTheme.typography.headlineMedium,
-                            color = TextPrimary
+                            color = Color.White
                         )
                         Text(
                             text = strings.welcomeGamerSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                            color = Color.White.copy(alpha = 0.85f)
                         )
                     }
                 }
             }
 
-            // Open, breathable feature highlights directly on the dark canvas (no card boxes around each row)
+            // Open, breathable feature highlights directly on the canvas
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 WelcomeHighlightRow(
                     icon = Icons.Rounded.Public,
                     accent = ElectricCyan,
                     text = strings.welcomeGamerFeature1
                 )
-                HorizontalDivider(color = GlassBorderDim)
+                HorizontalDivider(color = palette.glassBorder)
                 WelcomeHighlightRow(
                     icon = Icons.Rounded.AutoAwesome,
                     accent = CyberViolet,
                     text = strings.welcomeGamerFeature2
                 )
-                HorizontalDivider(color = GlassBorderDim)
+                HorizontalDivider(color = palette.glassBorder)
                 WelcomeHighlightRow(
                     icon = Icons.Rounded.Devices,
                     accent = EmeraldPulse,
@@ -193,12 +190,12 @@ fun NewUserWelcomeScreen(
                         Text(
                             text = devName,
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                         Text(
                             text = strings.developerProfileTitle,
                             style = MaterialTheme.typography.labelMedium,
-                            color = TextSecondary
+                            color = palette.textSecondary
                         )
                     }
                     Icon(
@@ -252,7 +249,7 @@ private fun WelcomeHighlightRow(
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = TextPrimary,
+            color = ZavioTheme.colors.textPrimary,
             modifier = Modifier.weight(1f)
         )
     }
@@ -273,6 +270,7 @@ fun DeveloperWelcomeScreen(
     ) -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     var devName by remember(developerConfig) {
         mutableStateOf(developerConfig.resolvedDeveloperName())
     }
@@ -300,13 +298,13 @@ fun DeveloperWelcomeScreen(
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ElectricCyan,
-        unfocusedBorderColor = GlassBorderDim,
-        focusedTextColor = TextPrimary,
-        unfocusedTextColor = TextPrimary,
+        unfocusedBorderColor = palette.glassBorder,
+        focusedTextColor = palette.textPrimary,
+        unfocusedTextColor = palette.textPrimary,
         focusedLabelColor = ElectricCyan,
-        unfocusedLabelColor = TextSecondary,
-        focusedContainerColor = ElevatedGlassBg,
-        unfocusedContainerColor = ElevatedGlassBg
+        unfocusedLabelColor = palette.textSecondary,
+        focusedContainerColor = palette.surfaceElevated,
+        unfocusedContainerColor = palette.surfaceElevated
     )
 
     AmbientLiquidGlassBackground {
@@ -348,7 +346,7 @@ fun DeveloperWelcomeScreen(
                     Text(
                         text = strings.welcomeDevTitle,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                 }
                 ZavioMoodMascot(mood = ZavioMood.CHALLENGER, size = 44.dp)
@@ -357,7 +355,7 @@ fun DeveloperWelcomeScreen(
             Text(
                 text = strings.welcomeDevSubtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary
+                color = palette.textSecondary
             )
 
             // One clean grouped form container for developer profile & links
@@ -374,7 +372,7 @@ fun DeveloperWelcomeScreen(
                         Text(
                             text = strings.editDeveloperStore,
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
 

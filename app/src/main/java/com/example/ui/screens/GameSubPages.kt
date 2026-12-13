@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,26 +32,36 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.SdStorage
 import androidx.compose.material.icons.rounded.Shop
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Store
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.DeviceHardwareSpecs
 import com.example.data.model.GameDossier
 import com.example.i18n.LocalAppStrings
@@ -58,12 +72,9 @@ import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassBorderDim
-import com.example.ui.theme.GlassFillLight
 import com.example.ui.theme.NeonRose
 import com.example.ui.theme.SunsetAmber
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ZavioTheme
 import com.example.ui.viewmodel.AiCompatUiState
 import com.example.util.DeviceAnalyzer
 
@@ -73,7 +84,9 @@ fun GameJourneyScreen(
     onBack: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     val milestones = if (strings.isArabic) game.journeyMilestonesAr else game.journeyMilestones
+    val yearRegex = remember { Regex("(19|20)\\d{2}") }
 
     Column(modifier = Modifier.fillMaxSize()) {
         GlassPageHeader(
@@ -88,7 +101,7 @@ fun GameJourneyScreen(
                 .fillMaxSize()
                 .navigationBarsPadding(),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             itemsIndexed(milestones) { idx, milestone ->
                 val accent = when (idx % 3) {
@@ -96,24 +109,25 @@ fun GameJourneyScreen(
                     1 -> CyberViolet
                     else -> EmeraldPulse
                 }
+                val yearTag = remember(milestone) { yearRegex.find(milestone)?.value }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.Top
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.width(36.dp)
+                        modifier = Modifier.width(42.dp)
                     ) {
                         Surface(
                             shape = CircleShape,
-                            color = accent.copy(alpha = 0.16f),
-                            border = BorderStroke(1.dp, accent.copy(alpha = 0.5f)),
-                            modifier = Modifier.size(30.dp)
+                            color = accent.copy(alpha = 0.18f),
+                            border = BorderStroke(1.5.dp, accent.copy(alpha = 0.65f)),
+                            modifier = Modifier.size(34.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = "${idx + 1}",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                                     color = accent
                                 )
                             }
@@ -121,19 +135,41 @@ fun GameJourneyScreen(
                         if (idx < milestones.lastIndex) {
                             Box(
                                 modifier = Modifier
-                                    .width(1.5.dp)
-                                    .height(44.dp)
-                                    .background(GlassBorderDim)
+                                    .width(2.dp)
+                                    .height(54.dp)
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(accent.copy(alpha = 0.55f), palette.glassBorder)
+                                        )
+                                    )
                             )
                         }
                     }
                     Spacer(Modifier.width(12.dp))
-                    GlassCard(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = milestone,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = TextPrimary
-                        )
+                    GlassCard(
+                        modifier = Modifier.weight(1f),
+                        tintColor = accent.copy(alpha = 0.08f)
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (yearTag != null) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = accent.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        text = yearTag,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = accent,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = milestone,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = palette.textPrimary
+                            )
+                        }
                     }
                 }
             }
@@ -150,6 +186,7 @@ fun DeviceCompatibilityScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     val specs = remember { DeviceAnalyzer.inspectHardware(context) }
     val localReport = remember(game.id, strings.isArabic) {
         DeviceAnalyzer.computeLocalCompatibility(game, specs, strings.isArabic)
@@ -161,6 +198,16 @@ fun DeviceCompatibilityScreen(
         activeReport.scorePercent >= 55 -> SunsetAmber
         else -> NeonRose
     }
+
+    var targetFraction by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(activeReport.scorePercent) {
+        targetFraction = (activeReport.scorePercent / 100f).coerceIn(0f, 1f)
+    }
+    val animatedSweep by animateFloatAsState(
+        targetValue = targetFraction * 270f,
+        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+        label = "compat_gauge_sweep"
+    )
 
     Column(modifier = Modifier.fillMaxSize()) {
         GlassPageHeader(
@@ -175,113 +222,148 @@ fun DeviceCompatibilityScreen(
                 .fillMaxSize()
                 .navigationBarsPadding(),
             contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // 1. Score & FPS Card
+            // 1. Animated Radial Telemetry Gauge + Verdict Card
             item {
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    tintColor = scoreColor.copy(alpha = 0.08f)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        val trackColor = palette.glassBorder.copy(alpha = 0.4f)
+                        Box(
+                            modifier = Modifier.size(104.dp),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = strings.compatibilityScoreLabel,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = TextSecondary
+                            Canvas(modifier = Modifier.fillMaxSize()) {
+                                val strokePx = 10.dp.toPx()
+                                val inset = strokePx / 2f
+                                val arcSize = Size(size.width - strokePx, size.height - strokePx)
+                                drawArc(
+                                    color = trackColor,
+                                    startAngle = 135f,
+                                    sweepAngle = 270f,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
                                 )
+                                drawArc(
+                                    brush = Brush.sweepGradient(
+                                        listOf(ElectricCyan, scoreColor)
+                                    ),
+                                    startAngle = 135f,
+                                    sweepAngle = animatedSweep,
+                                    useCenter = false,
+                                    topLeft = Offset(inset, inset),
+                                    size = arcSize,
+                                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                                )
+                            }
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 Text(
-                                    text = activeReport.verdictTitle,
-                                    style = MaterialTheme.typography.headlineMedium,
+                                    text = "${activeReport.scorePercent}%",
+                                    style = MaterialTheme.typography.headlineSmall.copy(
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 22.sp
+                                    ),
                                     color = scoreColor
                                 )
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = scoreColor.copy(alpha = 0.14f),
-                                border = BorderStroke(1.5.dp, scoreColor.copy(alpha = 0.6f)),
-                                modifier = Modifier.size(68.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = "${activeReport.scorePercent}%",
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = scoreColor
-                                    )
-                                }
+                                Text(
+                                    text = strings.compatibilityScoreLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
                             }
                         }
 
-                        LinearProgressIndicator(
-                            progress = { activeReport.scorePercent / 100f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(6.dp)
-                                .clip(CircleShape),
-                            color = scoreColor,
-                            trackColor = GlassFillLight
-                        )
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.Speed,
-                                contentDescription = null,
-                                tint = ElectricCyan,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(Modifier.width(8.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
                             Text(
-                                text = "${strings.expectedFpsLabel}: ${activeReport.expectedPerformance}",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary
+                                text = activeReport.verdictTitle,
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                color = scoreColor
                             )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Speed,
+                                    contentDescription = null,
+                                    tint = ElectricCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "${strings.expectedFpsLabel}: ${activeReport.expectedPerformance}",
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.textPrimary
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // 2. Open Hardware Info Section
+            // 2. 2x2 Hardware Telemetry Cards
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Rounded.Memory,
-                            contentDescription = null,
-                            tint = ElectricCyan,
-                            modifier = Modifier.size(20.dp)
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = strings.yourHardwareTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textPrimary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HardwareSpecTile(
+                            icon = Icons.Rounded.PhoneAndroid,
+                            label = "${specs.manufacturer} ${specs.deviceModel}",
+                            value = "Android ${specs.androidVersion}",
+                            accent = ElectricCyan,
+                            modifier = Modifier.weight(1f)
                         )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = strings.yourHardwareTitle,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
+                        HardwareSpecTile(
+                            icon = Icons.Rounded.Memory,
+                            label = "RAM",
+                            value = "${specs.totalRamGb} GB (${specs.availableRamGb} GB free)",
+                            accent = EmeraldPulse,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                    Text(
-                        text = "${specs.manufacturer} ${specs.deviceModel} • Android ${specs.androidVersion}",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "RAM: ${specs.totalRamGb} GB (${specs.availableRamGb} GB free) • CPU: ${specs.cpuCores} Cores (${specs.primaryAbi})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = ElectricCyan
-                    )
-                    Text(
-                        text = "Free Storage: ${specs.freeStorageGb} GB",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        HardwareSpecTile(
+                            icon = Icons.Rounded.Speed,
+                            label = "CPU",
+                            value = "${specs.cpuCores} Cores • ${specs.primaryAbi}",
+                            accent = CyberViolet,
+                            modifier = Modifier.weight(1f)
+                        )
+                        HardwareSpecTile(
+                            icon = Icons.Rounded.SdStorage,
+                            label = if (strings.isArabic) "التخزين المتاح" else "Free Storage",
+                            value = "${specs.freeStorageGb} GB",
+                            accent = SunsetAmber,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
 
-            // 3. Potential Issues (open section)
+            // 3. Potential Issues
             if (activeReport.issues.isNotEmpty()) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        HorizontalDivider(color = GlassBorderDim)
+                        HorizontalDivider(color = palette.glassBorder)
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Rounded.Warning,
@@ -297,20 +379,22 @@ fun DeviceCompatibilityScreen(
                             )
                         }
                         activeReport.issues.forEach { issue ->
-                            Text(
-                                text = "• $issue",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = TextPrimary
-                            )
+                            GlassCard(modifier = Modifier.fillMaxWidth(), tintColor = SunsetAmber.copy(alpha = 0.08f)) {
+                                Text(
+                                    text = "• $issue",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textPrimary
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            // 4. Optimization Tips (open section)
+            // 4. Optimization Tips
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HorizontalDivider(color = GlassBorderDim)
+                    HorizontalDivider(color = palette.glassBorder)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Rounded.CheckCircle,
@@ -322,15 +406,17 @@ fun DeviceCompatibilityScreen(
                         Text(
                             text = strings.optimizationTipsLabel,
                             style = MaterialTheme.typography.titleMedium,
-                            color = TextPrimary
+                            color = palette.textPrimary
                         )
                     }
                     activeReport.tips.forEach { tip ->
-                        Text(
-                            text = "• $tip",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
-                        )
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Text(
+                                text = "• $tip",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textSecondary
+                            )
+                        }
                     }
                 }
             }
@@ -354,6 +440,47 @@ fun DeviceCompatibilityScreen(
                         .testTag("run_ai_compat_button")
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun HardwareSpecTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val palette = ZavioTheme.colors
+    GlassCard(
+        modifier = modifier,
+        contentPadding = PaddingValues(12.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.textSecondary,
+                    maxLines = 1
+                )
+            }
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = palette.textPrimary,
+                maxLines = 2
+            )
         }
     }
 }
@@ -442,6 +569,7 @@ private fun StoreLinkCard(
     openLabel: String,
     onOpen: () -> Unit
 ) {
+    val palette = ZavioTheme.colors
     GlassCard(
         modifier = Modifier.fillMaxWidth(),
         onClick = onOpen
@@ -464,12 +592,12 @@ private fun StoreLinkCard(
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
                     text = url,
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1
                 )
             }

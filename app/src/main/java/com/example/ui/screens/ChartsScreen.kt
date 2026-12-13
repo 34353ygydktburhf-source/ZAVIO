@@ -55,14 +55,11 @@ import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedGlassBg
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassBorderDim
-import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.SunsetAmber
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ZavioTheme
 import com.example.util.DeviceAnalyzer
+import java.util.Locale
 
 private enum class ChartRankingTab {
     TOP_CHARTS, TRENDING, GROSSING, NEW_IN_DEV
@@ -75,6 +72,7 @@ fun ChartsScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     var selectedTab by remember { mutableStateOf(ChartRankingTab.TOP_CHARTS) }
     var selectedPlatform by remember { mutableStateOf<GamePlatform?>(null) }
 
@@ -120,12 +118,12 @@ fun ChartsScreen(
                 Text(
                     text = strings.chartsTitle,
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
                     text = strings.chartsSubtitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -158,7 +156,7 @@ fun ChartsScreen(
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         ),
-                        color = if (isSelected) TextPrimary else TextSecondary
+                        color = if (isSelected) palette.textPrimary else palette.textSecondary
                     )
                     Spacer(Modifier.height(5.dp))
                     Box(
@@ -188,8 +186,8 @@ fun ChartsScreen(
                 val selected = selectedPlatform == platform
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = if (selected) TextPrimary else ElevatedGlassBg,
-                    border = if (selected) null else BorderStroke(0.75.dp, GlassBorderDim),
+                    color = if (selected) palette.textPrimary else palette.surfaceElevated,
+                    border = if (selected) null else BorderStroke(0.75.dp, palette.glassBorder),
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
                         .clickable { selectedPlatform = platform }
@@ -199,14 +197,14 @@ fun ChartsScreen(
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                         ),
-                        color = if (selected) ObsidianBg else TextSecondary,
+                        color = if (selected) palette.background else palette.textSecondary,
                         modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp)
                     )
                 }
             }
         }
 
-        HorizontalDivider(color = GlassBorderDim.copy(alpha = 0.6f))
+        HorizontalDivider(color = palette.glassBorder.copy(alpha = 0.6f))
 
         // Numbered TapTap Top Charts List (Clean rows, crisp typography, Emerald Play/Download pill)
         LazyColumn(
@@ -219,7 +217,7 @@ fun ChartsScreen(
                     0 -> SunsetAmber
                     1 -> ElectricCyan
                     2 -> CyberViolet
-                    else -> TextSecondary
+                    else -> palette.textSecondary
                 }
                 val title = if (strings.isArabic) game.titleAr else game.title
                 val genre = if (strings.isArabic) game.genreAr else game.genre
@@ -229,7 +227,7 @@ fun ChartsScreen(
                     else -> if (strings.isArabic) game.activePlayersAr else game.activePlayersText
                 }
                 val ctaText = when {
-                    isInstalled -> strings.playBtn
+                    isInstalled -> strings.openBtn
                     game.androidPackage.isNotBlank() || game.playStoreUrl.isNotBlank() -> strings.downloadBtn
                     else -> strings.viewBtn
                 }
@@ -266,7 +264,7 @@ fun ChartsScreen(
                         Text(
                             text = title,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary,
+                            color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -281,14 +279,14 @@ fun ChartsScreen(
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = String.format("%.1f", game.rating),
+                                text = String.format(Locale.US, "%.1f", game.rating),
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = EmeraldPulse
                             )
                             Text(
                                 text = "• $genre",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = TextSecondary,
+                                color = palette.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -296,7 +294,7 @@ fun ChartsScreen(
                         Text(
                             text = subMetric,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -328,7 +326,7 @@ fun ChartsScreen(
                     }
                 }
                 HorizontalDivider(
-                    color = GlassBorderDim.copy(alpha = 0.35f),
+                    color = palette.glassBorder.copy(alpha = 0.35f),
                     modifier = Modifier.padding(start = 56.dp, end = 16.dp)
                 )
             }

@@ -36,7 +36,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.ZavioTheme
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -188,7 +188,7 @@ fun ZavioStatusCompanionPill(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = TextPrimary,
+                color = ZavioTheme.colors.textPrimary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -534,6 +534,7 @@ fun ZavioShimmerThinkingLines(
         ),
         label = "shimmer_sweep"
     )
+    val shimmerBase = ZavioTheme.colors.textPrimary.copy(alpha = 0.08f)
     Canvas(modifier = modifier) {
         val widths = listOf(1f, 0.84f, 0.56f)
         val lineH = 7.dp.toPx()
@@ -543,9 +544,9 @@ fun ZavioShimmerThinkingLines(
             val top = idx * (lineH + gap)
             val brush = Brush.horizontalGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = 0.06f),
+                    shimmerBase,
                     accent.copy(alpha = 0.34f),
-                    Color.White.copy(alpha = 0.06f)
+                    shimmerBase
                 ),
                 startX = (sweep - 0.35f) * size.width,
                 endX = (sweep + 0.35f) * size.width

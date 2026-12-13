@@ -25,13 +25,17 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
+import java.util.Locale
 
 data class AiChatMessage(
     val id: String,
     val isUser: Boolean,
     val text: String,
     val suggestedGameTitle: String? = null,
-    val attachedDossier: GameDossier? = null
+    val attachedDossier: GameDossier? = null,
+    val isError: Boolean = false,
+    val retryPrompt: String? = null
 )
 
 private const val TAG = "AiGameRepository"
@@ -39,7 +43,7 @@ private const val PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
-private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:401|403)\\b")
 private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "unavailable",
     "overloaded",
@@ -50,6 +54,9 @@ private val TRANSIENT_SERVER_ERROR_PHRASES = listOf(
     "rate limit",
     "too many requests",
     "deadline exceeded",
+    "google_search",
+    "search grounding",
+    "tool"
 )
 
 class AiGameRepository {
@@ -164,7 +171,7 @@ class AiGameRepository {
     }
 
     private fun chatModelConfig(level: ThinkingLevel) = generationConfig {
-        maxOutputTokens = 2048
+        maxOutputTokens = 768
         thinkingConfig = thinkingConfig {
             thinkingLevel = level
         }
@@ -178,32 +185,38 @@ class AiGameRepository {
         )
     }
 
+    // Fallback model runs without Google Search tool so tool/grounding rejections or latency never block chat
     private val fallbackChatModel: GenerativeModel by lazy {
         Firebase.ai.generativeModel(
             modelName = "gemini-3.5-flash-lite",
-            tools = listOf(Tool.googleSearch()),
             generationConfig = chatModelConfig(ThinkingLevel.MINIMAL)
         )
     }
 
-    private fun isTransientAiFailure(e: Exception): Boolean {
-        if (e is RequestTimeoutException || e is QuotaExceededException) {
+    private fun isTransientAiFailure(e: Exception, allowToolFallback: Boolean = false): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException || e is IOException) {
             return true
         }
+        val message = e.message.orEmpty().lowercase()
+        if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
+            return false
+        }
         if (e is ServerException) {
-            val message = e.message.orEmpty().lowercase()
-            if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
-                return false
+            if (allowToolFallback && "400" in message && ("tool" in message || "search" in message || "ground" in message)) {
+                return true
             }
             return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
                 TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
         }
-        return false
+        return (allowToolFallback && ("tool" in message || "google_search" in message || "ground" in message)) ||
+            TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message) ||
+            TRANSIENT_SERVER_ERROR_PHRASES.any { phrase -> phrase in message }
     }
 
     private suspend fun <T> runWithFallback(
         primary: GenerativeModel,
         fallback: GenerativeModel,
+        allowToolFallback: Boolean = false,
         block: suspend (GenerativeModel) -> T
     ): T {
         try {
@@ -214,8 +227,8 @@ class AiGameRepository {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            if (!isTransientAiFailure(e)) throw e
-            Log.w(TAG, "Primary model hit transient error; falling back", e)
+            if (!isTransientAiFailure(e, allowToolFallback)) throw e
+            Log.w(TAG, "Primary model hit recoverable error; falling back", e)
         }
         return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallback) }
     }
@@ -378,41 +391,43 @@ class AiGameRepository {
     suspend fun chatAboutGaming(
         history: List<AiChatMessage>,
         userMessage: String,
+        userName: String,
         isArabic: Boolean,
         onStreamDelta: (String) -> Unit
     ): Result<AiChatMessage> {
         return try {
+            val cleanName = userName.trim().ifBlank { if (isArabic) "صديقي" else "Player" }
             val langInstruction = if (isArabic) {
-                "Respond in friendly, clear modern Arabic. Keep official English game names recognizable alongside Arabic explanations."
+                "Respond in friendly, natural Arabic and address the player directly by their name \"$cleanName\" (e.g. \"أهلاً يا $cleanName، ...\" or naturally inside the reply). Keep official English game titles recognizable."
             } else {
-                "Respond in crisp, helpful English."
+                "Respond in friendly, crisp English and address the player directly by their name \"$cleanName\" (e.g. \"Hey $cleanName, ...\")."
             }
-            val recentHistory = history.takeLast(8).joinToString("\n") { msg ->
-                val speaker = if (msg.isUser) "Player" else "ZAVIO AI"
-                "$speaker: ${msg.text}"
-            }
+            val recentHistory = history
+                .filterNot { it.isError || it.text.isBlank() }
+                .takeLast(6)
+                .joinToString("\n") { msg ->
+                    val speaker = if (msg.isUser) cleanName else "ZAVIO AI"
+                    "$speaker: ${msg.text}"
+                }
             val prompt = """
-                You are ZAVIO AI, a strict fact-checked gaming intelligence assistant inside a mobile chat conversation, grounded with live Google Search.
-                Answer the user's question about any video game (Android, iOS, PC, Console): gameplay tips, release status, verified player/sales figures, official revenue reports, device requirements, or recommendations.
+                You are ZAVIO AI, a concise, fact-checked gaming intelligence assistant inside a mobile chat.
+                Player's name: $cleanName
                 $langInstruction
-                Strict Accuracy Rules:
-                - Verify facts using your search tool when citing release dates, revenue, player milestones, awards, or hardware specs.
-                - NEVER invent fake stats, rumors as facts, or unconfirmed release dates. Clearly distinguish confirmed official publisher numbers from analyst estimates, and state clearly if something has not been officially announced.
-                - Stay conversational, concise, and easy to scan on mobile (short bullets or crisp paragraphs).
-                - Do NOT output raw JSON.
-                - If your answer centers on one specific game title, add a final separate line at the very end formatted exactly as: [GAME: Official English Game Title] (otherwise omit that tag).
+                Strict Response Style & Accuracy Rules:
+                - BE VERY CONCISE: Reply in 2 to 4 short sentences OR up to 3 ultra-brief bullet points max (under 65 words unless the player explicitly asks for full details).
+                - Address the user naturally by their name "$cleanName".
+                - Never invent fake stats, rumors as facts, or unconfirmed release dates. If something is unannounced, say so briefly.
+                - Do NOT output raw JSON or long essays.
+                - If your answer centers on one specific game title, add a final separate line formatted exactly as: [GAME: Official English Game Title] (otherwise omit it).
 
-                Conversation so far:
+                Recent conversation:
                 $recentHistory
 
-                Player: $userMessage
+                $cleanName: $userMessage
                 ZAVIO AI:
             """.trimIndent()
 
-            val fullRaw = runWithFallback(
-                primary = primaryChatModel,
-                fallback = fallbackChatModel
-            ) { model ->
+            suspend fun streamFrom(model: GenerativeModel): String {
                 val buffer = StringBuilder()
                 model.generateContentStream(prompt).collect { chunk ->
                     val delta = chunk.text.orEmpty()
@@ -421,7 +436,20 @@ class AiGameRepository {
                         onStreamDelta(stripGameTag(buffer.toString()))
                     }
                 }
-                buffer.toString()
+                return buffer.toString()
+            }
+
+            var fullRaw = runWithFallback(
+                primary = primaryChatModel,
+                fallback = fallbackChatModel,
+                allowToolFallback = true
+            ) { model ->
+                streamFrom(model)
+            }
+
+            if (fullRaw.isBlank()) {
+                Log.w(TAG, "Primary stream yielded blank output; retrying directly on fallbackChatModel")
+                fullRaw = withTimeout(FALLBACK_TIMEOUT_MS) { streamFrom(fallbackChatModel) }
             }
 
             if (fullRaw.isBlank()) {
@@ -442,7 +470,7 @@ class AiGameRepository {
             )
         } catch (e: TimeoutCancellationException) {
             Log.e(TAG, "AI chat timed out", e)
-            Result.failure(Exception("AI chat timed out. Please try again."))
+            Result.failure(Exception(if (isArabic) "انتهت مهلة الرد. تأكد من الإنترنت وحاول مجدداً." else "AI chat timed out. Please check your connection and try again."))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -471,9 +499,9 @@ class AiGameRepository {
                 against this real Android device:
                 - Model: ${specs.manufacturer} ${specs.deviceModel}
                 - Android OS: ${specs.androidVersion} (SDK ${specs.sdkInt})
-                - Total RAM: ${String.format("%.1f", specs.totalRamGb)} GB (Available: ${String.format("%.1f", specs.availableRamGb)} GB)
+                - Total RAM: ${String.format(Locale.US, "%.1f", specs.totalRamGb)} GB (Available: ${String.format(Locale.US, "%.1f", specs.availableRamGb)} GB)
                 - CPU Cores: ${specs.cpuCores} | ABI: ${specs.primaryAbi}
-                - Free Storage: ${String.format("%.1f", specs.freeStorageGb)} GB
+                - Free Storage: ${String.format(Locale.US, "%.1f", specs.freeStorageGb)} GB
                 Note: If the game is PC/Console-only (not on Android), clearly set a low compatibility score for direct mobile play and explain cloud/console alternatives.
                 $langInstruction
             """.trimIndent()

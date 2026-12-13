@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkRemove
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,16 +58,13 @@ import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedGlassBg
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassBorderDim
 import com.example.ui.theme.NeonRose
-import com.example.ui.theme.ObsidianBg
 import com.example.ui.theme.SunsetAmber
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ZavioTheme
 import com.example.ui.viewmodel.DataState
 import com.example.util.DeviceAnalyzer
+import java.util.Locale
 
 private enum class FavoritesLibraryFilter {
     ALL, INSTALLED, AI_DOSSIERS
@@ -80,6 +78,7 @@ fun FavoritesScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     var activeFilter by remember { mutableStateOf(FavoritesLibraryFilter.ALL) }
 
     Column(
@@ -87,7 +86,7 @@ fun FavoritesScreen(
             .fillMaxSize()
             .statusBarsPadding()
     ) {
-        // Sleek Library Header
+        // Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -99,12 +98,12 @@ fun FavoritesScreen(
                 Text(
                     text = strings.tabFavorites,
                     style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = TextPrimary
+                    color = palette.textPrimary
                 )
                 Text(
                     text = strings.aiSavedLibraryTitle,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -145,7 +144,6 @@ fun FavoritesScreen(
                     }
                 }
 
-                // Segmented Filter Pills
                 val filterItems = listOf(
                     FavoritesLibraryFilter.ALL to "${strings.filterAll} (${allDossiers.size})",
                     FavoritesLibraryFilter.INSTALLED to "${strings.filterOnDevice} (${installedIds.size})",
@@ -159,8 +157,8 @@ fun FavoritesScreen(
                         val selected = activeFilter == filter
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (selected) TextPrimary else ElevatedGlassBg,
-                            border = if (selected) null else BorderStroke(0.75.dp, GlassBorderDim),
+                            color = if (selected) palette.textPrimary else palette.surfaceElevated,
+                            border = if (selected) null else BorderStroke(0.75.dp, palette.glassBorder),
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
                                 .clickable { activeFilter = filter }
@@ -170,7 +168,7 @@ fun FavoritesScreen(
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                 ),
-                                color = if (selected) ObsidianBg else TextSecondary,
+                                color = if (selected) palette.background else palette.textSecondary,
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                             )
                         }
@@ -178,7 +176,7 @@ fun FavoritesScreen(
                 }
 
                 Spacer(Modifier.height(6.dp))
-                HorizontalDivider(color = GlassBorderDim.copy(alpha = 0.6f))
+                HorizontalDivider(color = palette.glassBorder.copy(alpha = 0.6f))
 
                 if (filtered.isEmpty()) {
                     Column(
@@ -196,14 +194,14 @@ fun FavoritesScreen(
                         Text(
                             text = if (allDossiers.isEmpty()) strings.favoritesEmptyTitle else strings.emptyFilterTitle,
                             style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary,
+                            color = palette.textPrimary,
                             textAlign = TextAlign.Center
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
                             text = if (allDossiers.isEmpty()) strings.favoritesEmptySubtitle else strings.emptyFilterSubtitle,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary,
+                            color = palette.textSecondary,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -220,108 +218,145 @@ fun FavoritesScreen(
                                     .fillMaxWidth()
                                     .testTag("favorite_item_${dossier.id}"),
                                 onClick = { onOpenGameDetail(dossier.id) },
-                                contentPadding = PaddingValues(12.dp)
+                                contentPadding = PaddingValues(14.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    GameIconImage(
-                                        game = dossier,
-                                        size = 64.dp,
-                                        shape = RoundedCornerShape(16.dp)
-                                    )
-                                    Spacer(Modifier.width(12.dp))
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    // Top Row: Uncrushed Icon + Full Title/Meta + Remove Icon Button
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        GameIconImage(
+                                            game = dossier,
+                                            size = 64.dp,
+                                            shape = RoundedCornerShape(16.dp)
+                                        )
+                                        Spacer(Modifier.width(12.dp))
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            Text(
-                                                text = dossier.title,
-                                                style = MaterialTheme.typography.titleMedium.copy(
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                color = TextPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false)
-                                            )
-                                            if (dossier.aiGenerated) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.AutoAwesome,
-                                                    contentDescription = strings.aiCreatedBadge,
-                                                    tint = CyberViolet,
-                                                    modifier = Modifier.size(15.dp)
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = dossier.title,
+                                                    style = MaterialTheme.typography.titleMedium.copy(
+                                                        fontWeight = FontWeight.Bold
+                                                    ),
+                                                    color = palette.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                    modifier = Modifier.weight(1f, fill = false)
                                                 )
+                                                if (dossier.aiGenerated) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.AutoAwesome,
+                                                        contentDescription = strings.aiCreatedBadge,
+                                                        tint = CyberViolet,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "${dossier.developer} • ${dossier.genre}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = palette.textSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(id = R.drawable.ic_zavio_star),
+                                                    contentDescription = null,
+                                                    tint = SunsetAmber,
+                                                    modifier = Modifier.size(13.dp)
+                                                )
+                                                Text(
+                                                    text = "${String.format(Locale.US, "%.1f", dossier.rating)} • ${dossier.releaseYear}",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = palette.textSecondary
+                                                )
+                                                if (isInstalled) {
+                                                    Text(
+                                                        text = "• ${strings.installedBadge}",
+                                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                        color = EmeraldPulse
+                                                    )
+                                                }
                                             }
                                         }
-                                        Text(
-                                            text = "${dossier.developer} • ${dossier.genre}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = TextSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        IconButton(
+                                            onClick = { onRemoveFavorite(dossier.id) },
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
-                                                painter = painterResource(id = R.drawable.ic_zavio_star),
-                                                contentDescription = null,
-                                                tint = SunsetAmber,
-                                                modifier = Modifier.size(13.dp)
+                                                imageVector = Icons.Rounded.BookmarkRemove,
+                                                contentDescription = strings.removeFromFavorites,
+                                                tint = palette.textSecondary,
+                                                modifier = Modifier.size(21.dp)
                                             )
-                                            Text(
-                                                text = "${String.format("%.1f", dossier.rating)} • ${dossier.releaseYear}",
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = TextSecondary
-                                            )
-                                            if (isInstalled) {
+                                        }
+                                    }
+
+                                    HorizontalDivider(color = palette.glassBorder.copy(alpha = 0.5f))
+
+                                    // Spacious Bottom Action Row
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = if (isInstalled) strings.installedBadge else dossier.platforms.joinToString(" • ") { it.name },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (isInstalled) EmeraldPulse else palette.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isInstalled) EmeraldPulse.copy(alpha = 0.16f) else Color.Transparent,
+                                            border = BorderStroke(1.2.dp, EmeraldPulse),
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clip(CircleShape)
+                                                .clickable {
+                                                    if (isInstalled) {
+                                                        if (!DeviceAnalyzer.launchInstalledApp(context, dossier.androidPackage)) {
+                                                            onOpenGameDetail(dossier.id)
+                                                        }
+                                                    } else {
+                                                        onOpenGameDetail(dossier.id)
+                                                    }
+                                                }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                            ) {
+                                                if (isInstalled) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.PlayArrow,
+                                                        contentDescription = null,
+                                                        tint = EmeraldPulse,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                                 Text(
-                                                    text = "• ${strings.installedBadge}",
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                    text = if (isInstalled) strings.openBtn else strings.viewBtn,
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                                     color = EmeraldPulse
                                                 )
                                             }
                                         }
-                                    }
-                                    Spacer(Modifier.width(6.dp))
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = if (isInstalled) EmeraldPulse.copy(alpha = 0.14f) else Color.Transparent,
-                                        border = BorderStroke(1.2.dp, EmeraldPulse),
-                                        modifier = Modifier
-                                            .minimumInteractiveComponentSize()
-                                            .clip(CircleShape)
-                                            .clickable {
-                                                if (isInstalled) {
-                                                    if (!DeviceAnalyzer.launchInstalledApp(context, dossier.androidPackage)) {
-                                                        onOpenGameDetail(dossier.id)
-                                                    }
-                                                } else {
-                                                    onOpenGameDetail(dossier.id)
-                                                }
-                                            }
-                                    ) {
-                                        Text(
-                                            text = if (isInstalled) strings.playBtn else strings.viewBtn,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                            color = EmeraldPulse,
-                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp)
-                                        )
-                                    }
-                                    IconButton(onClick = { onRemoveFavorite(dossier.id) }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.BookmarkRemove,
-                                            contentDescription = strings.removeFromFavorites,
-                                            tint = TextSecondary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
                                     }
                                 }
                             }

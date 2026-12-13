@@ -33,10 +33,8 @@ import com.example.data.network.GameArtwork
 import com.example.data.network.GameArtworkResolver
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedGlassBg
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.ObsidianBg
-import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.ZavioTheme
 
 @Composable
 fun rememberResolvedArtwork(game: GameDossier): GameArtwork {
@@ -105,7 +103,7 @@ fun GameIconImage(
         modifier = modifier
             .size(size)
             .clip(shape)
-            .background(ElevatedGlassBg),
+            .background(ZavioTheme.colors.surfaceElevated),
         contentAlignment = Alignment.Center
     ) {
         if (url.isNotBlank()) {
@@ -145,7 +143,7 @@ private fun GameMonogramBox(title: String) {
         Text(
             text = title.take(2).uppercase(),
             style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary
+            color = ZavioTheme.colors.textPrimary
         )
     }
 }
@@ -155,11 +153,20 @@ private fun GameBannerPlaceholder(
     game: GameDossier,
     modifier: Modifier = Modifier
 ) {
-    val palette = when (game.id.hashCode().and(3)) {
-        0 -> listOf(Color(0xFF152238), Color(0xFF101219))
-        1 -> listOf(Color(0xFF1B2E26), Color(0xFF0E1216))
-        2 -> listOf(Color(0xFF281B33), Color(0xFF101016))
-        else -> listOf(Color(0xFF1E222E), ObsidianBg)
+    val palette = if (ZavioTheme.colors.isDark) {
+        when (game.id.hashCode().and(3)) {
+            0 -> listOf(Color(0xFF152238), Color(0xFF101219))
+            1 -> listOf(Color(0xFF1B2E26), Color(0xFF0E1216))
+            2 -> listOf(Color(0xFF281B33), Color(0xFF101016))
+            else -> listOf(Color(0xFF1E222E), ZavioTheme.colors.background)
+        }
+    } else {
+        when (game.id.hashCode().and(3)) {
+            0 -> listOf(Color(0xFFDCEAFE), Color(0xFFEAF2FC))
+            1 -> listOf(Color(0xFFD5F5E7), Color(0xFFEAF9F2))
+            2 -> listOf(Color(0xFFEDE2FA), Color(0xFFF5EFFD))
+            else -> listOf(Color(0xFFE4E9F4), ZavioTheme.colors.surfaceElevated)
+        }
     }
     Box(
         modifier = modifier.background(Brush.linearGradient(palette)),
@@ -168,7 +175,7 @@ private fun GameBannerPlaceholder(
         Icon(
             imageVector = Icons.Rounded.SportsEsports,
             contentDescription = null,
-            tint = EmeraldPulse.copy(alpha = 0.35f),
+            tint = EmeraldPulse.copy(alpha = 0.40f),
             modifier = Modifier.size(44.dp)
         )
     }

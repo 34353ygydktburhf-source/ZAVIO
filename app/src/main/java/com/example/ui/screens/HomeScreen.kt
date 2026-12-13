@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -35,7 +36,6 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Newspaper
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -52,7 +52,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -69,7 +73,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.catalog.GlobalGamesCatalog
 import com.example.data.model.DeveloperConfig
@@ -81,6 +87,7 @@ import com.example.data.model.ReleaseStatus
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAppStrings
+import com.example.i18n.stringsFor
 import com.example.ui.components.GameBannerImage
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.GlassCard
@@ -88,17 +95,16 @@ import com.example.ui.components.GlassPill
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
+import com.example.ui.components.ZavioTypingDotsWave
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.ElevatedGlassBg
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.GlassBorderDim
-import com.example.ui.theme.GlassFillLight
-import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.GamePulseTheme
 import com.example.ui.theme.SunsetAmber
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.ZavioTheme
 import com.example.util.DeviceAnalyzer
+import kotlinx.coroutines.delay
+import java.util.Locale
 
 private enum class TapTapTopSection {
     DISCOVER, CHARTS, IN_DEV, GAMELIST
@@ -107,6 +113,15 @@ private enum class TapTapTopSection {
 private enum class HomeCategoryChip {
     FOR_YOU, ON_DEVICE, EDITORS_CHOICE, STRATEGY, ACTION, ANDROID, PC_CONSOLE
 }
+
+private data class CuratedShelfSpec(
+    val id: String,
+    val titleEn: String,
+    val titleAr: String,
+    val curatorName: String,
+    val curatorBadgeColor: Color,
+    val games: List<GameDossier>
+)
 
 private data class SearchCategoryTile(
     val id: String,
@@ -124,7 +139,6 @@ fun HomeScreen(
     games: List<GameDossier>,
     developerConfig: DeveloperConfig?,
     isDeveloper: Boolean,
-    onToggleLanguage: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenGameDetail: (String) -> Unit,
     onOpenAiSearch: () -> Unit,
@@ -132,12 +146,16 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val strings = LocalAppStrings.current
-    val language = LocalAppLanguage.current
+    val palette = ZavioTheme.colors
 
     var selectedSection by remember { mutableStateOf(TapTapTopSection.DISCOVER) }
     var selectedChip by remember { mutableStateOf(HomeCategoryChip.FOR_YOU) }
     var isSearchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
+    var infiniteBatchCount by remember { mutableIntStateOf(2) }
+    var isGeneratingMore by remember { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
 
     BackHandler(enabled = isSearchExpanded) {
         isSearchExpanded = false
@@ -196,6 +214,38 @@ fun HomeScreen(
         applyChipFilter(sectionList, selectedChip)
     }
 
+    // Dynamic infinite category shelves (each batch adds 3 fresh curated icon+title shelves)
+    val dynamicShelves = remember(games, infiniteBatchCount, selectedSection, selectedChip) {
+        if (games.isEmpty() || selectedSection != TapTapTopSection.DISCOVER || selectedChip != HomeCategoryChip.FOR_YOU) {
+            emptyList()
+        } else {
+            buildInfiniteCategoryShelves(games = games, batchCount = infiniteBatchCount)
+        }
+    }
+
+    // Infinite scroll trigger when scrolling near the end of DISCOVER feed
+    val shouldLoadMore by remember {
+        derivedStateOf {
+            val layoutInfo = listState.layoutInfo
+            val total = layoutInfo.totalItemsCount
+            val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            total > 4 && lastVisible >= total - 2
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore, selectedSection, selectedChip) {
+        if (shouldLoadMore &&
+            selectedSection == TapTapTopSection.DISCOVER &&
+            selectedChip == HomeCategoryChip.FOR_YOU &&
+            !isGeneratingMore
+        ) {
+            isGeneratingMore = true
+            delay(280)
+            infiniteBatchCount += 1
+            isGeneratingMore = false
+        }
+    }
+
     val searchMatchedGames = remember(games, searchQuery) {
         val q = searchQuery.trim()
         if (q.isEmpty()) emptyList()
@@ -244,144 +294,95 @@ fun HomeScreen(
             )
         } else {
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 112.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // 1. Clean Top Bar + Installed Device Apps Icon Dock (icons ONLY at very top)
-                item {
-                    Column(
+                // 1. Clean Top Bar (NO installed apps dock above logo, NO language toggle here)
+                item(key = "home_header") {
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .statusBarsPadding()
-                            .padding(top = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Top Compact Device-Installed Apps Dock (matching Apple Arcade top strip)
-                        if (installedGames.isNotEmpty()) {
-                            LazyRow(
-                                contentPadding = PaddingValues(horizontal = 16.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                items(installedGames, key = { "top_dock_${it.id}" }) { app ->
-                                    Box(
-                                        modifier = Modifier
-                                            .size(52.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable { onOpenGameDetail(app.id) }
-                                            .testTag("installed_top_dock_${app.id}")
-                                    ) {
-                                        GameIconImage(
-                                            game = app,
-                                            size = 52.dp,
-                                            shape = RoundedCornerShape(14.dp)
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .padding(4.dp)
-                                                .size(9.dp)
-                                                .clip(CircleShape)
-                                                .background(EmeraldPulse)
-                                                .border(1.5.dp, ObsidianBg, CircleShape)
-                                        )
-                                    }
-                                }
+                        val homeMood = when (selectedSection) {
+                            TapTapTopSection.DISCOVER -> ZavioMood.WANDERER
+                            TapTapTopSection.CHARTS -> ZavioMood.SUNBEAM
+                            TapTapTopSection.IN_DEV -> ZavioMood.STORYWEAVER
+                            TapTapTopSection.GAMELIST -> ZavioMood.WILDCARD
+                        }
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ZavioMoodMascot(mood = homeMood, size = 38.dp)
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.homeTitle,
+                                    style = MaterialTheme.typography.displayLarge,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = strings.tagline,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                         }
 
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            val homeMood = when (selectedSection) {
-                                TapTapTopSection.DISCOVER -> ZavioMood.WANDERER
-                                TapTapTopSection.CHARTS -> ZavioMood.SUNBEAM
-                                TapTapTopSection.IN_DEV -> ZavioMood.STORYWEAVER
-                                TapTapTopSection.GAMELIST -> ZavioMood.WILDCARD
-                            }
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.glassFill,
+                                border = BorderStroke(0.75.dp, palette.glassBorder),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_top_search_button")
                             ) {
-                                ZavioMoodMascot(mood = homeMood, size = 36.dp)
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = strings.homeTitle,
-                                        style = MaterialTheme.typography.displayLarge,
-                                        color = TextPrimary
-                                    )
-                                    Text(
-                                        text = strings.tagline,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = TextSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                IconButton(onClick = { isSearchExpanded = true }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = strings.searchPlaceholder,
+                                        tint = palette.textPrimary
                                     )
                                 }
                             }
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isDeveloper) SunsetAmber.copy(alpha = 0.16f) else palette.glassFill,
+                                border = BorderStroke(
+                                    0.75.dp,
+                                    if (isDeveloper) SunsetAmber.copy(alpha = 0.45f) else palette.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("open_settings_button")
                             ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = GlassFillLight,
-                                    border = BorderStroke(0.75.dp, GlassBorderDim),
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .testTag("home_top_search_button")
-                                ) {
-                                    IconButton(onClick = { isSearchExpanded = true }) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Search,
-                                            contentDescription = strings.searchPlaceholder,
-                                            tint = TextPrimary
-                                        )
-                                    }
-                                }
-
-                                GlassPill(
-                                    text = if (language == AppLanguage.ARABIC) "EN" else "عربي",
-                                    icon = Icons.Rounded.Language,
-                                    accentColor = ElectricCyan,
-                                    selected = true,
-                                    modifier = Modifier.testTag("home_lang_toggle"),
-                                    onClick = onToggleLanguage
-                                )
-
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (isDeveloper) SunsetAmber.copy(alpha = 0.16f) else GlassFillLight,
-                                    border = BorderStroke(
-                                        0.75.dp,
-                                        if (isDeveloper) SunsetAmber.copy(alpha = 0.45f) else GlassBorderDim
-                                    ),
-                                    modifier = Modifier
-                                        .size(46.dp)
-                                        .testTag("open_settings_button")
-                                ) {
-                                    IconButton(onClick = onOpenSettings) {
-                                        Icon(
-                                            imageVector = if (isDeveloper) Icons.Rounded.Verified else Icons.Rounded.Person,
-                                            contentDescription = strings.settingsTitle,
-                                            tint = if (isDeveloper) SunsetAmber else TextPrimary
-                                        )
-                                    }
+                                IconButton(onClick = onOpenSettings) {
+                                    Icon(
+                                        imageVector = if (isDeveloper) Icons.Rounded.Verified else Icons.Rounded.Person,
+                                        contentDescription = strings.settingsTitle,
+                                        tint = if (isDeveloper) SunsetAmber else palette.textPrimary
+                                    )
                                 }
                             }
                         }
                     }
                 }
 
-                // 2. TapTap-Style Top Underline Section Tabs
-                item {
+                // 2. TapTap-Style Top Underline Section Tabs (Discover, Categories/Charts, In Dev, Gamelist)
+                item(key = "home_section_tabs") {
                     val sectionTabs = listOf(
                         TapTapTopSection.DISCOVER to strings.discoverTab,
                         TapTapTopSection.CHARTS to strings.tabCharts,
@@ -398,7 +399,8 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .minimumInteractiveComponentSize()
                                     .clickable { selectedSection = section }
-                                    .padding(vertical = 4.dp),
+                                    .padding(vertical = 4.dp)
+                                    .testTag("home_section_${section.name.lowercase()}"),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
                                 Text(
@@ -406,7 +408,7 @@ fun HomeScreen(
                                     style = MaterialTheme.typography.titleMedium.copy(
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     ),
-                                    color = if (isSelected) TextPrimary else TextSecondary
+                                    color = if (isSelected) palette.textPrimary else palette.textSecondary
                                 )
                                 Spacer(Modifier.height(5.dp))
                                 Box(
@@ -421,8 +423,8 @@ fun HomeScreen(
                     }
                 }
 
-                // 3. Working Filter Pills (including explicit "On My Device" filter!)
-                item {
+                // 3. Working Category & Platform Filter Chips
+                item(key = "home_filter_chips") {
                     val chips = listOf(
                         HomeCategoryChip.FOR_YOU to strings.filterAll,
                         HomeCategoryChip.ON_DEVICE to strings.filterOnDevice,
@@ -440,13 +442,12 @@ fun HomeScreen(
                             val selected = selectedChip == chip
                             Surface(
                                 shape = RoundedCornerShape(10.dp),
-                                color = if (selected) TextPrimary else ElevatedGlassBg,
-                                border = if (selected) null else BorderStroke(0.75.dp, GlassBorderDim),
+                                color = if (selected) palette.textPrimary else palette.surfaceElevated,
+                                border = if (selected) null else BorderStroke(0.75.dp, palette.glassBorder),
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable {
                                         selectedChip = chip
-                                        // Prevent silent empty results when jumping from a narrow tab (e.g. In Dev) to a platform/genre chip
                                         val currentSectionPool = when (selectedSection) {
                                             TapTapTopSection.DISCOVER -> games
                                             TapTapTopSection.CHARTS -> games
@@ -471,7 +472,7 @@ fun HomeScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.PhoneAndroid,
                                             contentDescription = null,
-                                            tint = if (selected) ObsidianBg else EmeraldPulse,
+                                            tint = if (selected) palette.background else EmeraldPulse,
                                             modifier = Modifier.size(15.dp)
                                         )
                                     }
@@ -480,7 +481,7 @@ fun HomeScreen(
                                         style = MaterialTheme.typography.labelLarge.copy(
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                         ),
-                                        color = if (selected) ObsidianBg else TextSecondary
+                                        color = if (selected) palette.background else palette.textSecondary
                                     )
                                 }
                             }
@@ -488,9 +489,63 @@ fun HomeScreen(
                     }
                 }
 
-                // 4. Discovery Feed: Apple Arcade Hero + Duo on Discover/All, or Clean Filtered Feed / Explicit Empty State
+                // 4. Installed on Your Device — Standalone Horizontal Strip BELOW Categories & BEFORE Games for You!
+                if (installedGames.isNotEmpty() && selectedChip != HomeCategoryChip.ON_DEVICE) {
+                    item(key = "installed_device_strip") {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PhoneAndroid,
+                                        contentDescription = null,
+                                        tint = EmeraldPulse,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = strings.installedOnDeviceHeader,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.textPrimary
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = palette.textSecondary
+                                )
+                            }
+
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                items(installedGames, key = { "inst_strip_${it.id}" }) { app ->
+                                    IconTitleStripCard(
+                                        game = app,
+                                        isArabic = strings.isArabic,
+                                        isInstalled = true,
+                                        onClick = { onOpenGameDetail(app.id) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. Section Feed Content
                 if (filteredGames.isEmpty()) {
-                    item {
+                    item(key = "empty_filter_state") {
                         GlassCard(
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
@@ -514,21 +569,21 @@ fun HomeScreen(
                                         strings.emptyFilterTitle
                                     },
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary,
+                                    color = palette.textPrimary,
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
                                     text = if (selectedChip == HomeCategoryChip.ON_DEVICE) {
                                         if (strings.isArabic) {
-                                            "عند تثبيت ألعاب على هاتفك وتحديد فلتر «على جهازي» ستظهر توصياتها واستراتيجياتها هنا فقط."
+                                            "عند تثبيت ألعاب على هاتفك ستظهر في الشريط العلوي وبداخل هذا الفلتر فوراً."
                                         } else {
-                                            "Installed games and tailored recommendations appear here only when you select the On My Device filter."
+                                            "Installed games from our registry appear in the strip above and in this filter."
                                         }
                                     } else {
                                         strings.emptyFilterSubtitle
                                     },
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
+                                    color = palette.textSecondary,
                                     textAlign = TextAlign.Center
                                 )
                                 Row(
@@ -555,13 +610,130 @@ fun HomeScreen(
                             }
                         }
                     }
+                } else if (selectedSection == TapTapTopSection.CHARTS) {
+                    // Clean TapTap Ranked Categories / Top Charts view directly inside "التصنيفات"
+                    itemsIndexed(filteredGames, key = { _, g -> "home_chart_${g.id}" }) { index, game ->
+                        val isInstalled = game.id in installedGameIds
+                        val rankColor = when (index) {
+                            0 -> SunsetAmber
+                            1 -> ElectricCyan
+                            2 -> CyberViolet
+                            else -> palette.textSecondary
+                        }
+                        val title = if (strings.isArabic) game.titleAr else game.title
+                        val genre = if (strings.isArabic) game.genreAr else game.genre
+                        val subMetric = if (strings.isArabic) game.activePlayersAr else game.activePlayersText
+                        val ctaText = when {
+                            isInstalled -> strings.openBtn
+                            game.androidPackage.isNotBlank() || game.playStoreUrl.isNotBlank() -> strings.downloadBtn
+                            else -> strings.viewBtn
+                        }
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenGameDetail(game.id) }
+                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                .testTag("chart_item_${game.id}"),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "${index + 1}",
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 20.sp
+                                ),
+                                color = rankColor,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.width(30.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            GameIconImage(
+                                game = game,
+                                size = 60.dp,
+                                shape = RoundedCornerShape(14.dp)
+                            )
+                            Spacer(Modifier.width(12.dp))
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_zavio_star),
+                                        contentDescription = null,
+                                        tint = EmeraldPulse,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = String.format(Locale.US, "%.1f", game.rating),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = EmeraldPulse
+                                    )
+                                    Text(
+                                        text = "• $genre",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = palette.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Text(
+                                    text = subMetric,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Spacer(Modifier.width(10.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isInstalled) EmeraldPulse.copy(alpha = 0.14f) else Color.Transparent,
+                                border = BorderStroke(1.25.dp, EmeraldPulse),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (isInstalled) {
+                                            if (!DeviceAnalyzer.launchInstalledApp(context, game.androidPackage)) {
+                                                onOpenGameDetail(game.id)
+                                            }
+                                        } else {
+                                            onOpenGameDetail(game.id)
+                                        }
+                                    }
+                            ) {
+                                Text(
+                                    text = ctaText,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = EmeraldPulse,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                                )
+                            }
+                        }
+                        HorizontalDivider(
+                            color = palette.glassBorder.copy(alpha = 0.45f),
+                            modifier = Modifier.padding(start = 56.dp, end = 16.dp)
+                        )
+                    }
                 } else {
-                    val useAppleArcadeShowcase =
+                    val useShowcase =
                         selectedSection == TapTapTopSection.DISCOVER &&
                             selectedChip == HomeCategoryChip.FOR_YOU &&
                             filteredGames.size >= 3
 
-                    val feedGames = if (useAppleArcadeShowcase) {
+                    if (useShowcase) {
                         val heroGame = filteredGames.first()
                         val duoLeft = filteredGames[1]
                         val duoRight = filteredGames[2]
@@ -577,48 +749,45 @@ fun HomeScreen(
                                 onOpenGameDetail = onOpenGameDetail
                             )
                         }
-                        filteredGames.drop(3)
                     } else {
-                        filteredGames
-                    }
-
-                    itemsIndexed(feedGames, key = { _, g -> "feed_${g.id}" }) { index, game ->
-                        TapTapFeedGameCard(
-                            game = game,
-                            isArabic = strings.isArabic,
-                            isGameOfTheDay = !useAppleArcadeShowcase && index == 0 && selectedSection == TapTapTopSection.DISCOVER,
-                            badgeLabel = if (game.releaseStatus == ReleaseStatus.IN_DEVELOPMENT) {
-                                strings.filterInDevelopment
-                            } else {
-                                strings.gameOfDayBadge
-                            },
-                            ctaLabel = when {
-                                game.id in installedGameIds -> strings.playBtn
-                                game.androidPackage.isNotBlank() || game.playStoreUrl.isNotBlank() -> strings.downloadBtn
-                                else -> strings.viewBtn
-                            },
-                            isInstalled = game.id in installedGameIds,
-                            installedLabel = strings.installedBadge,
-                            onCtaClick = {
-                                if (game.id in installedGameIds) {
-                                    if (!DeviceAnalyzer.launchInstalledApp(context, game.androidPackage)) {
+                        itemsIndexed(filteredGames, key = { _, g -> "feed_${g.id}" }) { index, game ->
+                            TapTapFeedGameCard(
+                                game = game,
+                                isArabic = strings.isArabic,
+                                isGameOfTheDay = index == 0 && selectedSection == TapTapTopSection.DISCOVER,
+                                badgeLabel = if (game.releaseStatus == ReleaseStatus.IN_DEVELOPMENT) {
+                                    strings.filterInDevelopment
+                                } else {
+                                    strings.gameOfDayBadge
+                                },
+                                ctaLabel = when {
+                                    game.id in installedGameIds -> strings.openBtn
+                                    game.androidPackage.isNotBlank() || game.playStoreUrl.isNotBlank() -> strings.downloadBtn
+                                    else -> strings.viewBtn
+                                },
+                                isInstalled = game.id in installedGameIds,
+                                installedLabel = strings.installedBadge,
+                                onCtaClick = {
+                                    if (game.id in installedGameIds) {
+                                        if (!DeviceAnalyzer.launchInstalledApp(context, game.androidPackage)) {
+                                            onOpenGameDetail(game.id)
+                                        }
+                                    } else {
                                         onOpenGameDetail(game.id)
                                     }
-                                } else {
-                                    onOpenGameDetail(game.id)
-                                }
-                            },
-                            onClick = { onOpenGameDetail(game.id) },
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
+                                },
+                                onClick = { onOpenGameDetail(game.id) },
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
                     }
                 }
 
-                // 5. Global Gaming News Carousel
-                item {
+                // 6. Global Gaming News Carousel
+                item(key = "world_news_section") {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         HorizontalDivider(
-                            color = GlassBorderDim,
+                            color = palette.glassBorder,
                             modifier = Modifier.padding(horizontal = 16.dp)
                         )
                         Row(
@@ -636,7 +805,7 @@ fun HomeScreen(
                             Text(
                                 text = strings.worldNewsTitle,
                                 style = MaterialTheme.typography.titleLarge,
-                                color = TextPrimary
+                                color = palette.textPrimary
                             )
                         }
                         LazyRow(
@@ -654,8 +823,8 @@ fun HomeScreen(
                     }
                 }
 
-                // 6. Sleek In-App Store Showcase Card
-                item {
+                // 7. Sleek In-App Store Showcase Card
+                item(key = "store_promo_section") {
                     val resolvedTitle = developerConfig?.storeTitle
                         ?.takeIf { it.isNotBlank() && it != "GamePulse Official Store" }
                         ?: DeveloperDefaults.STORE_TITLE
@@ -694,7 +863,7 @@ fun HomeScreen(
                                     Text(
                                         text = resolvedTitle,
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = TextPrimary,
+                                        color = palette.textPrimary,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -702,7 +871,7 @@ fun HomeScreen(
                                 Text(
                                     text = strings.inAppStoreSubtitle,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary,
+                                    color = palette.textSecondary,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -715,9 +884,232 @@ fun HomeScreen(
                         }
                     }
                 }
+
+                // 8. Infinite Curated Icon + Title Shelves (matching TapTap visual reference!)
+                if (dynamicShelves.isNotEmpty()) {
+                    items(dynamicShelves, key = { it.id }) { shelf ->
+                        CuratedIconShelfRow(
+                            shelf = shelf,
+                            isArabic = strings.isArabic,
+                            installedIds = installedGameIds,
+                            onOpenGameDetail = onOpenGameDetail
+                        )
+                    }
+
+                    item(key = "infinite_loader_footer") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 8.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            ZavioTypingDotsWave(dotColor = ElectricCyan)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = strings.infiniteLoadingMore,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+                }
             }
         }
     }
+}
+
+@Composable
+private fun IconTitleStripCard(
+    game: GameDossier,
+    isArabic: Boolean,
+    isInstalled: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = ZavioTheme.colors
+    val title = if (isArabic) game.titleAr else game.title
+    Column(
+        modifier = Modifier
+            .width(86.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .testTag("strip_game_${game.id}"),
+        verticalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(modifier = Modifier.size(86.dp)) {
+            GameIconImage(
+                game = game,
+                size = 86.dp,
+                shape = RoundedCornerShape(20.dp)
+            )
+            if (isInstalled) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                        .size(11.dp)
+                        .clip(CircleShape)
+                        .background(EmeraldPulse)
+                        .border(2.dp, palette.background, CircleShape)
+                )
+            }
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontWeight = FontWeight.Medium,
+                lineHeight = 16.sp
+            ),
+            color = palette.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun CuratedIconShelfRow(
+    shelf: CuratedShelfSpec,
+    isArabic: Boolean,
+    installedIds: Set<String>,
+    onOpenGameDetail: (String) -> Unit
+) {
+    val palette = ZavioTheme.colors
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (isArabic) shelf.titleAr else shelf.titleEn,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = palette.textSecondary
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(shelf.curatorBadgeColor.copy(alpha = 0.24f))
+                        .border(0.75.dp, shelf.curatorBadgeColor.copy(alpha = 0.55f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = shelf.curatorName.take(1).uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = shelf.curatorBadgeColor
+                    )
+                }
+                Text(
+                    text = shelf.curatorName,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = palette.textSecondary
+                )
+            }
+        }
+
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(shelf.games, key = { "${shelf.id}_${it.id}" }) { game ->
+                IconTitleStripCard(
+                    game = game,
+                    isArabic = isArabic,
+                    isInstalled = game.id in installedIds,
+                    onClick = { onOpenGameDetail(game.id) }
+                )
+            }
+        }
+    }
+}
+
+private fun buildInfiniteCategoryShelves(
+    games: List<GameDossier>,
+    batchCount: Int
+): List<CuratedShelfSpec> {
+    val templates = listOf(
+        Triple("hidden_gems", "Best hidden games loved by gamers", "جواهر خفية يعشقها اللاعبون") to
+            ("T-CY" to ElectricCyan),
+        Triple("strategy_legends", "Deep Strategy & Clan Wars", "ألعاب الاستراتيجية وبناء الإمبراطوريات") to
+            ("ZAVIO Tactical" to EmeraldPulse),
+        Triple("esports_arena", "Competitive Esports & Shooters", "ساحات المنافسة والبطولات الحية") to
+            ("Arab Pro Hub" to SunsetAmber),
+        Triple("open_worlds", "Massive Open-World Journeys", "عوامل مفتوحة ومغامرات ملحمية") to
+            ("Lore Seekers" to CyberViolet),
+        Triple("mobile_giants", "Top Mobile Powerhouses", "أقوى ألعاب الموبايل العالمية") to
+            ("PocketPulse" to ElectricCyan),
+        Triple("crossplay_hits", "PC & Console Cross-Play Hits", "ألعاب الكمبيوتر والكونسول المشتركة") to
+            ("CrossArena" to SunsetAmber),
+        Triple("upcoming_hype", "Most Anticipated Releases", "أكثر الألعاب المنتظرة قيد التطوير") to
+            ("Radar 2026" to CyberViolet),
+        Triple("high_rated", "Top 4.7+ Rated Masterpieces", "أعلى الألعاب تقييماً في العالم") to
+            ("Editors Guild" to EmeraldPulse)
+    )
+
+    val result = mutableListOf<CuratedShelfSpec>()
+    val totalShelves = batchCount * 3
+    for (idx in 0 until totalShelves) {
+        val tmpl = templates[idx % templates.size]
+        val (baseId, titleEn, titleAr) = tmpl.first
+        val (curator, color) = tmpl.second
+        val matched = when (baseId) {
+            "strategy_legends" -> games.filter {
+                it.genre.contains("Strategy", true) || it.genre.contains("MOBA", true) || it.genre.contains("Card", true)
+            }
+            "esports_arena" -> games.filter {
+                it.genre.contains("Shooter", true) || it.genre.contains("Battle", true) || it.genre.contains("Tactical", true)
+            }
+            "open_worlds" -> games.filter {
+                it.genre.contains("RPG", true) || it.genre.contains("Open", true) || it.genre.contains("Adventure", true)
+            }
+            "mobile_giants" -> games.filter { GamePlatform.ANDROID in it.platforms }
+            "crossplay_hits" -> games.filter { GamePlatform.PC in it.platforms || GamePlatform.CONSOLE in it.platforms }
+            "upcoming_hype" -> games.filter { it.releaseStatus == ReleaseStatus.IN_DEVELOPMENT || it.releaseYear >= 2025 }
+            "high_rated" -> games.sortedByDescending { it.rating }
+            else -> games.reversed()
+        }.ifEmpty { games }
+
+        // Deterministic rotation per infinite cycle so every new batch displays fresh combinations
+        val shift = (idx * 2) % matched.size
+        val rotated = (matched.drop(shift) + matched.take(shift)).take(8)
+        val suffixEn = if (idx >= templates.size) " • Vol. ${(idx / templates.size) + 1}" else ""
+        val suffixAr = if (idx >= templates.size) " • مجموعة ${(idx / templates.size) + 1}" else ""
+
+        result.add(
+            CuratedShelfSpec(
+                id = "inf_shelf_${idx}_${baseId}",
+                titleEn = "$titleEn$suffixEn",
+                titleAr = "$titleAr$suffixAr",
+                curatorName = curator,
+                curatorBadgeColor = color,
+                games = rotated
+            )
+        )
+    }
+    return result
 }
 
 @Composable
@@ -730,6 +1122,7 @@ private fun AppleArcadeShowcaseBlock(
     viewLabel: String,
     onOpenGameDetail: (String) -> Unit
 ) {
+    val palette = ZavioTheme.colors
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -743,12 +1136,12 @@ private fun AppleArcadeShowcaseBlock(
             Text(
                 text = sectionTitle,
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                color = TextPrimary
+                color = palette.textPrimary
             )
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = TextSecondary,
+                tint = palette.textSecondary,
                 modifier = Modifier.size(22.dp)
             )
         }
@@ -756,8 +1149,8 @@ private fun AppleArcadeShowcaseBlock(
         // Featured Hero Banner Card
         Surface(
             shape = RoundedCornerShape(22.dp),
-            color = GlassFillLight,
-            border = BorderStroke(0.75.dp, GlassBorderDim),
+            color = palette.glassFill,
+            border = BorderStroke(0.75.dp, palette.glassBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 10.5f)
@@ -828,7 +1221,7 @@ private fun AppleArcadeShowcaseBlock(
             }
         }
 
-        // 2 Side-by-Side Square Showcase Cards (matching Apple Arcade Home)
+        // 2 Side-by-Side Square Showcase Cards
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -838,8 +1231,8 @@ private fun AppleArcadeShowcaseBlock(
                 val subtitle = if (isArabic) itemGame.subtitleAr else itemGame.subtitle
                 Surface(
                     shape = RoundedCornerShape(20.dp),
-                    color = GlassFillLight,
-                    border = BorderStroke(0.75.dp, GlassBorderDim),
+                    color = palette.glassFill,
+                    border = BorderStroke(0.75.dp, palette.glassBorder),
                     modifier = Modifier
                         .weight(1f)
                         .aspectRatio(0.84f)
@@ -939,6 +1332,7 @@ private fun AppleGamesSearchScreen(
     onOpenSettings: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
     val categoryTiles = remember {
         listOf(
             SearchCategoryTile(
@@ -1034,7 +1428,6 @@ private fun AppleGamesSearchScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Bold "Search" Header matching Apple Games screenshot
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1044,7 +1437,7 @@ private fun AppleGamesSearchScreen(
                 Text(
                     text = if (strings.isArabic) "بحث" else "Search",
                     style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = TextPrimary
+                    color = palette.textPrimary
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1052,31 +1445,31 @@ private fun AppleGamesSearchScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = ElevatedGlassBg,
-                        border = BorderStroke(0.75.dp, GlassBorderDim),
-                        modifier = Modifier.size(42.dp)
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, palette.glassBorder),
+                        modifier = Modifier.size(44.dp)
                     ) {
                         IconButton(onClick = onOpenSettings) {
                             Icon(
                                 imageVector = if (isDeveloper) Icons.Rounded.Verified else Icons.Rounded.Person,
                                 contentDescription = strings.settingsTitle,
-                                tint = if (isDeveloper) SunsetAmber else TextPrimary
+                                tint = if (isDeveloper) SunsetAmber else palette.textPrimary
                             )
                         }
                     }
                     Surface(
                         shape = CircleShape,
-                        color = ElevatedGlassBg,
-                        border = BorderStroke(0.75.dp, GlassBorderDim),
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, palette.glassBorder),
                         modifier = Modifier
-                            .size(42.dp)
+                            .size(44.dp)
                             .testTag("close_search_button")
                     ) {
                         IconButton(onClick = onCloseSearch) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = strings.backLabel,
-                                tint = TextPrimary
+                                tint = palette.textPrimary
                             )
                         }
                     }
@@ -1084,12 +1477,11 @@ private fun AppleGamesSearchScreen(
             }
         }
 
-        // Sleek Search Pill Input
         item {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onQueryChange,
-                placeholder = { Text(strings.searchPlaceholder, color = TextSecondary) },
+                placeholder = { Text(strings.searchPlaceholder, color = palette.textSecondary) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -1100,7 +1492,7 @@ private fun AppleGamesSearchScreen(
                 trailingIcon = {
                     if (searchQuery.isNotBlank()) {
                         IconButton(onClick = { onQueryChange("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = null, tint = TextSecondary)
+                            Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.textSecondary)
                         }
                     }
                 },
@@ -1108,11 +1500,11 @@ private fun AppleGamesSearchScreen(
                 shape = RoundedCornerShape(24.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = ElectricCyan,
-                    unfocusedBorderColor = GlassBorderDim,
-                    focusedTextColor = TextPrimary,
-                    unfocusedTextColor = TextPrimary,
-                    focusedContainerColor = ElevatedGlassBg,
-                    unfocusedContainerColor = ElevatedGlassBg
+                    unfocusedBorderColor = palette.glassBorder,
+                    focusedTextColor = palette.textPrimary,
+                    unfocusedTextColor = palette.textPrimary,
+                    focusedContainerColor = palette.surfaceElevated,
+                    unfocusedContainerColor = palette.surfaceElevated
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1125,11 +1517,10 @@ private fun AppleGamesSearchScreen(
                 Text(
                     text = strings.searchCategoriesTitle,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
             }
 
-            // 2-Column Colorful Rounded Category Discovery Grid (Apple Games right screenshot style)
             val rows = categoryTiles.chunked(2)
             items(rows.size) { rowIdx ->
                 val pair = rows[rowIdx]
@@ -1192,7 +1583,7 @@ private fun AppleGamesSearchScreen(
                             Text(
                                 text = strings.emptyFilterTitle,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary
+                                color = palette.textPrimary
                             )
                             GlassPrimaryButton(
                                 text = "${strings.tabAiDiscovery}: $searchQuery",
@@ -1232,6 +1623,7 @@ private fun TapTapFeedGameCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = ZavioTheme.colors
     val displayTitle = if (isArabic) game.titleAr else game.title
     val displaySubtitle = if (isArabic) game.subtitleAr else game.subtitle
     val displayGenre = if (isArabic) game.genreAr else game.genre
@@ -1244,8 +1636,8 @@ private fun TapTapFeedGameCard(
     ) {
         Surface(
             shape = RoundedCornerShape(18.dp),
-            color = GlassFillLight,
-            border = BorderStroke(0.75.dp, GlassBorderDim),
+            color = palette.glassFill,
+            border = BorderStroke(0.75.dp, palette.glassBorder),
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
@@ -1268,9 +1660,9 @@ private fun TapTapFeedGameCard(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        ObsidianBg.copy(alpha = 0.2f),
+                                        Color.Black.copy(alpha = 0.2f),
                                         Color.Transparent,
-                                        ObsidianBg.copy(alpha = 0.48f)
+                                        Color.Black.copy(alpha = 0.48f)
                                     )
                                 )
                             )
@@ -1323,7 +1715,7 @@ private fun TapTapFeedGameCard(
                         Text(
                             text = displayTitle,
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary,
+                            color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -1336,7 +1728,7 @@ private fun TapTapFeedGameCard(
                                 color = EmeraldPulse
                             )
                             Text(
-                                text = String.format("%.1f", game.rating),
+                                text = String.format(Locale.US, "%.1f", game.rating),
                                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                                 color = EmeraldPulse
                             )
@@ -1345,7 +1737,7 @@ private fun TapTapFeedGameCard(
                     Text(
                         text = displaySubtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
+                        color = palette.textSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1371,7 +1763,7 @@ private fun TapTapFeedGameCard(
                 Text(
                     text = displayTitle,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1386,9 +1778,9 @@ private fun TapTapFeedGameCard(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "${String.format("%.1f", game.rating)} • $displayGenre • ${if (isArabic) game.activePlayersAr else game.activePlayersText}",
+                        text = "${String.format(Locale.US, "%.1f", game.rating)} • $displayGenre • ${if (isArabic) game.activePlayersAr else game.activePlayersText}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextSecondary,
+                        color = palette.textSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1421,6 +1813,7 @@ private fun NewsGlassCard(
     isArabic: Boolean,
     onClick: () -> Unit
 ) {
+    val palette = ZavioTheme.colors
     GlassCard(
         modifier = Modifier.width(280.dp),
         onClick = onClick
@@ -1439,20 +1832,20 @@ private fun NewsGlassCard(
                 Text(
                     text = if (isArabic) news.timeAgoAr else news.timeAgo,
                     style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
+                    color = palette.textSecondary
                 )
             }
             Text(
                 text = if (isArabic) news.titleAr else news.title,
                 style = MaterialTheme.typography.titleMedium,
-                color = TextPrimary,
+                color = palette.textPrimary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
             Text(
                 text = if (isArabic) news.summaryAr else news.summary,
                 style = MaterialTheme.typography.bodyMedium,
-                color = TextSecondary,
+                color = palette.textSecondary,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -1469,6 +1862,7 @@ fun GameCatalogCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val palette = ZavioTheme.colors
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
@@ -1496,7 +1890,7 @@ fun GameCatalogCard(
                     Text(
                         text = if (isArabic) game.titleAr else game.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary,
+                        color = palette.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
@@ -1513,7 +1907,7 @@ fun GameCatalogCard(
                 Text(
                     text = "${game.developer} • ${if (isArabic) game.genreAr else game.genre} • ${game.releaseYear}",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary,
+                    color = palette.textSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1528,9 +1922,9 @@ fun GameCatalogCard(
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
-                        text = String.format("%.1f", game.rating),
+                        text = String.format(Locale.US, "%.1f", game.rating),
                         style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary
+                        color = palette.textPrimary
                     )
                     if (isInstalled) {
                         Text(
@@ -1541,6 +1935,27 @@ fun GameCatalogCard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 412, heightDp = 915)
+@Composable
+private fun HomeScreenPreview() {
+    GamePulseTheme(isArabic = true, isDarkTheme = true) {
+        CompositionLocalProvider(
+            LocalAppStrings provides stringsFor(AppLanguage.ARABIC),
+            LocalAppLanguage provides AppLanguage.ARABIC
+        ) {
+            HomeScreen(
+                games = GlobalGamesCatalog.games.take(6),
+                developerConfig = null,
+                isDeveloper = false,
+                onOpenSettings = {},
+                onOpenGameDetail = {},
+                onOpenAiSearch = {},
+                onOpenStoreSupport = {}
+            )
         }
     }
 }

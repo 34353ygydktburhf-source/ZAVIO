@@ -134,6 +134,48 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["threadOwnerId", "developerUid", "senderUid", "senderName", "senderRole", "body", "createdAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Public community review, tip, highlight, or squad post authored by a signed-in user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["USER", "DEVELOPER"] },
+        "gameId": { "type": "string" },
+        "gameTitle": { "type": "string" },
+        "topic": { "type": "string", "enum": ["REVIEW", "TIPS", "SQUAD", "HIGHLIGHT"] },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "authorName", "authorRole", "topic", "body", "createdAt", "updatedAt"]
+    },
+    "CommunityLike": {
+      "title": "CommunityLike",
+      "description": "Deterministic per-user like record keyed as {postId}_{userId}.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "userId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "userId", "createdAt"]
+    },
+    "CommunityComment": {
+      "title": "CommunityComment",
+      "description": "Reply comment inside a community post.",
+      "type": "object",
+      "properties": {
+        "postId": { "type": "string" },
+        "userId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["USER", "DEVELOPER"] },
+        "body": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["postId", "userId", "authorName", "authorRole", "body", "createdAt"]
     }
   },
   "firestore": {
@@ -160,6 +202,18 @@
     "/support_threads/{threadId}/messages/{messageId}": {
       "schema": { "$ref": "SupportMessage" },
       "description": "Messages inside a support thread."
+    },
+    "/community_posts/{postId}": {
+      "schema": { "$ref": "CommunityPost" },
+      "description": "TapTap-style gaming social community posts."
+    },
+    "/community_posts/{postId}/comments/{commentId}": {
+      "schema": { "$ref": "CommunityComment" },
+      "description": "Comments on a community post."
+    },
+    "/community_likes/{likeId}": {
+      "schema": { "$ref": "CommunityLike" },
+      "description": "Per-user likes keyed by {postId}_{userId}."
     }
   }
 }
