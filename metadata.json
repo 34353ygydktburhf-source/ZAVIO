@@ -1,0 +1,6 @@
+{
+  "name": "ZAVIO",
+  "description": "Frosted-glass gaming intelligence hub with AI game discovery, strategy coaching, compatibility checks, global trends, and developer support.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

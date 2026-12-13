@@ -1,0 +1,304 @@
+package com.example.data.model
+
+import androidx.annotation.Keep
+import com.google.firebase.Timestamp
+import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.IgnoreExtraProperties
+import com.google.firebase.firestore.ServerTimestamp
+
+object DeveloperDefaults {
+    const val DEVELOPER_NAME = "Abdullah Mustafa"
+    const val STORE_TITLE = "Alord Store"
+    const val STORE_SUBTITLE = "In-App Game Top-Ups, Gift Cards & Verified Accounts"
+    const val STORE_URL = "https://www.instagram.com/alord_store0?knvt=bnAzc2NyNXpleGN0"
+    const val WHATSAPP_URL = "https://wa.me/201063006506"
+    const val WHATSAPP_NUMBER = "201063006506"
+    const val FACEBOOK_URL = "https://www.facebook.com/share/p/1U38UkuyTM/"
+    const val INSTAGRAM_URL = "https://www.instagram.com/alord_store0?knvt=bnAzc2NyNXpleGN0"
+    const val INSTAPAY_URL = "https://ipn.eg/S/abdullahmustafasaab/instapay/3rCqDi"
+}
+
+fun DeveloperConfig?.resolvedDeveloperName(): String =
+    this?.developerName?.takeIf { it.isNotBlank() && it != "Official Developer" } ?: DeveloperDefaults.DEVELOPER_NAME
+
+fun DeveloperConfig?.resolvedStoreTitle(): String =
+    this?.storeTitle?.takeIf { it.isNotBlank() && it != "GamePulse Official Store" } ?: DeveloperDefaults.STORE_TITLE
+
+fun DeveloperConfig?.resolvedStoreSubtitle(): String =
+    this?.storeSubtitle?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.STORE_SUBTITLE
+
+fun DeveloperConfig?.resolvedStoreUrl(): String =
+    this?.storeUrl?.takeIf { it.isNotBlank() && it != "https://store.gamepulse.app" } ?: DeveloperDefaults.STORE_URL
+
+fun DeveloperConfig?.resolvedWhatsappNumber(): String =
+    this?.whatsappNumber?.takeIf { it.isNotBlank() && it != "201000000000" } ?: DeveloperDefaults.WHATSAPP_NUMBER
+
+fun DeveloperConfig?.resolvedFacebookUrl(): String =
+    this?.facebookUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.FACEBOOK_URL
+
+fun DeveloperConfig?.resolvedInstagramUrl(): String =
+    this?.instagramUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.INSTAGRAM_URL
+
+fun DeveloperConfig?.resolvedInstapayUrl(): String =
+    this?.instapayUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.INSTAPAY_URL
+
+@Keep
+@IgnoreExtraProperties
+data class DeveloperConfig(
+    @DocumentId val id: String = "",
+    val developerUid: String = "",
+    val developerName: String = "",
+    val storeTitle: String = "",
+    val storeSubtitle: String = "",
+    val storeUrl: String = "",
+    val whatsappNumber: String = "",
+    val facebookUrl: String = "",
+    val instagramUrl: String = "",
+    val instapayUrl: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class StoreItem(
+    @DocumentId val id: String = "",
+    val developerUid: String = "",
+    val title: String = "",
+    val gameTitle: String = "",
+    val category: String = "TOP_UP", // TOP_UP, GAME_ACCOUNT, GIFT_CARD, SERVICE
+    val priceText: String = "",
+    val description: String = "",
+    val accountProvider: String = "", // Optional label e.g. Google / Facebook / Riot
+    val inStock: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class UserProfile(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val displayName: String = "",
+    val preferredLanguage: String = "en",
+    val creatorRegion: String = "both",
+    val favoritePlatforms: List<String> = emptyList(),
+    val favoriteGenres: List<String> = emptyList(),
+    val onboardingCompleted: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class SavedGame(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val title: String = "",
+    val subtitle: String = "",
+    val developer: String = "",
+    val genre: String = "",
+    val platformsCsv: String = "",
+    val releaseYear: Long = 2024L,
+    val activePlayersText: String = "",
+    val revenueText: String = "",
+    val rating: Double = 4.5,
+    val summary: String = "",
+    val awardsSummary: String = "",
+    val recordsSummary: String = "",
+    val androidPackage: String = "",
+    val playStoreUrl: String = "",
+    val appStoreUrl: String = "",
+    val officialWebUrl: String = "",
+    val altStoreUrl: String = "",
+    val iconUrl: String = "",
+    val bannerUrl: String = "",
+    val appSizeText: String = "",
+    val strategies: List<String> = emptyList(),
+    val creatorsArab: List<String> = emptyList(),
+    val creatorsGlobal: List<String> = emptyList(),
+    val journeyMilestones: List<String> = emptyList(),
+    val aiGenerated: Boolean = false,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class SupportThread(
+    @DocumentId val id: String = "",
+    val userId: String = "",
+    val developerUid: String = "",
+    val userName: String = "",
+    val category: String = "BUG_REPORT",
+    val subject: String = "",
+    val gameTitle: String = "",
+    val lastMessage: String = "",
+    val status: String = "OPEN",
+    val unreadByDeveloper: Boolean = true,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class SupportMessage(
+    @DocumentId val id: String = "",
+    val threadOwnerId: String = "",
+    val developerUid: String = "",
+    val senderUid: String = "",
+    val senderName: String = "",
+    val senderRole: String = "USER",
+    val body: String = "",
+    val gameTitle: String = "",
+    val messageType: String = "TEXT", // TEXT, IMAGE, APP_SHARE, ACCOUNT_VAULT
+    val imageBase64: String = "",
+    val sharedAppName: String = "",
+    val sharedAppPackage: String = "",
+    val sharedAppUrl: String = "",
+    val vaultProvider: String = "",
+    val vaultCiphertext: String = "",
+    val vaultSalt: String = "",
+    val vaultIv: String = "",
+    val vaultHint: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+enum class GamePlatform { ANDROID, IOS, PC, CONSOLE }
+enum class ReleaseStatus { RELEASED, IN_DEVELOPMENT, NEW_RELEASE }
+
+data class GameDossier(
+    val id: String,
+    val title: String,
+    val titleAr: String,
+    val subtitle: String,
+    val subtitleAr: String,
+    val developer: String,
+    val genre: String,
+    val genreAr: String,
+    val platforms: List<GamePlatform>,
+    val releaseStatus: ReleaseStatus,
+    val releaseYear: Int,
+    val activePlayersText: String,
+    val activePlayersAr: String,
+    val revenueText: String,
+    val revenueAr: String,
+    val rating: Double,
+    val summary: String,
+    val summaryAr: String,
+    val awardsSummary: String,
+    val awardsSummaryAr: String,
+    val recordsSummary: String,
+    val recordsSummaryAr: String,
+    val androidPackage: String,
+    val playStoreUrl: String,
+    val appStoreUrl: String,
+    val officialWebUrl: String,
+    val altStoreUrl: String,
+    val iconUrl: String = "",
+    val bannerUrl: String = "",
+    val appSizeText: String = "",
+    val reviewHighlight: String = "",
+    val reviewHighlightAr: String = "",
+    val strategies: List<String>,
+    val strategiesAr: List<String>,
+    val creatorsArab: List<String>,
+    val creatorsGlobal: List<String>,
+    val journeyMilestones: List<String>,
+    val journeyMilestonesAr: List<String>,
+    val minRamGb: Int = 4,
+    val minAndroidSdk: Int = 24,
+    val recommendedStorageGb: Int = 4,
+    val aiGenerated: Boolean = false,
+    val verifiedSource: String = "Official Publisher & Store Registry",
+    val verifiedSourceAr: String = "موثق من الناشر والمتاجر الرسمية"
+)
+
+data class GameNewsItem(
+    val id: String,
+    val title: String,
+    val titleAr: String,
+    val summary: String,
+    val summaryAr: String,
+    val tag: String,
+    val tagAr: String,
+    val linkedGameId: String,
+    val timeAgo: String,
+    val timeAgoAr: String
+)
+
+data class DeviceHardwareSpecs(
+    val deviceModel: String,
+    val manufacturer: String,
+    val androidVersion: String,
+    val sdkInt: Int,
+    val totalRamGb: Double,
+    val availableRamGb: Double,
+    val cpuCores: Int,
+    val primaryAbi: String,
+    val freeStorageGb: Double
+)
+
+data class CompatibilityReport(
+    val scorePercent: Int,
+    val verdictTitle: String,
+    val expectedPerformance: String,
+    val issues: List<String>,
+    val tips: List<String>,
+    val isAiVerified: Boolean = false
+)
+
+fun SavedGame.toGameDossier(): GameDossier {
+    val parsedPlatforms = platformsCsv.split(",").mapNotNull { raw ->
+        when (raw.trim().uppercase()) {
+            "ANDROID" -> GamePlatform.ANDROID
+            "IOS" -> GamePlatform.IOS
+            "PC" -> GamePlatform.PC
+            "CONSOLE" -> GamePlatform.CONSOLE
+            else -> null
+        }
+    }.ifEmpty { listOf(GamePlatform.ANDROID) }
+
+    return GameDossier(
+        id = id,
+        title = title,
+        titleAr = title,
+        subtitle = subtitle,
+        subtitleAr = subtitle,
+        developer = developer,
+        genre = genre,
+        genreAr = genre,
+        platforms = parsedPlatforms,
+        releaseStatus = if (releaseYear > 2026) ReleaseStatus.IN_DEVELOPMENT else ReleaseStatus.RELEASED,
+        releaseYear = releaseYear.toInt(),
+        activePlayersText = activePlayersText,
+        activePlayersAr = activePlayersText,
+        revenueText = revenueText,
+        revenueAr = revenueText,
+        rating = rating,
+        summary = summary,
+        summaryAr = summary,
+        awardsSummary = awardsSummary,
+        awardsSummaryAr = awardsSummary,
+        recordsSummary = recordsSummary,
+        recordsSummaryAr = recordsSummary,
+        androidPackage = androidPackage,
+        playStoreUrl = playStoreUrl,
+        appStoreUrl = appStoreUrl,
+        officialWebUrl = officialWebUrl,
+        altStoreUrl = altStoreUrl,
+        iconUrl = iconUrl,
+        bannerUrl = bannerUrl,
+        appSizeText = appSizeText,
+        strategies = strategies,
+        strategiesAr = strategies,
+        creatorsArab = creatorsArab,
+        creatorsGlobal = creatorsGlobal,
+        journeyMilestones = journeyMilestones,
+        journeyMilestonesAr = journeyMilestones,
+        aiGenerated = aiGenerated,
+        verifiedSource = if (aiGenerated) "Google Search & Store Verification" else "Official Publisher & Store Registry",
+        verifiedSourceAr = if (aiGenerated) "موثق عبر البحث والمتاجر الرسمية" else "موثق من الناشر والمتاجر الرسمية"
+    )
+}

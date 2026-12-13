@@ -1,0 +1,165 @@
+{
+  "entities": {
+    "AppConfigDeveloper": {
+      "title": "DeveloperConfig",
+      "description": "Singleton document claiming the first signed-in account as the official developer and configuring store promotion details.",
+      "type": "object",
+      "properties": {
+        "developerUid": { "type": "string", "description": "Firebase Auth UID of the official developer." },
+        "developerName": { "type": "string", "description": "Display name of the official developer." },
+        "storeTitle": { "type": "string", "description": "Title of the developer's e-commerce store promo." },
+        "storeSubtitle": { "type": "string", "description": "Subtitle or offer text for the store promo." },
+        "storeUrl": { "type": "string", "description": "Official URL of the developer's e-commerce store." },
+        "whatsappNumber": { "type": "string", "description": "WhatsApp phone number (E.164 digits without +) for direct developer chat." },
+        "facebookUrl": { "type": "string", "description": "Official Facebook URL for the developer." },
+        "instagramUrl": { "type": "string", "description": "Official Instagram URL for the developer store." },
+        "instapayUrl": { "type": "string", "description": "InstaPay payment link to support the developer." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when developer claimed account." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when developer config updated." }
+      },
+      "required": ["developerUid", "developerName", "storeTitle", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Signed-in gamer profile, language preference, creator region, and onboarding state.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "preferredLanguage": { "type": "string", "enum": ["ar", "en"], "description": "UI language preference." },
+        "creatorRegion": { "type": "string", "enum": ["arab", "global", "both"], "description": "Creator region preference." },
+        "favoritePlatforms": { "type": "array", "description": "Preferred gaming platforms." },
+        "favoriteGenres": { "type": "array", "description": "Preferred game genres." },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether multi-step welcome onboarding completed." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "preferredLanguage", "creatorRegion", "favoritePlatforms", "favoriteGenres", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "SavedGame": {
+      "title": "SavedGame",
+      "description": "User-saved or AI-generated game intelligence dossier.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "developer": { "type": "string" },
+        "genre": { "type": "string" },
+        "platformsCsv": { "type": "string" },
+        "releaseYear": { "type": "integer" },
+        "activePlayersText": { "type": "string" },
+        "revenueText": { "type": "string" },
+        "rating": { "type": "number" },
+        "summary": { "type": "string" },
+        "awardsSummary": { "type": "string" },
+        "recordsSummary": { "type": "string" },
+        "androidPackage": { "type": "string" },
+        "playStoreUrl": { "type": "string" },
+        "appStoreUrl": { "type": "string" },
+        "officialWebUrl": { "type": "string" },
+        "altStoreUrl": { "type": "string" },
+        "iconUrl": { "type": "string" },
+        "bannerUrl": { "type": "string" },
+        "appSizeText": { "type": "string" },
+        "strategies": { "type": "array" },
+        "creatorsArab": { "type": "array" },
+        "creatorsGlobal": { "type": "array" },
+        "journeyMilestones": { "type": "array" },
+        "aiGenerated": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "releaseYear", "rating", "aiGenerated", "createdAt", "updatedAt"]
+    },
+    "StoreItem": {
+      "title": "StoreItem",
+      "description": "Internal in-app top-up bundle, game account, or digital card sold by the official developer.",
+      "type": "object",
+      "properties": {
+        "developerUid": { "type": "string" },
+        "title": { "type": "string" },
+        "gameTitle": { "type": "string" },
+        "category": { "type": "string", "enum": ["TOP_UP", "GAME_ACCOUNT", "GIFT_CARD", "SERVICE"] },
+        "priceText": { "type": "string" },
+        "description": { "type": "string" },
+        "accountProvider": { "type": "string" },
+        "inStock": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["developerUid", "title", "gameTitle", "category", "priceText", "inStock", "createdAt", "updatedAt"]
+    },
+    "SupportThread": {
+      "title": "SupportThread",
+      "description": "Direct support / bug report conversation between a user and the single official developer.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "developerUid": { "type": "string" },
+        "userName": { "type": "string" },
+        "category": { "type": "string", "enum": ["BUG_REPORT", "GAME_ISSUE", "STORE_INQUIRY", "GENERAL"] },
+        "subject": { "type": "string" },
+        "gameTitle": { "type": "string" },
+        "lastMessage": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
+        "unreadByDeveloper": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "developerUid", "userName", "category", "subject", "lastMessage", "status", "unreadByDeveloper", "createdAt", "updatedAt"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Individual message inside a support thread.",
+      "type": "object",
+      "properties": {
+        "threadOwnerId": { "type": "string" },
+        "developerUid": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["USER", "DEVELOPER"] },
+        "body": { "type": "string" },
+        "gameTitle": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["TEXT", "IMAGE", "APP_SHARE", "ACCOUNT_VAULT"] },
+        "imageBase64": { "type": "string" },
+        "sharedAppName": { "type": "string" },
+        "sharedAppPackage": { "type": "string" },
+        "sharedAppUrl": { "type": "string" },
+        "vaultProvider": { "type": "string" },
+        "vaultCiphertext": { "type": "string" },
+        "vaultSalt": { "type": "string" },
+        "vaultIv": { "type": "string" },
+        "vaultHint": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["threadOwnerId", "developerUid", "senderUid", "senderName", "senderRole", "body", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/app_config/{configId}": {
+      "schema": { "$ref": "AppConfigDeveloper" },
+      "description": "Official developer singleton configuration at /app_config/developer."
+    },
+    "/store_items/{itemId}": {
+      "schema": { "$ref": "StoreItem" },
+      "description": "Internal in-app top-up bundles and game accounts managed by the official developer."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "User profile and preferences."
+    },
+    "/users/{userId}/saved_games/{gameId}": {
+      "schema": { "$ref": "SavedGame" },
+      "description": "User's saved and AI-discovered game dossiers."
+    },
+    "/support_threads/{threadId}": {
+      "schema": { "$ref": "SupportThread" },
+      "description": "Support & bug report threads routed to the official developer."
+    },
+    "/support_threads/{threadId}/messages/{messageId}": {
+      "schema": { "$ref": "SupportMessage" },
+      "description": "Messages inside a support thread."
+    }
+  }
+}

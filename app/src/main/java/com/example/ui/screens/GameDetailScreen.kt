@@ -1,0 +1,970 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Lightbulb
+import androidx.compose.material.icons.rounded.Paid
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.model.GameDossier
+import com.example.data.model.GamePlatform
+import com.example.data.model.ReleaseStatus
+import com.example.i18n.CreatorRegion
+import com.example.i18n.LocalAppStrings
+import com.example.ui.components.GameBannerImage
+import com.example.ui.components.GameIconImage
+import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassPill
+import com.example.ui.components.ZavioMood
+import com.example.ui.components.ZavioStatusCompanionPill
+import com.example.ui.theme.CyberViolet
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.ElevatedGlassBg
+import com.example.ui.theme.EmeraldPulse
+import com.example.ui.theme.GlassBorderDim
+import com.example.ui.theme.GlassFillLight
+import com.example.ui.theme.ObsidianBg
+import com.example.ui.theme.SunsetAmber
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.util.DeviceAnalyzer
+import com.example.util.ImageUtils
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GameDetailScreen(
+    game: GameDossier,
+    isSaved: Boolean,
+    creatorRegion: CreatorRegion,
+    onRegionChange: (CreatorRegion) -> Unit,
+    onSaveGame: () -> Unit,
+    onOpenJourney: () -> Unit,
+    onOpenDeviceCheck: () -> Unit,
+    onOpenInstallHub: () -> Unit,
+    onBack: () -> Unit
+) {
+    val context = LocalContext.current
+    val strings = LocalAppStrings.current
+    val isInstalled = remember(game.androidPackage) {
+        DeviceAnalyzer.isPackageInstalled(context, game.androidPackage)
+    }
+
+    val displayTitle = if (strings.isArabic) game.titleAr else game.title
+    val displayGenre = if (strings.isArabic) game.genreAr else game.genre
+    val displaySubtitle = if (strings.isArabic) game.subtitleAr else game.subtitle
+    val displaySummary = if (strings.isArabic) game.summaryAr else game.summary
+    val reviewText = (if (strings.isArabic) game.reviewHighlightAr else game.reviewHighlight)
+        .ifBlank { displaySubtitle }
+
+    // Dynamic ZAVIO Mascot Mood for the game's live status
+    val (gameMood, moodLabel) = remember(isInstalled, game.releaseStatus, game.rating, strings.isArabic) {
+        when {
+            isInstalled -> ZavioMood.QUIET_FLAME to (if (strings.isArabic) "مثبتة وجاهزة على جهازك" else "Installed on Your Device")
+            game.releaseStatus == ReleaseStatus.IN_DEVELOPMENT -> ZavioMood.STORYWEAVER to (if (strings.isArabic) "لعبة قيد التطوير" else "In Development")
+            game.rating >= 4.6 -> ZavioMood.SUNBEAM to (if (strings.isArabic) "الأعلى تقييماً عالمياً" else "Top-Rated Hit")
+            else -> ZavioMood.WANDERER to (if (strings.isArabic) "اكتشاف عالمي" else "Global Discovery")
+        }
+    }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(bottom = 44.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        // 1. Modern SVG Curved-Cutout 16:9 Real Artwork Hero + Floating Top Controls
+        item {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(16f / 10.2f)
+            ) {
+                GameBannerImage(
+                    game = game,
+                    contentDescription = displayTitle,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.Black.copy(alpha = 0.62f),
+                                    Color.Transparent,
+                                    ObsidianBg.copy(alpha = 0.72f)
+                                )
+                            )
+                        )
+                )
+
+                // Signature SVG architectural curve bridging banner smoothly into dark canvas
+                Canvas(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .align(Alignment.BottomCenter)
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val curve = Path().apply {
+                        moveTo(0f, h * 0.68f)
+                        quadraticTo(w * 0.25f, 0f, w * 0.56f, h * 0.45f)
+                        quadraticTo(w * 0.80f, h * 0.78f, w, h * 0.22f)
+                        lineTo(w, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    drawPath(path = curve, color = ObsidianBg)
+
+                    val hairline = Path().apply {
+                        moveTo(0f, h * 0.68f)
+                        quadraticTo(w * 0.25f, 0f, w * 0.56f, h * 0.45f)
+                        quadraticTo(w * 0.80f, h * 0.78f, w, h * 0.22f)
+                    }
+                    drawPath(
+                        path = hairline,
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                ElectricCyan.copy(alpha = 0.5f),
+                                EmeraldPulse.copy(alpha = 0.65f),
+                                CyberViolet.copy(alpha = 0.4f)
+                            )
+                        ),
+                        style = Stroke(width = 2.5f, cap = StrokeCap.Round)
+                    )
+                }
+
+                // Floating Top Controls
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.48f),
+                        modifier = Modifier
+                            .size(44.dp)
+                            .testTag("back_button")
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = strings.backLabel,
+                                tint = Color.White
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (isSaved) EmeraldPulse.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.48f),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            IconButton(onClick = onSaveGame) {
+                                Icon(
+                                    imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = if (isSaved) strings.savedInLibrary else strings.saveToLibrary,
+                                    tint = if (isSaved) EmeraldPulse else Color.White
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = Color.Black.copy(alpha = 0.48f),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    val link = game.playStoreUrl.ifBlank {
+                                        game.officialWebUrl.ifBlank { game.altStoreUrl }
+                                    }
+                                    val shareBody = buildString {
+                                        append("$displayTitle (${game.developer})\n")
+                                        append("$displaySubtitle\n")
+                                        if (link.isNotBlank()) append(link)
+                                    }
+                                    ImageUtils.shareTextExternally(context, displayTitle, shareBody)
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = strings.shareGameLabel,
+                                    tint = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Modern ZAVIO Game Identity Header + SVG Platform Vector Badges + Status Mascot
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .offset(y = (-8).dp)
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+                        color = ElevatedGlassBg
+                    ) {
+                        GameIconImage(
+                            game = game,
+                            size = 80.dp,
+                            shape = RoundedCornerShape(20.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = displayTitle,
+                            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                            color = TextPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "${game.developer} • $displayGenre",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        // Custom SVG platform icon badges
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            game.platforms.forEach { plat ->
+                                PlatformSvgBadge(platform = plat)
+                            }
+                        }
+                    }
+                }
+
+                // Dynamic State ZAVIO Mascot Pill + Fact-Checked Attribution Badge
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ZavioStatusCompanionPill(
+                        mood = gameMood,
+                        label = moodLabel
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = EmeraldPulse.copy(alpha = 0.12f),
+                        border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.35f))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_zavio_vault_shield),
+                                contentDescription = strings.verifiedFactBadge,
+                                tint = EmeraldPulse,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = if (strings.isArabic) game.verifiedSourceAr else game.verifiedSource,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = EmeraldPulse,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                // Emerald Download CTA + "Also available on" Store Pill
+                val downloadLabel = if (game.appSizeText.isNotBlank()) {
+                    "${strings.downloadBtn}  ${game.appSizeText}"
+                } else {
+                    strings.officialInstallBtn
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(EmeraldPulse, Color(0xFF1DB954))
+                            )
+                        )
+                        .clickable(onClick = onOpenInstallHub)
+                        .testTag("open_install_hub_button"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            tint = Color(0xFF051A0C),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = downloadLabel,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = Color(0xFF051A0C)
+                        )
+                    }
+                }
+
+                val secondaryUrl = game.playStoreUrl.ifBlank {
+                    game.appStoreUrl.ifBlank { game.altStoreUrl.ifBlank { game.officialWebUrl } }
+                }
+                if (secondaryUrl.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = ElevatedGlassBg,
+                        border = BorderStroke(0.75.dp, GlassBorderDim),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { DeviceAnalyzer.openExternalUrl(context, secondaryUrl) }
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Text(
+                                text = strings.alsoAvailableOn,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = TextPrimary
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                tint = TextPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                // 3-Action Modern Control Grid: Wishlist / Device Check / Game Journey
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ZavioActionCard(
+                        icon = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        label = if (isSaved) strings.savedInLibrary else strings.wishlistBtn,
+                        tint = if (isSaved) EmeraldPulse else TextPrimary,
+                        onClick = onSaveGame,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("save_wishlist_button")
+                    )
+                    ZavioActionCard(
+                        icon = Icons.Rounded.Devices,
+                        label = strings.deviceCheckBtn,
+                        tint = ElectricCyan,
+                        onClick = onOpenDeviceCheck,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("open_device_check_button")
+                    )
+                    ZavioActionCard(
+                        icon = Icons.Rounded.Timeline,
+                        label = strings.gameJourneyBtn,
+                        tint = CyberViolet,
+                        onClick = onOpenJourney,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("open_journey_button")
+                    )
+                }
+            }
+        }
+
+        // 3. Installed Detection Banner (when found on device)
+        if (isInstalled) {
+            item {
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    tintColor = EmeraldPulse.copy(alpha = 0.12f)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = EmeraldPulse,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = strings.installedProTipHeader,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = EmeraldPulse
+                        )
+                    }
+                }
+            }
+        }
+
+        // 4. SVG Star Ratings & Community Highlight
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HorizontalDivider(color = GlassBorderDim)
+                Text(
+                    text = strings.ratingsReviewsTitle,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(18.dp)
+                ) {
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Row(verticalAlignment = Alignment.Bottom) {
+                            Text(
+                                text = String.format("%.1f", game.rating),
+                                style = MaterialTheme.typography.displayLarge.copy(
+                                    fontSize = 42.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = " /5",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = TextSecondary,
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            )
+                        }
+                        Text(
+                            text = "${game.releaseYear} • ${game.platforms.size} ${if (strings.isArabic) "منصات" else "Platforms"}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TextSecondary
+                        )
+                    }
+
+                    val baseRatio = ((game.rating - 3.5) / 1.5).toFloat().coerceIn(0.2f, 0.92f)
+                    val barWeights = listOf(
+                        (baseRatio * 0.85f).coerceIn(0.15f, 0.9f),
+                        (baseRatio * 0.52f).coerceIn(0.12f, 0.65f),
+                        0.28f,
+                        0.12f,
+                        0.08f
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        barWeights.forEachIndexed { idx, progress ->
+                            val starCount = 5 - idx
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.width(28.dp)
+                                ) {
+                                    Text(
+                                        text = "$starCount",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = TextSecondary
+                                    )
+                                    Icon(
+                                        painter = painterResource(id = R.drawable.ic_zavio_star),
+                                        contentDescription = null,
+                                        tint = if (starCount >= 4) EmeraldPulse else SunsetAmber,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { progress },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(6.dp)
+                                        .clip(CircleShape),
+                                    color = if (starCount >= 4) EmeraldPulse else SunsetAmber,
+                                    trackColor = ElevatedGlassBg
+                                )
+                            }
+                        }
+                    }
+                }
+
+                GlassCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    tintColor = GlassFillLight
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = strings.playersAreSaying,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = reviewText,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. SVG Pulse Telemetry Card + Game Summary
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HorizontalDivider(color = GlassBorderDim)
+                Text(
+                    text = strings.gameDetailOverview,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = TextPrimary
+                )
+                Text(
+                    text = displaySummary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+
+                // SVG Telemetry Waveform Card
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = GlassFillLight,
+                    border = BorderStroke(0.75.dp, GlassBorderDim),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(68.dp)
+                                .align(Alignment.BottomCenter)
+                        ) {
+                            val w = size.width
+                            val h = size.height
+                            val wave = Path().apply {
+                                moveTo(0f, h * 0.72f)
+                                cubicTo(w * 0.18f, h * 0.25f, w * 0.34f, h * 0.85f, w * 0.52f, h * 0.42f)
+                                cubicTo(w * 0.68f, h * 0.12f, w * 0.84f, h * 0.58f, w, h * 0.22f)
+                            }
+                            drawPath(
+                                path = wave,
+                                brush = Brush.horizontalGradient(
+                                    listOf(
+                                        ElectricCyan.copy(alpha = 0.28f),
+                                        EmeraldPulse.copy(alpha = 0.36f)
+                                    )
+                                ),
+                                style = Stroke(width = 3f, cap = StrokeCap.Round)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MetricTile(
+                                icon = Icons.Rounded.Groups,
+                                label = strings.activePlayersLabel,
+                                value = if (strings.isArabic) game.activePlayersAr else game.activePlayersText,
+                                accent = ElectricCyan,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                icon = Icons.Rounded.Paid,
+                                label = strings.revenueLabel,
+                                value = if (strings.isArabic) game.revenueAr else game.revenueText,
+                                accent = EmeraldPulse,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 6. Custom SVG Trophy Awards & World Records
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HorizontalDivider(color = GlassBorderDim)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_zavio_trophy),
+                        contentDescription = null,
+                        tint = SunsetAmber,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = strings.awardsAndRecordsTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary
+                    )
+                }
+                Text(
+                    text = "${strings.awardsLabel}: ${if (strings.isArabic) game.awardsSummaryAr else game.awardsSummary}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextPrimary
+                )
+                Text(
+                    text = "${strings.worldRecordsLabel}: ${if (strings.isArabic) game.recordsSummaryAr else game.recordsSummary}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
+        }
+
+        // 7. Strategies & Pro Tips
+        item {
+            val strategiesList = if (strings.isArabic) game.strategiesAr else game.strategies
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HorizontalDivider(color = GlassBorderDim)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lightbulb,
+                        contentDescription = null,
+                        tint = if (isInstalled) EmeraldPulse else ElectricCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = strings.strategiesTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary
+                    )
+                }
+                strategiesList.forEachIndexed { idx, tip ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = ElectricCyan.copy(alpha = 0.14f),
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = "${idx + 1}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = ElectricCyan
+                                )
+                            }
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = tip,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextPrimary
+                        )
+                    }
+                }
+            }
+        }
+
+        // 8. Top Content Creators
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HorizontalDivider(color = GlassBorderDim)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.VideoLibrary,
+                        contentDescription = null,
+                        tint = CyberViolet,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = strings.creatorsTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary
+                    )
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlassPill(
+                        text = strings.regionArab,
+                        selected = creatorRegion == CreatorRegion.ARAB,
+                        accentColor = CyberViolet,
+                        onClick = { onRegionChange(CreatorRegion.ARAB) }
+                    )
+                    GlassPill(
+                        text = strings.regionGlobal,
+                        selected = creatorRegion == CreatorRegion.GLOBAL,
+                        accentColor = CyberViolet,
+                        onClick = { onRegionChange(CreatorRegion.GLOBAL) }
+                    )
+                    GlassPill(
+                        text = strings.regionBoth,
+                        selected = creatorRegion == CreatorRegion.BOTH,
+                        accentColor = CyberViolet,
+                        onClick = { onRegionChange(CreatorRegion.BOTH) }
+                    )
+                }
+
+                if (creatorRegion == CreatorRegion.ARAB || creatorRegion == CreatorRegion.BOTH) {
+                    Text(
+                        text = strings.arabCreatorsLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ElectricCyan
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        game.creatorsArab.forEach { creator ->
+                            GlassPill(text = creator, accentColor = ElectricCyan, selected = true)
+                        }
+                    }
+                }
+
+                if (creatorRegion == CreatorRegion.GLOBAL || creatorRegion == CreatorRegion.BOTH) {
+                    Text(
+                        text = strings.globalCreatorsLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = CyberViolet
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        game.creatorsGlobal.forEach { creator ->
+                            GlassPill(text = creator, accentColor = CyberViolet, selected = true)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlatformSvgBadge(platform: GamePlatform) {
+    val (resId, label, accent) = when (platform) {
+        GamePlatform.ANDROID -> Triple(R.drawable.ic_zavio_platform_android, "Android", EmeraldPulse)
+        GamePlatform.IOS -> Triple(R.drawable.ic_zavio_platform_ios, "iOS", ElectricCyan)
+        GamePlatform.PC -> Triple(R.drawable.ic_zavio_platform_pc, "PC", CyberViolet)
+        GamePlatform.CONSOLE -> Triple(R.drawable.ic_zavio_platform_console, "Console", SunsetAmber)
+    }
+    Surface(
+        shape = CircleShape,
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.38f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                painter = painterResource(id = resId),
+                contentDescription = label,
+                tint = accent,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = TextPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun ZavioActionCard(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = ElevatedGlassBg,
+        border = BorderStroke(0.75.dp, GlassBorderDim),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary
+            )
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = TextPrimary
+        )
+    }
+}
