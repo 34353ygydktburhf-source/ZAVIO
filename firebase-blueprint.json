@@ -83,6 +83,14 @@
         "storeUrl": { "type": "string" },
         "storeTitle": { "type": "string" },
         "storeSubtitle": { "type": "string" },
+        "storeBannerBase64": { "type": "string" },
+        "storeBannerVisible": { "type": "boolean" },
+        "storeBannerScaleMode": { "type": "string", "enum": ["CROP", "FIT"] },
+        "storeGridColumns": { "type": "integer" },
+        "storeShowPackageBadges": { "type": "boolean" },
+        "storeHiddenGames": { "type": "array", "items": { "type": "string" } },
+        "storeFeaturedGames": { "type": "array", "items": { "type": "string" } },
+        "storeCustomGames": { "type": "array", "items": { "type": "object" } },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["developerUid", "originalDeveloperUid", "authorizedUids", "developerEmail", "developerName", "whatsappNumber", "storeUrl", "updatedAt"]

@@ -99,6 +99,13 @@ fun DeveloperConfig?.resolvedStoreCategories(): List<StoreCategorySpec> {
 
 @Keep
 @IgnoreExtraProperties
+data class StoreCustomGameSpec(
+    val title: String = "",
+    val iconUrl: String = ""
+)
+
+@Keep
+@IgnoreExtraProperties
 data class DeveloperConfig(
     @DocumentId val id: String = "",
     val developerUid: String = "",
@@ -116,6 +123,14 @@ data class DeveloperConfig(
     val twitterUrl: String = "",
     val instapayUrl: String = "",
     val storeCategories: List<StoreCategorySpec> = emptyList(),
+    val storeBannerBase64: String = "",
+    val storeBannerVisible: Boolean = true,
+    val storeBannerScaleMode: String = "CROP",
+    val storeGridColumns: Long = 3L,
+    val storeShowPackageBadges: Boolean = true,
+    val storeHiddenGames: List<String> = emptyList(),
+    val storeFeaturedGames: List<String> = emptyList(),
+    val storeCustomGames: List<StoreCustomGameSpec> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )

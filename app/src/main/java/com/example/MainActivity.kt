@@ -1027,12 +1027,31 @@ private fun AuthenticatedGamePulseShell(
                                 StoreControlSettingsScreen(
                                     developerConfig = devConfig,
                                     storeItemsState = storeItemsState,
+                                    allGames = allGames,
                                     isSaving = isSavingDevConfig,
                                     onSaveStoreIdentity = { title, sub, url, done ->
                                         viewModel.saveStoreSettingsOnly(
                                             storeTitle = title,
                                             storeSubtitle = sub,
                                             storeUrl = url,
+                                            onDone = done
+                                        )
+                                    },
+                                    onSaveStoreDisplaySettings = { bannerB64, visible, scaleMode, cols, badges, done ->
+                                        viewModel.saveStoreDisplaySettings(
+                                            storeBannerBase64 = bannerB64,
+                                            storeBannerVisible = visible,
+                                            storeBannerScaleMode = scaleMode,
+                                            storeGridColumns = cols,
+                                            storeShowPackageBadges = badges,
+                                            onDone = done
+                                        )
+                                    },
+                                    onSaveStoreGamesSettings = { hidden, featured, custom, done ->
+                                        viewModel.saveStoreGamesSettings(
+                                            hiddenGames = hidden,
+                                            featuredGames = featured,
+                                            customGames = custom,
                                             onDone = done
                                         )
                                     },
@@ -1055,6 +1074,12 @@ private fun AuthenticatedGamePulseShell(
                                     },
                                     onToggleStoreItemStock = { item ->
                                         viewModel.toggleStoreItemInStock(item)
+                                    },
+                                    onDuplicateStoreItem = { item ->
+                                        viewModel.duplicateStoreItem(item)
+                                    },
+                                    onSetStoreItemsStockBulk = { items, inStock ->
+                                        viewModel.setStoreItemsStockBulk(items, inStock)
                                     },
                                     onDeleteStoreItem = { itemId ->
                                         viewModel.deleteStoreItem(itemId)

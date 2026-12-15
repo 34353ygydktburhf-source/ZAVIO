@@ -14,6 +14,7 @@ import com.example.data.model.HeldPiiRecord
 import com.example.data.model.SavedGame
 import com.example.data.model.SellerContactPrivate
 import com.example.data.model.StoreCategorySpec
+import com.example.data.model.StoreCustomGameSpec
 import com.example.data.model.StoreItem
 import com.example.data.model.SupportMessage
 import com.example.data.model.SupportThread
@@ -373,6 +374,120 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "whatsappNumber" to (existing?.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: "201063006506"),
                 "storeUrl" to (existing?.getString("storeUrl") ?: ""),
                 "storeCategories" to cleanList,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(updates, SetOptions.merge()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateStoreDisplaySettings(
+        storeBannerBase64: String? = null,
+        storeBannerVisible: Boolean? = null,
+        storeBannerScaleMode: String? = null,
+        storeGridColumns: Int? = null,
+        storeShowPackageBadges: Boolean? = null
+    ): Result<Unit> {
+        val path = "app_config/developer"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("app_config").document("developer")
+            val existing = runCatching { docRef.get().await() }.getOrNull()
+            val originalUid = existing?.getString("originalDeveloperUid").orEmpty()
+                .ifBlank { existing?.getString("developerUid").orEmpty() }
+                .ifBlank { uid }
+            val rawAuthUids = (existing?.get("authorizedUids") as? List<*>)
+                ?.mapNotNull { it as? String }
+                .orEmpty()
+            val updates = mutableMapOf<String, Any>(
+                "developerUid" to (existing?.getString("developerUid")?.takeIf { it.isNotBlank() } ?: uid),
+                "originalDeveloperUid" to originalUid,
+                "authorizedUids" to (listOf(originalUid) + rawAuthUids + uid).filter { it.isNotBlank() }.distinct().take(20),
+                "developerName" to (existing?.getString("developerName")?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME),
+                "whatsappNumber" to (existing?.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: DeveloperDefaults.WHATSAPP_NUMBER),
+                "storeUrl" to (existing?.getString("storeUrl") ?: DeveloperDefaults.STORE_URL),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (storeBannerBase64 != null) {
+                val safeBanner = storeBannerBase64.trim()
+                require(safeBanner.length <= 360_000) { "Store banner image is too large" }
+                updates["storeBannerBase64"] = safeBanner
+            }
+            if (storeBannerVisible != null) {
+                updates["storeBannerVisible"] = storeBannerVisible
+            }
+            if (storeBannerScaleMode != null) {
+                val safeScale = if (storeBannerScaleMode.uppercase() == "FIT") "FIT" else "CROP"
+                updates["storeBannerScaleMode"] = safeScale
+            }
+            if (storeGridColumns != null) {
+                updates["storeGridColumns"] = storeGridColumns.coerceIn(2, 4).toLong()
+            }
+            if (storeShowPackageBadges != null) {
+                updates["storeShowPackageBadges"] = storeShowPackageBadges
+            }
+            docRef.set(updates, SetOptions.merge()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateStoreGamesSettings(
+        hiddenGames: List<String>,
+        featuredGames: List<String>,
+        customGames: List<StoreCustomGameSpec>
+    ): Result<Unit> {
+        val path = "app_config/developer"
+        return try {
+            val uid = requireUserId()
+            val cleanHidden = hiddenGames
+                .map { it.trim().lowercase().take(120) }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(60)
+            val cleanFeatured = featuredGames
+                .map { it.trim().lowercase().take(120) }
+                .filter { it.isNotBlank() }
+                .distinct()
+                .take(30)
+            val cleanCustom = customGames
+                .mapNotNull { g ->
+                    val title = g.title.trim().take(120)
+                    if (title.isBlank()) null else mapOf(
+                        "title" to title,
+                        "iconUrl" to g.iconUrl.trim().take(250_000)
+                    )
+                }
+                .distinctBy { it["title"]?.lowercase() }
+                .take(40)
+
+            val docRef = db.collection("app_config").document("developer")
+            val existing = runCatching { docRef.get().await() }.getOrNull()
+            val originalUid = existing?.getString("originalDeveloperUid").orEmpty()
+                .ifBlank { existing?.getString("developerUid").orEmpty() }
+                .ifBlank { uid }
+            val rawAuthUids = (existing?.get("authorizedUids") as? List<*>)
+                ?.mapNotNull { it as? String }
+                .orEmpty()
+            val updates = mutableMapOf<String, Any>(
+                "developerUid" to (existing?.getString("developerUid")?.takeIf { it.isNotBlank() } ?: uid),
+                "originalDeveloperUid" to originalUid,
+                "authorizedUids" to (listOf(originalUid) + rawAuthUids + uid).filter { it.isNotBlank() }.distinct().take(20),
+                "developerName" to (existing?.getString("developerName")?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME),
+                "whatsappNumber" to (existing?.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: DeveloperDefaults.WHATSAPP_NUMBER),
+                "storeUrl" to (existing?.getString("storeUrl") ?: DeveloperDefaults.STORE_URL),
+                "storeHiddenGames" to cleanHidden,
+                "storeFeaturedGames" to cleanFeatured,
+                "storeCustomGames" to cleanCustom,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(updates, SetOptions.merge()).await()

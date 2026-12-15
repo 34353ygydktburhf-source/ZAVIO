@@ -15,6 +15,7 @@ import com.example.data.model.GameDossier
 import com.example.data.model.HeldPiiRecord
 import com.example.data.model.SavedGame
 import com.example.data.model.SellerContactPrivate
+import com.example.data.model.StoreCustomGameSpec
 import com.example.data.model.StoreItem
 import com.example.data.model.SupportMessage
 import com.example.data.model.SupportThread
@@ -768,6 +769,129 @@ class GamePulseViewModel(
                 }
             } finally {
                 _isSavingDevConfig.value = false
+            }
+        }
+    }
+
+    /** Updates Store banner, visibility, scale mode, grid columns, and package badges. */
+    fun saveStoreDisplaySettings(
+        storeBannerBase64: String? = null,
+        storeBannerVisible: Boolean? = null,
+        storeBannerScaleMode: String? = null,
+        storeGridColumns: Int? = null,
+        storeShowPackageBadges: Boolean? = null,
+        onDone: () -> Unit = {}
+    ) {
+        val isAr = _language.value == AppLanguage.ARABIC
+        if (_isSavingDevConfig.value) return
+        _isSavingDevConfig.value = true
+        viewModelScope.launch {
+            try {
+                syncAuthClaimsAndDeveloperConfig(forceRefreshToken = false)
+                val res = repository.updateStoreDisplaySettings(
+                    storeBannerBase64 = storeBannerBase64,
+                    storeBannerVisible = storeBannerVisible,
+                    storeBannerScaleMode = storeBannerScaleMode,
+                    storeGridColumns = storeGridColumns,
+                    storeShowPackageBadges = storeShowPackageBadges
+                )
+                if (res.isSuccess) {
+                    _statusMessage.value = if (isAr) {
+                        "تم تحديث مظهر وبنر المتجر"
+                    } else {
+                        "Store banner & appearance updated"
+                    }
+                    onDone()
+                } else {
+                    _statusMessage.value = res.exceptionOrNull()?.localizedMessage
+                        ?: if (isAr) "تعذر حفظ إعدادات مظهر المتجر" else "Failed to save store appearance"
+                }
+            } finally {
+                _isSavingDevConfig.value = false
+            }
+        }
+    }
+
+    /** Updates Store games visibility (hidden), pinned/featured order, and custom store-only games. */
+    fun saveStoreGamesSettings(
+        hiddenGames: List<String>,
+        featuredGames: List<String>,
+        customGames: List<StoreCustomGameSpec>,
+        onDone: () -> Unit = {}
+    ) {
+        val isAr = _language.value == AppLanguage.ARABIC
+        viewModelScope.launch {
+            syncAuthClaimsAndDeveloperConfig(forceRefreshToken = false)
+            val res = repository.updateStoreGamesSettings(
+                hiddenGames = hiddenGames,
+                featuredGames = featuredGames,
+                customGames = customGames
+            )
+            if (res.isSuccess) {
+                _statusMessage.value = if (isAr) {
+                    "تم تحديث إعدادات ألعاب المتجر"
+                } else {
+                    "Store games settings saved"
+                }
+                onDone()
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage
+                    ?: if (isAr) "تعذر حفظ إعدادات ألعاب المتجر" else "Failed to update store games"
+            }
+        }
+    }
+
+    /** Duplicates an existing store package/bundle so developer can create tiers rapidly. */
+    fun duplicateStoreItem(item: StoreItem) {
+        val isAr = _language.value == AppLanguage.ARABIC
+        val copySuffix = if (isAr) " (نسخة)" else " (Copy)"
+        val copyTitle = (item.title.trim() + copySuffix).take(120)
+        viewModelScope.launch {
+            val res = repository.upsertStoreItem(
+                itemId = null,
+                title = copyTitle,
+                gameTitle = item.gameTitle,
+                gameIconUrl = item.gameIconUrl,
+                category = item.category,
+                priceText = item.priceText,
+                description = item.description,
+                accountProvider = item.accountProvider,
+                inStock = item.inStock
+            )
+            _statusMessage.value = if (res.isSuccess) {
+                if (isAr) "تم نسخ الحزمة بنجاح" else "Package duplicated"
+            } else {
+                res.exceptionOrNull()?.localizedMessage
+                    ?: if (isAr) "تعذر نسخ الحزمة" else "Failed to duplicate package"
+            }
+        }
+    }
+
+    /** Bulk-updates stock availability for a filtered list of store packages. */
+    fun setStoreItemsStockBulk(items: List<StoreItem>, inStock: Boolean) {
+        val targets = items.filter { it.inStock != inStock }
+        if (targets.isEmpty()) return
+        val isAr = _language.value == AppLanguage.ARABIC
+        viewModelScope.launch {
+            var updated = 0
+            targets.forEach { item ->
+                val res = repository.upsertStoreItem(
+                    itemId = item.id,
+                    title = item.title,
+                    gameTitle = item.gameTitle,
+                    gameIconUrl = item.gameIconUrl,
+                    category = item.category,
+                    priceText = item.priceText,
+                    description = item.description,
+                    accountProvider = item.accountProvider,
+                    inStock = inStock
+                )
+                if (res.isSuccess) updated++
+            }
+            _statusMessage.value = if (isAr) {
+                if (inStock) "تم تفعيل توفر $updated حزمة" else "تم إيقاف توفر $updated حزمة"
+            } else {
+                if (inStock) "Enabled stock for $updated packages" else "Paused stock for $updated packages"
             }
         }
     }

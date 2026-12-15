@@ -437,10 +437,21 @@ class PreviewAndUiSmokeTest {
             }
         }
         composeRule.waitForIdle()
+        // Tab 1: Banner & Appearance
         composeRule.onNodeWithTag("store_control_hero_card").assertExists()
+        composeRule.onNodeWithTag("store_control_upload_banner_btn").assertExists()
+        composeRule.onNodeWithTag("store_control_banner_visible_switch").assertExists()
+
+        // Tab 2: Store Games
+        composeRule.onNodeWithTag("store_control_tab_games").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("store_control_add_custom_game_btn").assertExists()
+
+        // Tab 3: Packages & Sections
+        composeRule.onNodeWithTag("store_control_tab_packages").performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("store_control_add_offer_btn").assertExists()
         composeRule.onNodeWithTag("store_control_manage_sections_btn").assertExists()
-        composeRule.onNodeWithTag("store_control_save_identity_btn").assertExists()
     }
 
     @Test

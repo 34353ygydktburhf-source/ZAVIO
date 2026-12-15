@@ -107,6 +107,14 @@ service cloud.firestore {
         && (!('storeTitle' in incoming()) || (incoming().storeTitle is string && incoming().storeTitle.size() <= 100))
         && (!('storeSubtitle' in incoming()) || (incoming().storeSubtitle is string && incoming().storeSubtitle.size() <= 240))
         && (!('storeCategories' in incoming()) || (incoming().storeCategories is list && incoming().storeCategories.size() <= 20))
+        && (!('storeBannerBase64' in incoming()) || (incoming().storeBannerBase64 is string && incoming().storeBannerBase64.size() <= 360000))
+        && (!('storeBannerVisible' in incoming()) || incoming().storeBannerVisible is bool)
+        && (!('storeBannerScaleMode' in incoming()) || incoming().storeBannerScaleMode in ['CROP', 'FIT'])
+        && (!('storeGridColumns' in incoming()) || (incoming().storeGridColumns is int && incoming().storeGridColumns >= 2 && incoming().storeGridColumns <= 4))
+        && (!('storeShowPackageBadges' in incoming()) || incoming().storeShowPackageBadges is bool)
+        && (!('storeHiddenGames' in incoming()) || (incoming().storeHiddenGames is list && incoming().storeHiddenGames.size() <= 60))
+        && (!('storeFeaturedGames' in incoming()) || (incoming().storeFeaturedGames is list && incoming().storeFeaturedGames.size() <= 30))
+        && (!('storeCustomGames' in incoming()) || (incoming().storeCustomGames is list && incoming().storeCustomGames.size() <= 40))
         && (!('claimEpoch' in incoming()) || (incoming().claimEpoch is int && incoming().claimEpoch >= 1 && incoming().claimEpoch <= 10))
         && isTimestampValid(incoming().updatedAt);
     }

@@ -194,54 +194,26 @@ fun StoreAndSupportScreen(
     val storeItems = (storeItemsState as? DataState.Success)?.data.orEmpty()
     val categorySpecs = remember(developerConfig) { developerConfig.resolvedStoreCategories() }
     val storeBrandTitle = developerConfig.resolvedStoreTitle()
+    val storeBannerBase64 = developerConfig?.storeBannerBase64.orEmpty()
+    val storeBannerVisible = developerConfig?.storeBannerVisible ?: true
+    val storeBannerScaleMode = developerConfig?.storeBannerScaleMode?.ifBlank { "CROP" } ?: "CROP"
+    val storeGridColumns = (developerConfig?.storeGridColumns?.toInt() ?: 3).coerceIn(2, 3)
+    val showPackageBadges = developerConfig?.storeShowPackageBadges ?: true
 
-    val rechargeGameEntries = remember(storeItems, allGames) {
-        val defaultTopUpTitles = listOf(
-            "PUBG Mobile",
-            "Free Fire",
-            "Valorant",
-            "Call of Duty: Mobile",
-            "Genshin Impact",
-            "Mobile Legends: Bang Bang",
-            "EA Sports FC Mobile",
-            "Roblox"
+    val rechargeGameEntries = remember(storeItems, allGames, developerConfig) {
+        buildStoreGameEntries(
+            storeItems = storeItems,
+            allGames = allGames,
+            developerConfig = developerConfig,
+            includeHidden = false
         )
-        val seenNorm = mutableSetOf<String>()
-        val entries = mutableListOf<Triple<String, GameDossier?, String>>()
-        // First add games referenced in active store offers
-        storeItems.filter { it.gameTitle.isNotBlank() }.forEach { item ->
-            val title = item.gameTitle.trim()
-            val key = title.lowercase()
-            if (seenNorm.add(key)) {
-                val matched = matchGameForStoreItem(title, allGames)
-                val iconUrl = matched?.iconUrl?.ifBlank { item.gameIconUrl } ?: item.gameIconUrl
-                entries += Triple(title, matched, iconUrl)
-            }
-        }
-        // Then add developer-added custom games & catalog icons
-        allGames.take(18).forEach { game ->
-            val key = game.title.trim().lowercase()
-            val alreadyCovered = seenNorm.any { it.contains(key) || key.contains(it) }
-            if (game.iconUrl.isNotBlank() && !alreadyCovered && seenNorm.add(key)) {
-                entries += Triple(game.title, game, game.iconUrl)
-            }
-        }
-        defaultTopUpTitles.forEach { title ->
-            val key = title.lowercase()
-            val alreadyCovered = seenNorm.any { it.contains(key) || key.contains(it) }
-            if (!alreadyCovered && seenNorm.add(key)) {
-                val matched = matchGameForStoreItem(title, allGames)
-                entries += Triple(title, matched, matched?.iconUrl.orEmpty())
-            }
-        }
-        entries
     }
 
     val activeGameTitle = selectedGameTitle
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (activeGameTitle == null) {
-            // STORE LANDING: Brand Trust Card + Clean 3-Column Game Icons Grid + Developer Console
+            // STORE LANDING: Pure Storefront Banner + Configurable Game Icons Grid + Store Control Entry
             val density = LocalDensity.current
             var landingHeaderHeightPx by remember { mutableIntStateOf(0) }
             val landingTopPadding = if (landingHeaderHeightPx > 0) {
@@ -255,27 +227,29 @@ fun StoreAndSupportScreen(
                 contentPadding = PaddingValues(top = landingTopPadding + 14.dp, bottom = 140.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Pure Storefront Hero Banner ONLY (all store edits live inside Edit Store)
-                item {
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = Color(0xFF0E081C),
-                        border = BorderStroke(0.9.dp, CyberViolet.copy(alpha = 0.45f)),
-                        shadowElevation = if (palette.isDark) 6.dp else 4.dp,
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .fillMaxWidth()
-                            .aspectRatio(1774f / 603f)
-                            .testTag("store_hero_banner_card")
-                    ) {
-                        Image(
-                            painter = painterResource(id = R.drawable.img_store_banner),
-                            contentDescription = storeBrandTitle,
-                            contentScale = ContentScale.Crop,
+                // Pure Storefront Hero Banner ONLY (all store edits live inside Store Control Center)
+                if (storeBannerVisible) {
+                    item {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = Color(0xFF0E081C),
+                            border = BorderStroke(0.9.dp, CyberViolet.copy(alpha = 0.45f)),
+                            shadowElevation = if (palette.isDark) 6.dp else 4.dp,
                             modifier = Modifier
-                                .fillMaxSize()
-                                .testTag("store_hero_banner_image")
-                        )
+                                .padding(horizontal = 16.dp)
+                                .fillMaxWidth()
+                                .aspectRatio(1774f / 603f)
+                                .testTag("store_hero_banner_card")
+                        ) {
+                            StoreBannerArtwork(
+                                bannerBase64 = storeBannerBase64,
+                                scaleMode = storeBannerScaleMode,
+                                contentDescription = storeBrandTitle,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("store_hero_banner_image")
+                            )
+                        }
                     }
                 }
 
@@ -313,11 +287,11 @@ fun StoreAndSupportScreen(
                     }
                 }
 
-                // Clean 3-Column Game Icons Grid (chunked rows inside root LazyColumn)
-                val gridRows = rechargeGameEntries.chunked(3)
+                // Dynamic 2- or 3-Column Game Icons Grid controlled by developer settings
+                val gridRows = rechargeGameEntries.chunked(storeGridColumns)
                 items(
                     items = gridRows,
-                    key = { row -> row.joinToString("|") { it.first } }
+                    key = { row -> row.joinToString("|") { it.title } }
                 ) { rowEntries ->
                     Row(
                         modifier = Modifier
@@ -325,7 +299,10 @@ fun StoreAndSupportScreen(
                             .padding(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        rowEntries.forEach { (title, matched, iconUrl) ->
+                        rowEntries.forEach { entry ->
+                            val title = entry.title
+                            val matched = entry.matchedGame
+                            val iconUrl = entry.iconUrl
                             val displayName = if (strings.isArabic && matched != null) {
                                 matched.titleAr
                             } else {
@@ -340,6 +317,8 @@ fun StoreAndSupportScreen(
                                 game = matched,
                                 fallbackIconUrl = iconUrl,
                                 packageCount = packageCount,
+                                showPackageBadge = showPackageBadges,
+                                isFeatured = entry.isFeatured,
                                 onClick = {
                                     selectedCategory = null
                                     selectedGameTitle = title
@@ -349,7 +328,7 @@ fun StoreAndSupportScreen(
                                     .testTag("store_game_tile_$tagSuffix")
                             )
                         }
-                        repeat(3 - rowEntries.size) {
+                        repeat(storeGridColumns - rowEntries.size) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
                     }
@@ -408,12 +387,12 @@ fun StoreAndSupportScreen(
         } else {
             // DEDICATED GAME STORE SUB-PAGE: Banner + Icon + Title ONLY + Store Sections + Game Packages
             val activeEntry = remember(activeGameTitle, rechargeGameEntries) {
-                rechargeGameEntries.firstOrNull { it.first.equals(activeGameTitle, ignoreCase = true) }
+                rechargeGameEntries.firstOrNull { it.title.equals(activeGameTitle, ignoreCase = true) }
             }
-            val matchedGame = activeEntry?.second ?: remember(activeGameTitle, allGames) {
+            val matchedGame = activeEntry?.matchedGame ?: remember(activeGameTitle, allGames) {
                 matchGameForStoreItem(activeGameTitle, allGames)
             }
-            val fallbackIconUrl = activeEntry?.third.orEmpty()
+            val fallbackIconUrl = activeEntry?.iconUrl.orEmpty()
             val displayGameTitle = if (strings.isArabic && matchedGame != null) {
                 matchedGame.titleAr
             } else {
@@ -921,7 +900,7 @@ fun StoreAndSupportScreen(
     }
 }
 
-private fun matchesStoreGameTitle(
+internal fun matchesStoreGameTitle(
     item: StoreItem,
     targetTitle: String,
     matchedGame: GameDossier?
@@ -954,6 +933,8 @@ private fun StoreGameGridTile(
     game: GameDossier?,
     fallbackIconUrl: String,
     packageCount: Int,
+    showPackageBadge: Boolean = true,
+    isFeatured: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -963,8 +944,12 @@ private fun StoreGameGridTile(
         shape = RoundedCornerShape(20.dp),
         color = palette.surfaceCard,
         border = BorderStroke(
-            0.75.dp,
-            if (packageCount > 0) EmeraldPulse.copy(alpha = 0.35f) else palette.borderDim
+            if (isFeatured) 1.0.dp else 0.75.dp,
+            when {
+                isFeatured -> SunsetAmber.copy(alpha = 0.55f)
+                packageCount > 0 -> EmeraldPulse.copy(alpha = 0.35f)
+                else -> palette.borderDim
+            }
         ),
         modifier = modifier
             .clip(RoundedCornerShape(20.dp))
@@ -1021,17 +1006,19 @@ private fun StoreGameGridTile(
                 textAlign = TextAlign.Center
             )
 
-            Surface(
-                shape = CircleShape,
-                color = if (packageCount > 0) EmeraldPulse.copy(alpha = 0.14f) else palette.surfaceElevated
-            ) {
-                Text(
-                    text = strings.storePackagesCountLabel(packageCount),
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = if (packageCount > 0) EmeraldPulse else palette.textSecondary,
-                    maxLines = 1,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                )
+            if (showPackageBadge) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (packageCount > 0) EmeraldPulse.copy(alpha = 0.14f) else palette.surfaceElevated
+                ) {
+                    Text(
+                        text = strings.storePackagesCountLabel(packageCount),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (packageCount > 0) EmeraldPulse else palette.textSecondary,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
             }
         }
     }
@@ -1371,7 +1358,7 @@ private fun StoreGroupedActionRow(
     }
 }
 
-private fun matchGameForStoreItem(
+internal fun matchGameForStoreItem(
     gameTitle: String,
     games: List<GameDossier>
 ): GameDossier? {

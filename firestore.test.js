@@ -667,5 +667,67 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
       })
     );
   });
+
+  it('allows only developer to update store banner, layout, and store games settings with strict validation', async () => {
+    const devDb = ctx(FIRST_DEV_UID, 'primary@example.com', true).firestore(DB_ID);
+    const aliceDb = ctx(ALICE_UID, 'alice@example.com', true).firestore(DB_ID);
+
+    // Seed developer config
+    await assertSucceeds(devDb.doc('app_config/developer').set(devConfigPayload(FIRST_DEV_UID)));
+
+    // 1. Developer CAN save custom store banner, layout, and games visibility/featured/custom list
+    await assertSucceeds(
+      devDb.doc('app_config/developer').set(
+        {
+          ...devConfigPayload(FIRST_DEV_UID),
+          storeBannerBase64: '/9j/4AAQSkZJRgABAQAAAQABAAD/',
+          storeBannerVisible: true,
+          storeBannerScaleMode: 'FIT',
+          storeGridColumns: 2,
+          storeShowPackageBadges: false,
+          storeHiddenGames: ['roblox'],
+          storeFeaturedGames: ['pubg mobile', 'free fire'],
+          storeCustomGames: [{ title: 'Brawl Stars', iconUrl: 'https://example.com/bs.png' }],
+          updatedAt: nowTs()
+        },
+        { merge: true }
+      )
+    );
+
+    // 2. Non-developer CANNOT modify store banner or games
+    await assertFails(
+      aliceDb.doc('app_config/developer').set(
+        {
+          ...devConfigPayload(FIRST_DEV_UID),
+          storeBannerVisible: false,
+          updatedAt: nowTs()
+        },
+        { merge: true }
+      )
+    );
+
+    // 3. Invalid grid columns or invalid scale mode are rejected even for developer
+    await assertFails(
+      devDb.doc('app_config/developer').set(
+        {
+          ...devConfigPayload(FIRST_DEV_UID),
+          storeGridColumns: 9,
+          updatedAt: nowTs()
+        },
+        { merge: true }
+      )
+    );
+    await assertFails(
+      devDb.doc('app_config/developer').set(
+        {
+          ...devConfigPayload(FIRST_DEV_UID),
+          storeBannerScaleMode: 'STRETCH',
+          updatedAt: nowTs()
+        },
+        { merge: true }
+      )
+    );
+  });
 });
+
 
