@@ -17,21 +17,24 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -63,13 +66,14 @@ import com.example.data.model.CommunityComment
 import com.example.data.model.CommunityLike
 import com.example.data.model.CommunityPost
 import com.example.data.model.GameDossier
+import com.example.data.model.SellerContactPrivate
+import com.example.data.repository.ResolvedGameIcon
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPill
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
-import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
 import com.example.ui.theme.NeonRose
@@ -79,7 +83,9 @@ import com.example.ui.viewmodel.DataState
 import java.text.SimpleDateFormat
 import java.util.Locale
 
-private val COMMUNITY_TOPICS = listOf("ALL", "REVIEW", "TIPS", "SQUAD", "HIGHLIGHT")
+private enum class CommunitySectionTab {
+    ADMIN_POST, ACCOUNT_LISTING
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,10 +93,27 @@ fun SocialFeedScreen(
     postsState: DataState<List<CommunityPost>>,
     likesState: DataState<List<CommunityLike>>,
     commentsState: DataState<List<CommunityComment>>,
+    sellerContactsByPostId: Map<String, SellerContactPrivate?>,
     catalogGames: List<GameDossier>,
     currentUserId: String,
     isDeveloper: Boolean,
-    onCreatePost: (gameId: String, gameTitle: String, topic: String, body: String, onDone: () -> Unit) -> Unit,
+    tradeBadgeCount: Int,
+    onOpenTradeChatsInbox: () -> Unit,
+    onCreateAdminPost: (gameId: String, gameTitle: String, title: String, topic: String, body: String, onDone: () -> Unit) -> Unit,
+    onCreateAccountListing: (
+        rawGameName: String,
+        priceText: String,
+        details: String,
+        imagesBase64: List<String>,
+        whatsapp: String,
+        facebook: String,
+        otherContact: String,
+        onDone: () -> Unit
+    ) -> Unit,
+    onResolveGameIcon: (rawGameName: String, onResult: (ResolvedGameIcon) -> Unit) -> Unit,
+    onLoadSellerContact: (postId: String) -> Unit,
+    onStartTradeChat: (CommunityPost) -> Unit,
+    onUpdateListingStatus: (postId: String, newStatus: String) -> Unit,
     onToggleLike: (postId: String, currentlyLiked: Boolean) -> Unit,
     onDeletePost: (postId: String) -> Unit,
     onSelectPostForComments: (String?) -> Unit,
@@ -100,39 +123,33 @@ fun SocialFeedScreen(
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
 
-    var selectedTopic by remember { mutableStateOf("ALL") }
-    var showCreateSheet by remember { mutableStateOf(false) }
+    var activeSection by remember { mutableStateOf(CommunitySectionTab.ADMIN_POST) }
+    var showCreateAdminSheet by remember { mutableStateOf(false) }
+    var showCreateAccountSheet by remember { mutableStateOf(false) }
     var activeCommentPost by remember { mutableStateOf<CommunityPost?>(null) }
 
     val posts = (postsState as? DataState.Success)?.data.orEmpty()
     val likes = (likesState as? DataState.Success)?.data.orEmpty()
     val likesByPost = remember(likes) { likes.groupBy { it.postId } }
 
-    val filteredPosts = remember(posts, selectedTopic) {
-        if (selectedTopic == "ALL") posts else posts.filter { it.topic == selectedTopic }
+    val sectionPosts = remember(posts, activeSection) {
+        when (activeSection) {
+            CommunitySectionTab.ADMIN_POST -> posts.filter {
+                it.postSection == "ADMIN_POST" || (it.postSection.isBlank() && it.authorRole == "DEVELOPER")
+            }
+            CommunitySectionTab.ACCOUNT_LISTING -> posts.filter {
+                it.postSection == "ACCOUNT_LISTING"
+            }
+        }
     }
-
-    fun topicLabel(topic: String): String = when (topic) {
-        "REVIEW" -> strings.topicReview
-        "TIPS" -> strings.topicTips
-        "SQUAD" -> strings.topicSquad
-        "HIGHLIGHT" -> strings.topicHighlight
-        else -> strings.topicAll
-    }
-
-    fun topicAccent(topic: String): Color = when (topic) {
-        "TIPS" -> EmeraldPulse
-        "SQUAD" -> CyberViolet
-        "HIGHLIGHT" -> SunsetAmber
-        else -> ElectricCyan
-    }
+    val dateFmt = remember { SimpleDateFormat("dd MMM • HH:mm", Locale.getDefault()) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding(),
-            contentPadding = PaddingValues(top = 10.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(top = 10.dp, bottom = 124.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -150,31 +167,77 @@ fun SocialFeedScreen(
                             color = palette.textPrimary
                         )
                         Text(
-                            text = strings.communitySubtitle,
+                            text = strings.tradeChatsSubtitle,
                             style = MaterialTheme.typography.bodySmall,
                             color = palette.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    ZavioMoodMascot(mood = ZavioMood.WILDCARD, size = 36.dp)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.glassFill,
+                            border = BorderStroke(0.75.dp, palette.glassBorder),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("open_trade_chats_btn")
+                        ) {
+                            IconButton(onClick = onOpenTradeChatsInbox) {
+                                BadgedBox(
+                                    badge = {
+                                        if (tradeBadgeCount > 0) {
+                                            Badge(containerColor = SunsetAmber, contentColor = Color.Black) {
+                                                Text("$tradeBadgeCount")
+                                            }
+                                        }
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Forum,
+                                        contentDescription = strings.tradeChatsTitle,
+                                        tint = ElectricCyan
+                                    )
+                                }
+                            }
+                        }
+                        ZavioMoodMascot(mood = ZavioMood.WILDCARD, size = 36.dp)
+                    }
                 }
             }
 
+            // Strictly 2 Sections Only: 1) Admin Posts, 2) Player Accounts
             item {
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    items(COMMUNITY_TOPICS, key = { it }) { topic ->
-                        GlassPill(
-                            text = topicLabel(topic),
-                            accentColor = topicAccent(topic),
-                            selected = selectedTopic == topic,
-                            modifier = Modifier.testTag("community_topic_$topic"),
-                            onClick = { selectedTopic = topic }
-                        )
-                    }
+                    GlassPill(
+                        text = strings.communitySectionAdmin,
+                        icon = Icons.Rounded.AdminPanelSettings,
+                        accentColor = SunsetAmber,
+                        selected = activeSection == CommunitySectionTab.ADMIN_POST,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("community_section_admin"),
+                        onClick = { activeSection = CommunitySectionTab.ADMIN_POST }
+                    )
+                    GlassPill(
+                        text = strings.communitySectionAccounts,
+                        icon = Icons.Rounded.Storefront,
+                        accentColor = EmeraldPulse,
+                        selected = activeSection == CommunitySectionTab.ACCOUNT_LISTING,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("community_section_accounts"),
+                        onClick = { activeSection = CommunitySectionTab.ACCOUNT_LISTING }
+                    )
                 }
             }
 
@@ -207,7 +270,7 @@ fun SocialFeedScreen(
                     }
                 }
                 is DataState.Success -> {
-                    if (filteredPosts.isEmpty()) {
+                    if (sectionPosts.isEmpty()) {
                         item {
                             GlassCard(
                                 modifier = Modifier
@@ -221,347 +284,143 @@ fun SocialFeedScreen(
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
-                                    ZavioMoodMascot(mood = ZavioMood.STARGAZER, size = 64.dp)
+                                    ZavioMoodMascot(mood = ZavioMood.STARGAZER, size = 60.dp)
                                     Text(
-                                        text = strings.noPostsTitle,
+                                        text = if (activeSection == CommunitySectionTab.ADMIN_POST) {
+                                            strings.adminPostsEmptyTitle
+                                        } else {
+                                            strings.accountListingsEmptyTitle
+                                        },
                                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                         color = palette.textPrimary
                                     )
                                     Text(
-                                        text = strings.noPostsSubtitle,
+                                        text = if (activeSection == CommunitySectionTab.ADMIN_POST) {
+                                            strings.adminPostsEmptySubtitle
+                                        } else {
+                                            strings.accountListingsEmptySubtitle
+                                        },
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = palette.textSecondary
                                     )
-                                    Spacer(Modifier.height(4.dp))
-                                    GlassPrimaryButton(
-                                        text = strings.createPostBtn,
-                                        icon = Icons.Rounded.Add,
-                                        onClick = { showCreateSheet = true }
-                                    )
+                                    if (activeSection == CommunitySectionTab.ADMIN_POST && isDeveloper) {
+                                        GlassPrimaryButton(
+                                            text = strings.publishAdminPostBtn,
+                                            icon = Icons.Rounded.Add,
+                                            accentGradient = listOf(SunsetAmber, ElectricCyan),
+                                            onClick = { showCreateAdminSheet = true }
+                                        )
+                                    } else if (activeSection == CommunitySectionTab.ACCOUNT_LISTING) {
+                                        GlassPrimaryButton(
+                                            text = strings.sellAccountBtn,
+                                            icon = Icons.Rounded.Add,
+                                            accentGradient = listOf(EmeraldPulse, ElectricCyan),
+                                            onClick = { showCreateAccountSheet = true }
+                                        )
+                                    }
                                 }
                             }
                         }
-                    } else {
-                        items(filteredPosts, key = { it.id }) { post ->
+                    } else if (activeSection == CommunitySectionTab.ADMIN_POST) {
+                        items(sectionPosts, key = { it.id }) { post ->
                             val postLikes = likesByPost[post.id].orEmpty()
                             val isLikedByMe = postLikes.any { it.userId == currentUserId }
-                            val canDelete = post.userId == currentUserId || isDeveloper
-                            val accent = topicAccent(post.topic)
-                            val dateFmt = remember {
-                                SimpleDateFormat("dd MMM • HH:mm", Locale.getDefault())
-                            }
+                            val canDelete = isDeveloper || post.userId == currentUserId
                             val timeText = post.createdAt?.toDate()?.let { dateFmt.format(it) }.orEmpty()
 
-                            GlassCard(
-                                modifier = Modifier
-                                    .padding(horizontal = 16.dp)
-                                    .fillMaxWidth()
-                                    .testTag("community_post_${post.id}")
-                            ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(38.dp)
-                                                    .clip(CircleShape)
-                                                    .background(accent.copy(alpha = 0.2f)),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text(
-                                                    text = post.authorName.take(1).uppercase(),
-                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = accent
-                                                )
-                                            }
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    Text(
-                                                        text = post.authorName,
-                                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                        color = palette.textPrimary,
-                                                        maxLines = 1,
-                                                        overflow = TextOverflow.Ellipsis
-                                                    )
-                                                    if (post.authorRole == "DEVELOPER") {
-                                                        Icon(
-                                                            imageVector = Icons.Rounded.Verified,
-                                                            contentDescription = strings.accountRoleDeveloper,
-                                                            tint = SunsetAmber,
-                                                            modifier = Modifier.size(15.dp)
-                                                        )
-                                                    }
-                                                }
-                                                if (timeText.isNotEmpty()) {
-                                                    Text(
-                                                        text = timeText,
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = palette.textSecondary
-                                                    )
-                                                }
-                                            }
-                                        }
+                            AdminPostCard(
+                                post = post,
+                                likeCount = postLikes.size,
+                                isLikedByMe = isLikedByMe,
+                                canDelete = canDelete,
+                                timeText = timeText,
+                                onToggleLike = { onToggleLike(post.id, isLikedByMe) },
+                                onOpenComments = {
+                                    onSelectPostForComments(post.id)
+                                    activeCommentPost = post
+                                },
+                                onDelete = { onDeletePost(post.id) },
+                                onOpenGameDetail = onOpenGameDetail
+                            )
+                        }
+                    } else {
+                        items(sectionPosts, key = { it.id }) { post ->
+                            val postLikes = likesByPost[post.id].orEmpty()
+                            val isLikedByMe = postLikes.any { it.userId == currentUserId }
+                            val isOwner = post.userId == currentUserId
+                            val timeText = post.createdAt?.toDate()?.let { dateFmt.format(it) }.orEmpty()
 
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = accent.copy(alpha = 0.14f),
-                                                border = BorderStroke(0.75.dp, accent.copy(alpha = 0.4f))
-                                            ) {
-                                                Text(
-                                                    text = topicLabel(post.topic),
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = accent,
-                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                                                )
-                                            }
-                                            if (canDelete) {
-                                                IconButton(
-                                                    onClick = { onDeletePost(post.id) },
-                                                    modifier = Modifier.size(48.dp)
-                                                ) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.DeleteOutline,
-                                                        contentDescription = strings.removeFromFavorites,
-                                                        tint = palette.textSecondary,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-
-                                    if (post.gameTitle.isNotBlank()) {
-                                        Surface(
-                                            shape = RoundedCornerShape(10.dp),
-                                            color = palette.surfaceElevated,
-                                            border = BorderStroke(0.75.dp, palette.glassBorder),
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .clickable(enabled = post.gameId.isNotBlank()) {
-                                                    if (post.gameId.isNotBlank()) {
-                                                        onOpenGameDetail(post.gameId)
-                                                    }
-                                                }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.SportsEsports,
-                                                    contentDescription = null,
-                                                    tint = ElectricCyan,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Text(
-                                                    text = post.gameTitle,
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = ElectricCyan
-                                                )
-                                            }
-                                        }
-                                    }
-
-                                    Text(
-                                        text = post.body,
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = palette.textPrimary
-                                    )
-
-                                    HorizontalDivider(color = palette.glassBorder.copy(alpha = 0.5f))
-
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = if (isLikedByMe) NeonRose.copy(alpha = 0.14f) else Color.Transparent,
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .clip(CircleShape)
-                                                .clickable { onToggleLike(post.id, isLikedByMe) }
-                                                .testTag("like_post_${post.id}")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (isLikedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                                    contentDescription = "Like",
-                                                    tint = if (isLikedByMe) NeonRose else palette.textSecondary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Text(
-                                                    text = "${postLikes.size}",
-                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = if (isLikedByMe) NeonRose else palette.textSecondary
-                                                )
-                                            }
-                                        }
-
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = Color.Transparent,
-                                            modifier = Modifier
-                                                .minimumInteractiveComponentSize()
-                                                .clip(CircleShape)
-                                                .clickable {
-                                                    onSelectPostForComments(post.id)
-                                                    activeCommentPost = post
-                                                }
-                                                .testTag("comment_post_${post.id}")
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.ChatBubbleOutline,
-                                                    contentDescription = strings.commentsTitle,
-                                                    tint = palette.textSecondary,
-                                                    modifier = Modifier.size(18.dp)
-                                                )
-                                                Text(
-                                                    text = strings.commentsTitle,
-                                                    style = MaterialTheme.typography.labelMedium,
-                                                    color = palette.textSecondary
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            AccountListingCard(
+                                post = post,
+                                likeCount = postLikes.size,
+                                isLikedByMe = isLikedByMe,
+                                isOwner = isOwner,
+                                isDeveloper = isDeveloper,
+                                timeText = timeText,
+                                privateContact = sellerContactsByPostId[post.id],
+                                onLoadPrivateContact = { onLoadSellerContact(post.id) },
+                                onToggleLike = { onToggleLike(post.id, isLikedByMe) },
+                                onOpenComments = {
+                                    onSelectPostForComments(post.id)
+                                    activeCommentPost = post
+                                },
+                                onStartTradeChat = { onStartTradeChat(post) },
+                                onUpdateStatus = { newStatus -> onUpdateListingStatus(post.id, newStatus) },
+                                onDelete = { onDeletePost(post.id) },
+                                onOpenGameDetail = onOpenGameDetail
+                            )
                         }
                     }
                 }
             }
         }
 
-        FloatingActionButton(
-            onClick = { showCreateSheet = true },
-            containerColor = EmeraldPulse,
-            contentColor = Color.Black,
-            shape = CircleShape,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 20.dp, bottom = 104.dp)
-                .testTag("create_community_post_fab")
-        ) {
-            Icon(Icons.Rounded.Add, contentDescription = strings.createPostBtn)
+        // FAB rules: Admin Posts FAB visible ONLY to Developer; Player Accounts FAB visible to everyone
+        val showFab = (activeSection == CommunitySectionTab.ADMIN_POST && isDeveloper) ||
+            (activeSection == CommunitySectionTab.ACCOUNT_LISTING)
+        if (showFab) {
+            FloatingActionButton(
+                onClick = {
+                    if (activeSection == CommunitySectionTab.ADMIN_POST) {
+                        showCreateAdminSheet = true
+                    } else {
+                        showCreateAccountSheet = true
+                    }
+                },
+                containerColor = if (activeSection == CommunitySectionTab.ADMIN_POST) SunsetAmber else EmeraldPulse,
+                contentColor = Color.Black,
+                shape = CircleShape,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 20.dp, bottom = 104.dp)
+                    .testTag("create_community_post_fab")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = if (activeSection == CommunitySectionTab.ADMIN_POST) {
+                        strings.publishAdminPostBtn
+                    } else {
+                        strings.sellAccountBtn
+                    }
+                )
+            }
         }
     }
 
-    if (showCreateSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var chosenTopic by remember { mutableStateOf("REVIEW") }
-        var chosenGame by remember { mutableStateOf<GameDossier?>(null) }
-        var postBody by remember { mutableStateOf("") }
+    if (showCreateAdminSheet && isDeveloper) {
+        CreateAdminPostSheet(
+            catalogGames = catalogGames,
+            onDismiss = { showCreateAdminSheet = false },
+            onPublish = onCreateAdminPost
+        )
+    }
 
-        ModalBottomSheet(
-            onDismissRequest = { showCreateSheet = false },
-            sheetState = sheetState,
-            containerColor = palette.surfaceCard
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = strings.createPostBtn,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary
-                )
-
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(COMMUNITY_TOPICS.drop(1), key = { it }) { t ->
-                        GlassPill(
-                            text = topicLabel(t),
-                            accentColor = topicAccent(t),
-                            selected = chosenTopic == t,
-                            onClick = { chosenTopic = t }
-                        )
-                    }
-                }
-
-                Text(
-                    text = strings.pickGameOptional,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = palette.textSecondary
-                )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(catalogGames.take(12), key = { it.id }) { g ->
-                        val label = if (strings.isArabic) g.titleAr else g.title
-                        GlassPill(
-                            text = label,
-                            accentColor = ElectricCyan,
-                            selected = chosenGame?.id == g.id,
-                            onClick = {
-                                chosenGame = if (chosenGame?.id == g.id) null else g
-                            }
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = postBody,
-                    onValueChange = { postBody = it },
-                    placeholder = { Text(strings.postHint, color = palette.textSecondary) },
-                    minLines = 3,
-                    maxLines = 6,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = ElectricCyan,
-                        unfocusedBorderColor = palette.glassBorder,
-                        focusedTextColor = palette.textPrimary,
-                        unfocusedTextColor = palette.textPrimary,
-                        focusedContainerColor = palette.surfaceElevated,
-                        unfocusedContainerColor = palette.surfaceElevated
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("community_post_input")
-                )
-
-                GlassPrimaryButton(
-                    text = strings.publishPostBtn,
-                    icon = Icons.AutoMirrored.Rounded.Send,
-                    enabled = postBody.isNotBlank(),
-                    onClick = {
-                        val gId = chosenGame?.id.orEmpty()
-                        val gTitle = chosenGame?.let { if (strings.isArabic) it.titleAr else it.title }.orEmpty()
-                        onCreatePost(gId, gTitle, chosenTopic, postBody) {
-                            showCreateSheet = false
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("publish_community_post_btn")
-                )
-                Spacer(Modifier.height(8.dp))
-            }
-        }
+    if (showCreateAccountSheet) {
+        CreateAccountListingSheet(
+            onResolveGameIcon = onResolveGameIcon,
+            onDismiss = { showCreateAccountSheet = false },
+            onPublish = onCreateAccountListing
+        )
     }
 
     val currentPost = activeCommentPost
@@ -698,6 +557,204 @@ fun SocialFeedScreen(
                     }
                 }
                 Spacer(Modifier.height(6.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdminPostCard(
+    post: CommunityPost,
+    likeCount: Int,
+    isLikedByMe: Boolean,
+    canDelete: Boolean,
+    timeText: String,
+    onToggleLike: () -> Unit,
+    onOpenComments: () -> Unit,
+    onDelete: () -> Unit,
+    onOpenGameDetail: (String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
+
+    GlassCard(
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .testTag("admin_post_${post.id}")
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(SunsetAmber.copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Verified,
+                            contentDescription = null,
+                            tint = SunsetAmber,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = post.authorName,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "• ${strings.accountRoleDeveloper}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = SunsetAmber
+                            )
+                        }
+                        if (timeText.isNotEmpty()) {
+                            Text(
+                                text = timeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                    }
+                }
+
+                if (canDelete) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.Rounded.DeleteOutline,
+                            contentDescription = strings.removeFromFavorites,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (post.title.isNotBlank()) {
+                Text(
+                    text = post.title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = palette.textPrimary
+                )
+            }
+
+            if (post.gameTitle.isNotBlank() && post.gameTitle != "ZAVIO") {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = palette.surfaceElevated,
+                    border = BorderStroke(0.75.dp, palette.glassBorder),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = post.gameId.isNotBlank()) {
+                            if (post.gameId.isNotBlank()) onOpenGameDetail(post.gameId)
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SportsEsports,
+                            contentDescription = null,
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = post.gameTitle,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = ElectricCyan
+                        )
+                    }
+                }
+            }
+
+            Text(
+                text = post.body,
+                style = MaterialTheme.typography.bodyLarge,
+                color = palette.textPrimary
+            )
+
+            HorizontalDivider(color = palette.glassBorder.copy(alpha = 0.5f))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isLikedByMe) NeonRose.copy(alpha = 0.14f) else Color.Transparent,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable(onClick = onToggleLike)
+                        .testTag("like_post_${post.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isLikedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                            contentDescription = "Like",
+                            tint = if (isLikedByMe) NeonRose else palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "$likeCount",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isLikedByMe) NeonRose else palette.textSecondary
+                        )
+                    }
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = Color.Transparent,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable(onClick = onOpenComments)
+                        .testTag("comment_post_${post.id}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ChatBubbleOutline,
+                            contentDescription = strings.commentsTitle,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = strings.commentsTitle,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = palette.textSecondary
+                        )
+                    }
+                }
             }
         }
     }

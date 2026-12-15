@@ -39,7 +39,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -71,13 +71,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.model.GameDossier
 import com.example.data.repository.AiChatMessage
 import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAppStrings
 import com.example.i18n.stringsFor
 import com.example.ui.components.GameIconImage
-import com.example.ui.components.GlassPill
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
 import com.example.ui.components.ZavioShimmerThinkingLines
@@ -99,6 +99,7 @@ fun AiDiscoveryScreen(
     isReplying: Boolean,
     buildingCardMessageId: String?,
     userName: String = "",
+    resolveKnownGame: (String) -> GameDossier? = { null },
     onSendMessage: (String) -> Unit,
     onRetryMessage: (messageId: String, prompt: String) -> Unit = { _, prompt -> onSendMessage(prompt) },
     onBuildInlineDossier: (messageId: String, gameTitle: String) -> Unit,
@@ -228,6 +229,7 @@ fun AiDiscoveryScreen(
                         message = msg,
                         isArabic = strings.isArabic,
                         isBuildingCard = buildingCardMessageId == msg.id,
+                        knownCatalogGame = msg.suggestedGameTitle?.let { resolveKnownGame(it) },
                         buildCardLabel = strings.aiBuildCardBtn,
                         openCardLabel = strings.aiViewCardBtn,
                         onRetry = { prompt -> onRetryMessage(msg.id, prompt) },
@@ -444,6 +446,7 @@ private fun ModernAiChatBubble(
     message: AiChatMessage,
     isArabic: Boolean,
     isBuildingCard: Boolean,
+    knownCatalogGame: GameDossier?,
     buildCardLabel: String,
     openCardLabel: String,
     onRetry: (String) -> Unit,
@@ -590,88 +593,237 @@ private fun ModernAiChatBubble(
 
                     val attached = message.attachedDossier
                     if (attached != null) {
+                        val cardTitle = if (isArabic) attached.titleAr else attached.title
+                        val cardGenre = if (isArabic) attached.genreAr else attached.genre
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(18.dp),
                             color = palette.surfaceElevated,
-                            border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
+                            border = BorderStroke(0.75.dp, palette.borderDim),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(18.dp))
                                 .clickable { onOpenGame(attached.id) }
+                                .testTag("ai_attached_dossier_card")
                         ) {
-                            Row(
-                                modifier = Modifier.padding(10.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                GameIconImage(game = attached, size = 48.dp, shape = RoundedCornerShape(10.dp))
-                                Spacer(Modifier.width(10.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = attached.title,
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = palette.textPrimary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                // Top Header Row: Crisp Icon + Full Bilingual Title + Rating Pill
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    GameIconImage(
+                                        game = attached,
+                                        size = 54.dp,
+                                        shape = RoundedCornerShape(14.dp)
                                     )
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            painter = painterResource(id = R.drawable.ic_zavio_star),
-                                            contentDescription = null,
-                                            tint = SunsetAmber,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Spacer(Modifier.width(4.dp))
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
                                         Text(
-                                            text = "${String.format(Locale.US, "%.1f", attached.rating)} • ${attached.genre}",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = palette.textSecondary
+                                            text = cardTitle,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = "${attached.developer} • $cardGenre",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = EmeraldPulse.copy(alpha = 0.14f),
+                                        border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.35f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(id = R.drawable.ic_zavio_star),
+                                                contentDescription = null,
+                                                tint = SunsetAmber,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = String.format(Locale.US, "%.1f", attached.rating),
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = EmeraldPulse
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Phone-Tailored Strategy Box
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = ElectricCyan.copy(alpha = 0.08f),
+                                    border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.24f)),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(12.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Devices,
+                                                contentDescription = null,
+                                                tint = ElectricCyan,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = if (isArabic) "خطة مخصصة لجهازك" else "Tailored for Your Phone",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = ElectricCyan,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            if (!message.hardwareBadge.isNullOrBlank()) {
+                                                Text(
+                                                    text = message.hardwareBadge,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.textSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+
+                                        val strategyText = message.deviceStrategyNote
+                                        if (strategyText.isNullOrBlank()) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.padding(vertical = 2.dp)
+                                            ) {
+                                                CircularProgressIndicator(
+                                                    color = ElectricCyan,
+                                                    strokeWidth = 2.dp,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                                Text(
+                                                    text = if (isArabic) {
+                                                        "جارٍ إعداد خطة مناسبة لمواصفات هاتفك..."
+                                                    } else {
+                                                        "Tailoring settings & strategy for your phone..."
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = palette.textSecondary
+                                                )
+                                            }
+                                        } else {
+                                            Text(
+                                                text = strategyText,
+                                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
+                                                color = palette.textPrimary
+                                            )
+                                        }
+                                    }
+                                }
+
+                                // Full-Width Clean Action Button
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = EmeraldPulse.copy(alpha = 0.16f),
+                                    border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(42.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { onOpenGame(attached.id) }
+                                        .testTag("ai_open_game_dossier_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            text = openCardLabel,
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = EmeraldPulse
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                            contentDescription = null,
+                                            tint = EmeraldPulse,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
                                 }
-                                GlassPill(
-                                    text = openCardLabel,
-                                    icon = Icons.AutoMirrored.Rounded.ArrowForward,
-                                    accentColor = EmeraldPulse,
-                                    selected = true,
-                                    onClick = { onOpenGame(attached.id) }
-                                )
                             }
                         }
                     } else if (!message.suggestedGameTitle.isNullOrBlank()) {
                         val gameTitle = message.suggestedGameTitle
+                        val knownName = if (knownCatalogGame != null) {
+                            if (isArabic) knownCatalogGame.titleAr else knownCatalogGame.title
+                        } else gameTitle
+                        val pillAccent = if (knownCatalogGame != null) ElectricCyan else CyberViolet
+                        val ctaText = if (knownCatalogGame != null) {
+                            if (isArabic) "خطة لجهازك وملف $knownName" else "Phone Plan & Profile: $knownName"
+                        } else {
+                            "$buildCardLabel: $gameTitle"
+                        }
+
                         Surface(
-                            shape = CircleShape,
-                            color = CyberViolet.copy(alpha = 0.16f),
-                            border = BorderStroke(0.75.dp, CyberViolet.copy(alpha = 0.45f)),
+                            shape = RoundedCornerShape(14.dp),
+                            color = pillAccent.copy(alpha = 0.12f),
+                            border = BorderStroke(0.75.dp, pillAccent.copy(alpha = 0.42f)),
                             modifier = Modifier
-                                .clip(CircleShape)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable(enabled = !isBuildingCard) { onBuildCard(gameTitle) }
+                                .testTag("ai_build_card_cta")
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (isBuildingCard) {
                                     CircularProgressIndicator(
-                                        color = CyberViolet,
+                                        color = pillAccent,
                                         strokeWidth = 2.dp,
-                                        modifier = Modifier.size(14.dp)
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = Icons.Rounded.BookmarkAdd,
+                                        imageVector = if (knownCatalogGame != null) Icons.Rounded.Devices else Icons.Rounded.AutoAwesome,
                                         contentDescription = null,
-                                        tint = CyberViolet,
-                                        modifier = Modifier.size(16.dp)
+                                        tint = pillAccent,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
                                 Text(
-                                    text = "$buildCardLabel: $gameTitle",
-                                    style = MaterialTheme.typography.labelMedium,
+                                    text = ctaText,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                                     color = palette.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = null,
+                                    tint = pillAccent,
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }

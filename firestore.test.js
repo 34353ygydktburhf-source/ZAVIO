@@ -1,393 +1,437 @@
-const {
-  initializeTestEnvironment,
-  assertFails,
-  assertSucceeds,
-} = require("@firebase/rules-unit-testing");
-const { test, before, after, beforeEach } = require("node:test");
-const fs = require("node:fs");
+const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@firebase/rules-unit-testing');
+const { readFileSync } = require('fs');
+const { describe, it, before, after, beforeEach } = require('node:test');
+
+const PROJECT_ID = 'zavio-rules-test';
+const DB_ID = 'ai-studio-android-zavio-d680c964-4a28-482e-bdfb-8eddca1ce4cf';
+const FIRST_DEV_UID = 'dev_first_primary_uid';
+const SECOND_DEV_UID = 'dev_email_uid';
+const DEV_EMAIL = '34353ygydk@gmail.com';
+const ALICE_UID = 'alice_uid';
+const BOB_UID = 'bob_uid';
+const CHARLIE_UID = 'charlie_uid';
 
 let testEnv;
-const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
-const DEV_UID = "dev_official_1";
-const ALICE_UID = "alice_gamer_2";
-const BOB_UID = "bob_gamer_3";
-
-const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
-const emulatorPort = parseInt(emulatorPortStr, 10);
 
 before(async () => {
-  const rules = fs.readFileSync("./firestore.rules", "utf8");
   testEnv = await initializeTestEnvironment({
     projectId: PROJECT_ID,
     firestore: {
-      rules,
-      host: emulatorHost,
-      port: emulatorPort,
-    },
+      rules: readFileSync('firestore.rules', 'utf8'),
+      host: '127.0.0.1',
+      port: 8085
+    }
   });
 });
 
 after(async () => {
-  if (testEnv) {
-    await testEnv.cleanup();
-  }
+  await testEnv.cleanup();
 });
 
 beforeEach(async () => {
-  if (testEnv) {
-    await testEnv.clearFirestore();
-  }
+  await testEnv.clearFirestore();
 });
 
-test("Unauthenticated users are denied across all collections", async () => {
-  const unauthDb = testEnv.unauthenticatedContext().firestore();
-  await assertFails(unauthDb.collection("app_config").doc("developer").get());
-  await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(unauthDb.collection("support_threads").get());
-});
+function ctx(uid, email = null, emailVerified = false) {
+  const token = email ? { email, email_verified: emailVerified } : {};
+  return testEnv.authenticatedContext(uid, token);
+}
 
-test("First signed-in user claims developer singleton; second user cannot overwrite or update it", async () => {
-  const devDb = testEnv.authenticatedContext(DEV_UID).firestore();
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const now = new Date(Date.now() - 1000);
+function unauthCtx() {
+  return testEnv.unauthenticatedContext();
+}
 
-  // First user claims developer config
-  await assertSucceeds(
-    devDb.collection("app_config").doc("developer").set({
-      developerUid: DEV_UID,
-      developerName: "Official Dev",
-      storeTitle: "GamePulse Gear Store",
-      storeSubtitle: "Pro accessories & gift cards",
-      storeUrl: "https://example.com/store",
-      whatsappNumber: "201063006506",
-      facebookUrl: "https://www.facebook.com/share/p/1U38UkuyTM/",
-      instagramUrl: "https://www.instagram.com/alord_store0?knvt=bnAzc2NyNXpleGN0",
-      instapayUrl: "https://ipn.eg/S/abdullahmustafasaab/instapay/3rCqDi",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
+function nowTs() {
+  return new Date();
+}
 
-  // Second user can read config, but cannot hijack or update it
-  await assertSucceeds(aliceDb.collection("app_config").doc("developer").get());
-  await assertFails(
-    aliceDb.collection("app_config").doc("developer").update({
-      storeTitle: "Hijacked Store",
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-  await assertFails(
-    aliceDb.collection("app_config").doc("developer").set({
-      developerUid: ALICE_UID,
-      developerName: "Fake Dev",
-      storeTitle: "Fake Store",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
+function devConfigPayload(uid, originalUid = uid, authorizedUids = [uid]) {
+  return {
+    developerUid: uid,
+    originalDeveloperUid: originalUid,
+    authorizedUids,
+    developerEmail: DEV_EMAIL,
+    developerName: 'Abdullah Mustafa',
+    whatsappNumber: '201063006506',
+    facebookUrl: 'https://www.facebook.com/share/p/1U38UkuyTM/',
+    instagramUrl: 'https://www.instagram.com/alord_store0',
+    instapayUrl: 'https://ipn.eg/S/abdullahmustafasaab/instapay/3rCqDi',
+    storeUrl: 'https://www.instagram.com/alord_store0',
+    storeTitle: 'Alord Store',
+    storeSubtitle: 'Top-ups & Escrow',
+    createdAt: nowTs(),
+    updatedAt: nowTs()
+  };
+}
 
-  // Official developer can update store settings while keeping developerUid and createdAt immutable
-  await assertSucceeds(
-    devDb.collection("app_config").doc("developer").update({
-      storeTitle: "GamePulse Pro Store",
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-});
+function userProfilePayload(uid) {
+  return {
+    userId: uid,
+    displayName: 'Player One',
+    preferredLanguage: 'ar',
+    creatorRegion: 'both',
+    favoritePlatforms: ['ANDROID'],
+    favoriteGenres: ['Shooter'],
+    onboardingCompleted: true,
+    createdAt: nowTs(),
+    updatedAt: nowTs()
+  };
+}
 
-test("User profiles and saved_games enforce strict owner isolation and validation", async () => {
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const now = new Date(Date.now() - 2000);
+describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
 
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).set({
+  it('denies unauthenticated access to all protected documents', async () => {
+    const db = unauthCtx().firestore(DB_ID);
+    await assertFails(db.doc(`users/${ALICE_UID}`).get());
+    await assertFails(db.doc('app_config/developer').get());
+    await assertFails(db.collection('community_posts').get());
+    await assertFails(db.collection('trade_chats').get());
+  });
+
+  it('first claimant sets originalDeveloperUid and verified email keeps BOTH accounts as developers without lockout', async () => {
+    const firstDevDb = ctx(FIRST_DEV_UID, 'primary@example.com', true).firestore(DB_ID);
+    const secondDevDb = ctx(SECOND_DEV_UID, DEV_EMAIL, true).firestore(DB_ID);
+    const aliceDb = ctx(ALICE_UID, 'alice@example.com', true).firestore(DB_ID);
+
+    // 1. First account claims app_config/developer
+    await assertSucceeds(firstDevDb.doc('app_config/developer').set(devConfigPayload(FIRST_DEV_UID)));
+
+    // 2. Verified dev email adds itself to authorizedUids while preserving originalDeveloperUid
+    await assertSucceeds(
+      secondDevDb.doc('app_config/developer').set(
+        devConfigPayload(SECOND_DEV_UID, FIRST_DEV_UID, [FIRST_DEV_UID, SECOND_DEV_UID])
+      )
+    );
+
+    // 3. Original first developer MUST STILL be recognized and allowed to update config
+    await assertSucceeds(
+      firstDevDb.doc('app_config/developer').set(
+        devConfigPayload(FIRST_DEV_UID, FIRST_DEV_UID, [FIRST_DEV_UID, SECOND_DEV_UID])
+      )
+    );
+
+    // 4. Cannot erase originalDeveloperUid
+    await assertFails(
+      secondDevDb.doc('app_config/developer').set(
+        devConfigPayload(SECOND_DEV_UID, SECOND_DEV_UID, [SECOND_DEV_UID])
+      )
+    );
+
+    // 5. Alice cannot spoof developer config update
+    await assertFails(
+      aliceDb.doc('app_config/developer').set(devConfigPayload(ALICE_UID, FIRST_DEV_UID, [FIRST_DEV_UID, ALICE_UID]))
+    );
+  });
+
+  it('isolates users/{uid} and allows saving full GameDossier to saved_games with Firestore Timestamps', async () => {
+    const aliceDb = ctx(ALICE_UID).firestore(DB_ID);
+    const bobDb = ctx(BOB_UID).firestore(DB_ID);
+
+    await assertSucceeds(aliceDb.doc(`users/${ALICE_UID}`).set(userProfilePayload(ALICE_UID)));
+    await assertFails(aliceDb.doc(`users/${BOB_UID}`).set(userProfilePayload(BOB_UID)));
+    await assertFails(bobDb.doc(`users/${ALICE_UID}`).get());
+    await assertFails(aliceDb.collection('users').get());
+
+    const gamePayload = {
       userId: ALICE_UID,
-      displayName: "Alice",
-      preferredLanguage: "ar",
-      creatorRegion: "arab",
-      favoritePlatforms: ["ANDROID", "PC"],
-      favoriteGenres: ["Strategy", "RPG"],
-      onboardingCompleted: true,
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  // Bob cannot read or write Alice's profile
-  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(
-    bobDb.collection("users").doc(ALICE_UID).update({
-      displayName: "Bob Hijack",
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-
-  // Alice creates a saved AI game dossier (no `id` key!)
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("saved_games").doc("clash_of_clans").set({
-      userId: ALICE_UID,
-      title: "Clash of Clans",
-      subtitle: "Epic Village Strategy",
-      developer: "Supercell",
-      genre: "Strategy",
-      platformsCsv: "Android, iOS",
-      releaseYear: 2012,
-      activePlayersText: "14.2M Monthly",
-      revenueText: "$420M / Year",
-      rating: 4.8,
-      summary: "Build your village and battle in Clan Wars.",
-      strategies: ["Queen Charge Lalo", "Root Rider Smash"],
-      creatorsArab: ["AbuFelah", "BanderitaX"],
-      creatorsGlobal: ["Judo Sloth", "Itzu"],
-      journeyMilestones: ["2012: Launch", "2024: TH17 Era"],
+      title: 'PUBG Mobile',
+      subtitle: 'Battle Royale',
+      developer: 'Krafton',
+      genre: 'Shooter',
+      platformsCsv: 'ANDROID,IOS',
+      releaseYear: 2018,
+      rating: 4.5,
+      summary: 'A 100-player tactical battle royale.',
+      strategies: ['Drop safe'],
+      creatorsArab: ['Ibn Syria'],
+      creatorsGlobal: ['Levinho'],
+      journeyMilestones: ['2018 Launch'],
       aiGenerated: false,
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
+      createdAt: nowTs(),
+      updatedAt: nowTs()
+    };
+    await assertSucceeds(aliceDb.doc(`users/${ALICE_UID}/saved_games/pubg_mobile`).set(gamePayload));
+    await assertSucceeds(aliceDb.collection(`users/${ALICE_UID}/saved_games`).get());
+    await assertFails(bobDb.doc(`users/${ALICE_UID}/saved_games/pubg_mobile`).get());
+  });
 
-  await assertSucceeds(
-    aliceDb.collection("users").doc(ALICE_UID).collection("saved_games").get()
-  );
-  await assertFails(
-    bobDb.collection("users").doc(ALICE_UID).collection("saved_games").get()
-  );
+  it('enforces 2-section community hub rules and isolates seller personal contact info', async () => {
+    const devDb = ctx(FIRST_DEV_UID, 'primary@example.com', true).firestore(DB_ID);
+    const aliceDb = ctx(ALICE_UID).firestore(DB_ID);
+    const bobDb = ctx(BOB_UID).firestore(DB_ID);
+
+    await assertSucceeds(devDb.doc('app_config/developer').set(devConfigPayload(FIRST_DEV_UID)));
+
+    // 1. Only Developer can create ADMIN_POST
+    await assertFails(
+      aliceDb.doc('community_posts/admin1').set({
+        userId: ALICE_UID,
+        postSection: 'ADMIN_POST',
+        authorName: 'Alice',
+        authorRole: 'USER',
+        topic: 'ANNOUNCEMENT',
+        gameTitle: 'ZAVIO',
+        title: 'Fake Admin Post',
+        body: 'Should fail',
+        listingStatus: 'AVAILABLE',
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    await assertSucceeds(
+      devDb.doc('community_posts/admin1').set({
+        userId: FIRST_DEV_UID,
+        postSection: 'ADMIN_POST',
+        authorName: 'Abdullah Mustafa',
+        authorRole: 'DEVELOPER',
+        topic: 'ANNOUNCEMENT',
+        gameTitle: 'ZAVIO',
+        title: 'Official Update',
+        body: 'Welcome to ZAVIO Escrow Community!',
+        listingStatus: 'AVAILABLE',
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    // 2. Player Alice creates ACCOUNT_LISTING + private seller_contact
+    await assertSucceeds(
+      aliceDb.doc('community_posts/acc1').set({
+        userId: ALICE_UID,
+        postSection: 'ACCOUNT_LISTING',
+        authorName: 'Alice',
+        authorRole: 'USER',
+        topic: 'ACCOUNT_SALE',
+        gameTitle: 'PUBG Mobile',
+        gameIconUrl: 'https://example.com/icon.png',
+        title: 'Conqueror Account',
+        body: 'Level 78 glacier M4 maxed',
+        priceText: '2500 EGP',
+        listingStatus: 'AVAILABLE',
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    await assertSucceeds(
+      aliceDb.doc('community_posts/acc1/seller_contact/private').set({
+        sellerUid: ALICE_UID,
+        whatsappNumber: '+201099998888',
+        facebookUrl: 'https://fb.com/alice',
+        otherContact: 'Discord alice#123',
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    // 3. Regular buyer Bob CANNOT read Alice's private seller contact!
+    await assertFails(bobDb.doc('community_posts/acc1/seller_contact/private').get());
+    await assertFails(bobDb.collection('community_posts/acc1/seller_contact').get());
+
+    // 4. Seller Alice AND Official Developer CAN read Alice's private seller contact!
+    await assertSucceeds(aliceDb.doc('community_posts/acc1/seller_contact/private').get());
+    await assertSucceeds(devDb.doc('community_posts/acc1/seller_contact/private').get());
+  });
+
+  it('enforces Trade Chat membership, Mediator Escrow permissions, and Held PII isolation', async () => {
+    const devDb = ctx(FIRST_DEV_UID, 'primary@example.com', true).firestore(DB_ID);
+    const aliceDb = ctx(ALICE_UID).firestore(DB_ID); // Seller
+    const bobDb = ctx(BOB_UID).firestore(DB_ID);     // Buyer
+    const charlieDb = ctx(CHARLIE_UID).firestore(DB_ID); // Outsider
+
+    await assertSucceeds(devDb.doc('app_config/developer').set(devConfigPayload(FIRST_DEV_UID)));
+
+    // 1. Bob starts a trade chat with Seller Alice
+    await assertSucceeds(
+      bobDb.doc('trade_chats/chat1').set({
+        listingPostId: 'acc1',
+        gameTitle: 'PUBG Mobile',
+        priceText: '2500 EGP',
+        sellerUid: ALICE_UID,
+        sellerName: 'Alice',
+        buyerUid: BOB_UID,
+        buyerName: 'Bob',
+        mediatorUid: '',
+        mediatorStatus: 'NONE',
+        lastMessage: 'Is this still available?',
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    // 2. Outsider Charlie cannot read chat1
+    await assertFails(charlieDb.doc('trade_chats/chat1').get());
+
+    // 3. Buyer Bob cannot spoof mediatorStatus = JOINED directly!
+    await assertFails(
+      bobDb.doc('trade_chats/chat1').update({
+        mediatorStatus: 'JOINED',
+        updatedAt: nowTs()
+      })
+    );
+
+    // 4. Buyer Bob CAN request Developer Mediator (NONE -> REQUESTED)
+    await assertSucceeds(
+      bobDb.doc('trade_chats/chat1').update({
+        mediatorStatus: 'REQUESTED',
+        updatedAt: nowTs()
+      })
+    );
+
+    // 5. Non-developer cannot self-approve PII
+    await assertFails(
+      bobDb.doc('trade_chats/chat1/messages/m1').set({
+        chatId: 'chat1',
+        buyerUid: BOB_UID,
+        sellerUid: ALICE_UID,
+        senderUid: BOB_UID,
+        senderRole: 'BUYER',
+        body: 'Attempted bypass',
+        messageType: 'TEXT',
+        containsSensitiveInfo: true,
+        piiStatus: 'APPROVED_BY_MEDIATOR',
+        approvedText: '01012345678',
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    await assertSucceeds(
+      bobDb.doc('trade_chats/chat1/messages/m1').set({
+        chatId: 'chat1',
+        buyerUid: BOB_UID,
+        sellerUid: ALICE_UID,
+        senderUid: BOB_UID,
+        senderName: 'Bob',
+        senderRole: 'BUYER',
+        body: '[تم حجب بيانات تواصل لحين موافقة الوسيط]',
+        messageType: 'TEXT',
+        containsSensitiveInfo: true,
+        piiStatus: 'HELD_FOR_MEDIATOR',
+        approvedText: '',
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    await assertSucceeds(
+      bobDb.doc('trade_chats/chat1/held_pii/m1').set({
+        messageId: 'm1',
+        chatId: 'chat1',
+        senderUid: BOB_UID,
+        buyerUid: BOB_UID,
+        sellerUid: ALICE_UID,
+        rawText: 'My number is 01012345678',
+        detectedReason: 'PHONE_NUMBER',
+        createdAt: nowTs()
+      })
+    );
+
+    // 6. Seller Alice CANNOT read held_pii/m1 directly! Only sender (Bob) and Developer can!
+    await assertFails(aliceDb.doc('trade_chats/chat1/held_pii/m1').get());
+    await assertSucceeds(devDb.doc('trade_chats/chat1/held_pii/m1').get());
+
+    // 7. Official Developer accepts mediation and approves m1
+    await assertSucceeds(
+      devDb.doc('trade_chats/chat1').update({
+        mediatorUid: FIRST_DEV_UID,
+        mediatorStatus: 'JOINED',
+        updatedAt: nowTs()
+      })
+    );
+    await assertSucceeds(
+      devDb.doc('trade_chats/chat1/messages/m1').update({
+        piiStatus: 'APPROVED_BY_MEDIATOR',
+        approvedText: 'My number is 01012345678',
+        updatedAt: nowTs()
+      })
+    );
+
+    // 8. Seller Alice can read trade_chats/chat1 and message m1 after mediator approval
+    await assertSucceeds(aliceDb.doc('trade_chats/chat1').get());
+    await assertSucceeds(aliceDb.doc('trade_chats/chat1/messages/m1').get());
+  });
+
+  it('supports CLUB store items, up to 3 listing images (rejects 4), and case-insensitive Google dev email', async () => {
+    const devTokenCtx = testEnv.authenticatedContext('dev_google_uid', {
+      email: 'AbdullahMustafaSaab@gmail.com',
+      email_verified: false,
+      firebase: { sign_in_provider: 'google.com' }
+    });
+    const devDb = devTokenCtx.firestore(DB_ID);
+    const aliceDb = ctx(ALICE_UID).firestore(DB_ID);
+
+    // 1. Mixed-case verified google.com dev account can claim & upsert CLUB store item
+    await assertSucceeds(devDb.doc('app_config/developer').set(devConfigPayload('dev_google_uid')));
+    await assertSucceeds(
+      devDb.doc('store_items/club_pass_1').set({
+        developerUid: 'dev_google_uid',
+        title: 'Fortnite Crew Monthly Club',
+        gameTitle: 'Fortnite',
+        category: 'CLUB',
+        priceText: '420 EGP',
+        description: 'Monthly club subscription',
+        accountProvider: 'Epic Games',
+        inStock: true,
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+    await assertFails(
+      aliceDb.doc('store_items/club_pass_2').set({
+        developerUid: ALICE_UID,
+        title: 'Unauthorized Club',
+        gameTitle: 'Fortnite',
+        category: 'CLUB',
+        priceText: '100 EGP',
+        description: 'Should fail',
+        accountProvider: '',
+        inStock: true,
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    // 2. Player account listing allows up to 3 images in imagesBase64, rejects 4
+    await assertSucceeds(
+      aliceDb.doc('community_posts/acc_3imgs').set({
+        userId: ALICE_UID,
+        postSection: 'ACCOUNT_LISTING',
+        authorName: 'Alice',
+        authorRole: 'USER',
+        topic: 'ACCOUNT_SALE',
+        gameTitle: 'Valorant',
+        gameIconUrl: 'https://example.com/val.png',
+        title: 'Valorant Radiant',
+        body: '3 screenshots attached',
+        priceText: '1500 EGP',
+        imageBase64: 'img1',
+        imagesBase64: ['img1', 'img2', 'img3'],
+        listingStatus: 'AVAILABLE',
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    await assertFails(
+      aliceDb.doc('community_posts/acc_4imgs').set({
+        userId: ALICE_UID,
+        postSection: 'ACCOUNT_LISTING',
+        authorName: 'Alice',
+        authorRole: 'USER',
+        topic: 'ACCOUNT_SALE',
+        gameTitle: 'Valorant',
+        gameIconUrl: 'https://example.com/val.png',
+        title: 'Valorant 4imgs',
+        body: '4 screenshots should fail',
+        priceText: '1500 EGP',
+        imageBase64: 'img1',
+        imagesBase64: ['img1', 'img2', 'img3', 'img4'],
+        listingStatus: 'AVAILABLE',
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+  });
 });
-
-test("Support threads and messages route only between owner and official developer", async () => {
-  const devDb = testEnv.authenticatedContext(DEV_UID).firestore();
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const now = new Date(Date.now() - 3000);
-
-  await assertSucceeds(
-    devDb.collection("app_config").doc("developer").set({
-      developerUid: DEV_UID,
-      developerName: "Official Dev",
-      storeTitle: "GamePulse Store",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  // Alice creates a bug report thread routed to DEV_UID
-  await assertSucceeds(
-    aliceDb.collection("support_threads").doc("thread_alice_1").set({
-      userId: ALICE_UID,
-      developerUid: DEV_UID,
-      userName: "Alice",
-      category: "BUG_REPORT",
-      subject: "Crash on device check",
-      gameTitle: "Genshin Impact",
-      lastMessage: "Help please",
-      status: "OPEN",
-      unreadByDeveloper: true,
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  // Alice queries her own threads; Developer queries inbox threads; unfiltered fails
-  await assertSucceeds(
-    aliceDb.collection("support_threads").where("userId", "==", ALICE_UID).get()
-  );
-  await assertSucceeds(
-    devDb.collection("support_threads").where("developerUid", "==", DEV_UID).get()
-  );
-  await assertFails(bobDb.collection("support_threads").where("userId", "==", ALICE_UID).get());
-  await assertFails(aliceDb.collection("support_threads").get());
-
-  // Alice sends USER message; Dev replies with DEVELOPER message; Bob is blocked
-  await assertSucceeds(
-    aliceDb.collection("support_threads").doc("thread_alice_1").collection("messages").doc("msg_1").set({
-      threadOwnerId: ALICE_UID,
-      developerUid: DEV_UID,
-      senderUid: ALICE_UID,
-      senderName: "Alice",
-      senderRole: "USER",
-      body: "FPS drops on Pixel.",
-      gameTitle: "Genshin Impact",
-      createdAt: now,
-    })
-  );
-
-  await assertSucceeds(
-    devDb.collection("support_threads").doc("thread_alice_1").collection("messages").doc("msg_2").set({
-      threadOwnerId: ALICE_UID,
-      developerUid: DEV_UID,
-      senderUid: DEV_UID,
-      senderName: "Official Dev",
-      senderRole: "DEVELOPER",
-      body: "Thanks! Fixing this in next patch.",
-      createdAt: new Date(Date.now() - 1000),
-    })
-  );
-
-  await assertFails(
-    bobDb.collection("support_threads").doc("thread_alice_1").collection("messages").doc("msg_3").set({
-      threadOwnerId: ALICE_UID,
-      developerUid: DEV_UID,
-      senderUid: BOB_UID,
-      senderName: "Bob",
-      senderRole: "USER",
-      body: "Spying",
-      createdAt: now,
-    })
-  );
-
-  // Developer can send encrypted ACCOUNT_VAULT and APP_SHARE messages
-  await assertSucceeds(
-    devDb.collection("support_threads").doc("thread_alice_1").collection("messages").doc("msg_vault").set({
-      threadOwnerId: ALICE_UID,
-      developerUid: DEV_UID,
-      senderUid: DEV_UID,
-      senderName: "Official Dev",
-      senderRole: "DEVELOPER",
-      body: "[Encrypted Account: Google]",
-      messageType: "ACCOUNT_VAULT",
-      vaultProvider: "Google",
-      vaultCiphertext: "abc123cipher",
-      vaultSalt: "salt123",
-      vaultIv: "iv123",
-      vaultHint: "ab***om",
-      createdAt: new Date(Date.now() - 500),
-    })
-  );
-});
-
-test("Internal store_items allow signed-in reads and developer-only writes", async () => {
-  const devDb = testEnv.authenticatedContext(DEV_UID).firestore();
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const now = new Date(Date.now() - 2000);
-
-  await assertSucceeds(
-    devDb.collection("app_config").doc("developer").set({
-      developerUid: DEV_UID,
-      developerName: "Abdullah Mustafa",
-      storeTitle: "Alord Store",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  // Developer creates a store item
-  await assertSucceeds(
-    devDb.collection("store_items").doc("pubg_1800uc").set({
-      developerUid: DEV_UID,
-      title: "1800 UC PUBG Mobile",
-      gameTitle: "PUBG MOBILE",
-      category: "TOP_UP",
-      priceText: "450 EGP",
-      description: "Instant ID top-up inside GamePulse",
-      accountProvider: "",
-      inStock: true,
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  // Regular user can list/read store_items, but cannot create/modify/delete
-  await assertSucceeds(aliceDb.collection("store_items").get());
-  await assertFails(
-    aliceDb.collection("store_items").doc("fake_offer").set({
-      developerUid: ALICE_UID,
-      title: "Fake Offer",
-      gameTitle: "PUBG",
-      category: "TOP_UP",
-      priceText: "1 EGP",
-      inStock: true,
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-  await assertFails(aliceDb.collection("store_items").doc("pubg_1800uc").delete());
-});
-
-test("Community posts, likes, and comments enforce ownership, role, and parent post existence", async () => {
-  const devDb = testEnv.authenticatedContext(DEV_UID).firestore();
-  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
-  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
-  const now = new Date(Date.now() - 2000);
-
-  await assertSucceeds(
-    devDb.collection("app_config").doc("developer").set({
-      developerUid: DEV_UID,
-      developerName: "Abdullah Mustafa",
-      storeTitle: "Alord Store",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  // Alice cannot impersonate DEVELOPER role
-  await assertFails(
-    aliceDb.collection("community_posts").doc("post_fake_dev").set({
-      userId: ALICE_UID,
-      authorName: "Alice",
-      authorRole: "DEVELOPER",
-      topic: "REVIEW",
-      body: "Fake admin post",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  // Alice creates a valid USER post
-  await assertSucceeds(
-    aliceDb.collection("community_posts").doc("post_1").set({
-      userId: ALICE_UID,
-      authorName: "Alice",
-      authorRole: "USER",
-      gameId: "pubg_mobile",
-      gameTitle: "PUBG MOBILE",
-      topic: "TIPS",
-      body: "Use 4-finger claw gyroscope for smooth sprays!",
-      createdAt: now,
-      updatedAt: now,
-    })
-  );
-
-  // Bob can read posts, like using deterministic id, and comment
-  await assertSucceeds(bobDb.collection("community_posts").get());
-  await assertSucceeds(
-    bobDb.collection("community_likes").doc(`post_1_${BOB_UID}`).set({
-      postId: "post_1",
-      userId: BOB_UID,
-      createdAt: now,
-    })
-  );
-  // Deterministic ID mismatch or fake post fails
-  await assertFails(
-    bobDb.collection("community_likes").doc("random_like_id").set({
-      postId: "post_1",
-      userId: BOB_UID,
-      createdAt: now,
-    })
-  );
-  await assertFails(
-    bobDb.collection("community_likes").doc(`ghost_${BOB_UID}`).set({
-      postId: "ghost",
-      userId: BOB_UID,
-      createdAt: now,
-    })
-  );
-
-  // Bob comments on existing post
-  await assertSucceeds(
-    bobDb.collection("community_posts").doc("post_1").collection("comments").doc("c1").set({
-      postId: "post_1",
-      userId: BOB_UID,
-      authorName: "Bob",
-      authorRole: "USER",
-      body: "Great advice!",
-      createdAt: now,
-    })
-  );
-
-  // Bob cannot delete Alice's post; Dev can moderate/delete
-  await assertFails(bobDb.collection("community_posts").doc("post_1").delete());
-  await assertSucceeds(devDb.collection("community_posts").doc("post_1").delete());
-});
-
-

@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
@@ -77,10 +78,14 @@ import com.example.ui.screens.SocialFeedScreen
 import com.example.ui.screens.StoreAndSupportScreen
 import com.example.ui.screens.SupportThreadChatScreen
 import com.example.ui.screens.SupportTicketsScreen
+import com.example.ui.screens.TradeChatRoomScreen
+import com.example.ui.screens.TradeChatsInboxScreen
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.GamePulseTheme
 import com.example.ui.viewmodel.DataState
 import com.example.ui.viewmodel.GamePulseViewModel
+import com.example.util.DeviceAnalyzer
+import com.example.util.LocalCatalogAndFavoritesStore
 import com.example.util.NetworkObserver
 import com.example.util.ThemePreferences
 import com.google.firebase.Firebase
@@ -93,6 +98,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -207,7 +213,13 @@ private fun AuthenticatedGamePulseShell(
 ) {
     val uid = currentUser.uid
     val displayName = currentUser.displayName.orEmpty().ifBlank { "Player" }
-    val email = currentUser.email.orEmpty()
+    val email = currentUser.email?.takeIf { it.isNotBlank() }
+        ?: currentUser.providerData.firstOrNull { !it.email.isNullOrBlank() }?.email.orEmpty()
+    val emailVerified = currentUser.isEmailVerified
+
+    LaunchedEffect(uid) {
+        runCatching { currentUser.reload().await() }
+    }
 
     val viewModel: GamePulseViewModel = viewModel(
         key = uid,
@@ -219,8 +231,11 @@ private fun AuthenticatedGamePulseShell(
                 GamePulseViewModel(
                     repository = GamePulseRepository(db),
                     aiRepository = AiGameRepository(),
+                    localStore = LocalCatalogAndFavoritesStore(app),
                     currentUserId = uid,
                     currentUserDisplayName = displayName,
+                    currentUserEmail = email,
+                    isEmailVerified = emailVerified,
                     initialLanguage = initialLanguage,
                     initialRegion = initialRegion,
                     initialPlatforms = initialPlatforms,
@@ -247,9 +262,16 @@ private fun AuthenticatedGamePulseShell(
     val communityPostsState by viewModel.communityPostsState.collectAsStateWithLifecycle()
     val communityLikesState by viewModel.communityLikesState.collectAsStateWithLifecycle()
     val activePostCommentsState by viewModel.activePostCommentsState.collectAsStateWithLifecycle()
+    val sellerContactsByPostId by viewModel.sellerContactsByPostId.collectAsStateWithLifecycle()
+    val tradeChatsState by viewModel.tradeChatsState.collectAsStateWithLifecycle()
+    val activeTradeChatMessagesState by viewModel.activeTradeChatMessagesState.collectAsStateWithLifecycle()
+    val activeHeldPiiState by viewModel.activeHeldPiiState.collectAsStateWithLifecycle()
     val isBootstrapping by viewModel.isBootstrapping.collectAsStateWithLifecycle()
     val welcomeDismissed by viewModel.welcomeDismissed.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
+    val isDeveloper by viewModel.isDeveloperState.collectAsStateWithLifecycle()
+    val resolvedEmail by viewModel.resolvedEmail.collectAsStateWithLifecycle()
+    val savedIds by viewModel.effectiveSavedIds.collectAsStateWithLifecycle()
 
     val strings = stringsFor(language)
     val layoutDirection = if (language == AppLanguage.ARABIC) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -271,11 +293,18 @@ private fun AuthenticatedGamePulseShell(
     val devConfig = (devConfigState as? DataState.Success)?.data
     val userProfile = (userProfileState as? DataState.Success)?.data
     val resolvedPlayerName = userProfile?.displayName?.trim()?.ifBlank { displayName } ?: displayName
-    val isDeveloper = devConfig?.developerUid == uid
 
     val unreadDevCount = remember(developerInboxState, isDeveloper) {
         if (!isDeveloper) 0
         else (developerInboxState as? DataState.Success)?.data?.count { it.unreadByDeveloper } ?: 0
+    }
+    val tradeBadgeCount = remember(tradeChatsState, isDeveloper) {
+        val chats = (tradeChatsState as? DataState.Success)?.data.orEmpty()
+        if (isDeveloper) {
+            chats.count { it.mediatorStatus == "REQUESTED" }
+        } else {
+            chats.count { it.mediatorStatus == "JOINED" }
+        }
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -394,8 +423,10 @@ private fun AuthenticatedGamePulseShell(
                         NavHost(
                             navController = navController,
                             startDestination = MainNavTab.HOME.route,
-                            enterTransition = { fadeIn() },
-                            exitTransition = { fadeOut() },
+                            enterTransition = { fadeIn(tween(220)) },
+                            exitTransition = { fadeOut(tween(220)) },
+                            popEnterTransition = { fadeIn(tween(220)) },
+                            popExitTransition = { fadeOut(tween(220)) },
                             modifier = Modifier.fillMaxSize()
                         ) {
                             composable(MainNavTab.HOME.route) {
@@ -415,7 +446,11 @@ private fun AuthenticatedGamePulseShell(
                                         onOpenGameDetail = { gameId ->
                                             navController.navigate("game_detail/$gameId")
                                         },
-                                        onOpenAiSearch = {
+                                        onOpenAiSearch = { searchTerm ->
+                                            if (searchTerm.isNotBlank()) {
+                                                val specs = DeviceAnalyzer.inspectHardware(context)
+                                                viewModel.launchAiDiscoveryFromSearch(searchTerm, specs)
+                                            }
                                             navController.navigate(MainNavTab.AI_HUB.route) {
                                                 popUpTo(MainNavTab.HOME.route) { saveState = true }
                                                 launchSingleTop = true
@@ -438,11 +473,40 @@ private fun AuthenticatedGamePulseShell(
                                     postsState = communityPostsState,
                                     likesState = communityLikesState,
                                     commentsState = activePostCommentsState,
+                                    sellerContactsByPostId = sellerContactsByPostId,
                                     catalogGames = allGames,
                                     currentUserId = uid,
                                     isDeveloper = isDeveloper,
-                                    onCreatePost = { gameId, gameTitle, topic, body, onDone ->
-                                        viewModel.createCommunityPost(gameId, gameTitle, topic, body, onDone)
+                                    tradeBadgeCount = tradeBadgeCount,
+                                    onOpenTradeChatsInbox = { navController.navigate("trade_chats") },
+                                    onCreateAdminPost = { gameId, gameTitle, title, topic, body, onDone ->
+                                        viewModel.createAdminPost(gameId, gameTitle, title, topic, body, onDone)
+                                    },
+                                    onCreateAccountListing = { rawGame, price, details, imagesB64, wa, fb, other, onDone ->
+                                        viewModel.createAccountListing(
+                                            rawGameName = rawGame,
+                                            priceText = price,
+                                            details = details,
+                                            imagesBase64 = imagesB64,
+                                            whatsappNumber = wa,
+                                            facebookUrl = fb,
+                                            otherContact = other,
+                                            onCreated = onDone
+                                        )
+                                    },
+                                    onResolveGameIcon = { rawGameName, onResult ->
+                                        viewModel.resolveGameIconForListing(rawGameName, onResult)
+                                    },
+                                    onLoadSellerContact = { postId ->
+                                        viewModel.loadSellerContactForPost(postId)
+                                    },
+                                    onStartTradeChat = { listing ->
+                                        viewModel.startOrOpenTradeChat(listing) { chatId ->
+                                            navController.navigate("trade_chat/$chatId")
+                                        }
+                                    },
+                                    onUpdateListingStatus = { postId, newStatus ->
+                                        viewModel.updateListingStatus(postId, newStatus)
                                     },
                                     onToggleLike = { postId, liked ->
                                         viewModel.toggleCommunityLike(postId, liked)
@@ -462,18 +526,66 @@ private fun AuthenticatedGamePulseShell(
                                 )
                             }
 
+                            composable("trade_chats") {
+                                TradeChatsInboxScreen(
+                                    chatsState = tradeChatsState,
+                                    isDeveloper = isDeveloper,
+                                    currentUserId = uid,
+                                    onOpenTradeChat = { chatId ->
+                                        viewModel.selectTradeChat(chatId)
+                                        navController.navigate("trade_chat/$chatId")
+                                    },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
+                            composable(
+                                route = "trade_chat/{chatId}",
+                                arguments = listOf(navArgument("chatId") { type = NavType.StringType })
+                            ) { backStack ->
+                                val chatId = backStack.arguments?.getString("chatId").orEmpty()
+                                LaunchedEffect(chatId) { viewModel.selectTradeChat(chatId) }
+                                val chat = (tradeChatsState as? DataState.Success)?.data
+                                    ?.firstOrNull { it.id == chatId }
+                                TradeChatRoomScreen(
+                                    chat = chat,
+                                    messagesState = activeTradeChatMessagesState,
+                                    heldPiiByMessageId = activeHeldPiiState,
+                                    currentUserId = uid,
+                                    isDeveloper = isDeveloper,
+                                    onRequestMediator = { target -> viewModel.requestMediatorForChat(target) },
+                                    onJoinAsMediator = { target -> viewModel.joinTradeAsMediator(target) },
+                                    onApproveHeldPii = { cId, mId, raw -> viewModel.approveHeldPii(cId, mId, raw) },
+                                    onCloseMediation = { target, sold -> viewModel.closeMediation(target, sold) },
+                                    onSendMessage = { target, body, onSent ->
+                                        viewModel.sendTradeChatMessage(target, body, onSent)
+                                    },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
                             composable(MainNavTab.AI_HUB.route) {
                                 AiDiscoveryScreen(
                                     messages = aiChatMessages,
                                     isReplying = isAiChatReplying,
                                     buildingCardMessageId = buildingCardMessageId,
                                     userName = resolvedPlayerName,
+                                    resolveKnownGame = { title -> viewModel.findCatalogGameByTitle(title) },
                                     onSendMessage = { text -> viewModel.sendAiChatMessage(text) },
                                     onRetryMessage = { msgId, prompt ->
                                         viewModel.sendAiChatMessage(prompt, replacingErrorId = msgId)
                                     },
                                     onBuildInlineDossier = { msgId, gameTitle ->
-                                        viewModel.buildInlineGameDossierInChat(msgId, gameTitle)
+                                        val specs = DeviceAnalyzer.inspectHardware(context)
+                                        val known = viewModel.findCatalogGameByTitle(gameTitle)
+                                        val installed = known != null &&
+                                            DeviceAnalyzer.isPackageInstalled(context, known.androidPackage)
+                                        viewModel.buildInlineGameDossierInChat(
+                                            messageId = msgId,
+                                            gameTitle = gameTitle,
+                                            specs = specs,
+                                            isInstalled = installed
+                                        )
                                     },
                                     onOpenGameDetail = { gameId ->
                                         navController.navigate("game_detail/$gameId")
@@ -484,6 +596,7 @@ private fun AuthenticatedGamePulseShell(
                             composable(MainNavTab.FAVORITES.route) {
                                 FavoritesScreen(
                                     savedGamesState = savedGamesState,
+                                    catalogGames = allGames,
                                     onOpenGameDetail = { gameId ->
                                         navController.navigate("game_detail/$gameId")
                                     },
@@ -519,6 +632,9 @@ private fun AuthenticatedGamePulseShell(
                                             navController.navigate("support_chat/$threadId")
                                         }
                                     },
+                                    onGetSavedRechargeData = { gameTitle ->
+                                        viewModel.getSavedRechargeData(gameTitle)
+                                    },
                                     onOpenMySupportChats = { navController.navigate("support_tickets") },
                                     onOpenNewTicket = { navController.navigate("new_ticket") },
                                     onOpenDeveloperInbox = { navController.navigate("developer_inbox") },
@@ -532,8 +648,6 @@ private fun AuthenticatedGamePulseShell(
                             ) { backStack ->
                                 val gameId = backStack.arguments?.getString("gameId").orEmpty()
                                 val game = viewModel.findGameById(gameId)
-                                val savedIds = (savedGamesState as? DataState.Success)?.data
-                                    ?.map { it.id }?.toSet().orEmpty()
                                 if (game != null) {
                                     val isSaved = game.id in savedIds
                                     GameDetailScreen(
@@ -752,7 +866,7 @@ private fun AuthenticatedGamePulseShell(
                             composable("settings") {
                                 SettingsScreen(
                                     displayName = userProfile?.displayName ?: displayName,
-                                    email = email,
+                                    email = resolvedEmail.ifBlank { email },
                                     isDeveloper = isDeveloper,
                                     developerConfig = devConfig,
                                     creatorRegion = creatorRegion,
@@ -777,7 +891,9 @@ private fun AuthenticatedGamePulseShell(
                                     onBack = { navController.popBackStack() },
                                     unreadInboxCount = unreadDevCount,
                                     onOpenDeveloperSettings = { navController.navigate("developer_settings") },
-                                    onOpenSupportChats = { navController.navigate("support_tickets") }
+                                    onOpenSupportChats = { navController.navigate("support_tickets") },
+                                    onOpenNewDeveloperMessage = { navController.navigate("new_ticket") },
+                                    onRefreshDeveloperAccess = { viewModel.refreshDeveloperAccess() }
                                 )
                             }
                         }

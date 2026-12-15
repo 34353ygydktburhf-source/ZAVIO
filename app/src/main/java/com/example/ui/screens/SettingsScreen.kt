@@ -36,6 +36,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -50,6 +51,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -134,7 +136,9 @@ fun SettingsScreen(
     onBack: () -> Unit,
     unreadInboxCount: Int = 0,
     onOpenDeveloperSettings: () -> Unit = {},
-    onOpenSupportChats: () -> Unit = {}
+    onOpenSupportChats: () -> Unit = {},
+    onOpenNewDeveloperMessage: () -> Unit = {},
+    onRefreshDeveloperAccess: () -> Unit = {}
 ) {
     var subPage by remember { mutableStateOf(ProfileSubPage.HUB) }
 
@@ -161,6 +165,8 @@ fun SettingsScreen(
                 onOpenDeveloperInbox = onOpenDeveloperInbox,
                 onOpenDeveloperSettings = onOpenDeveloperSettings,
                 onOpenSupportChats = onOpenSupportChats,
+                onOpenNewDeveloperMessage = onOpenNewDeveloperMessage,
+                onRefreshDeveloperAccess = onRefreshDeveloperAccess,
                 onSignOut = onSignOut,
                 onBack = onBack,
                 unreadInboxCount = unreadInboxCount
@@ -196,6 +202,8 @@ private fun ProfileHubPage(
     onOpenDeveloperInbox: () -> Unit,
     onOpenDeveloperSettings: () -> Unit,
     onOpenSupportChats: () -> Unit,
+    onOpenNewDeveloperMessage: () -> Unit,
+    onRefreshDeveloperAccess: () -> Unit,
     onSignOut: () -> Unit,
     onBack: () -> Unit,
     unreadInboxCount: Int
@@ -277,7 +285,11 @@ private fun ProfileHubPage(
                                     } else {
                                         ElectricCyan.copy(alpha = 0.14f)
                                     },
-                                    modifier = Modifier.padding(top = 4.dp)
+                                    modifier = Modifier
+                                        .padding(top = 4.dp)
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onRefreshDeveloperAccess)
+                                        .testTag("verify_developer_access_chip")
                                 ) {
                                     Row(
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -300,6 +312,12 @@ private fun ProfileHubPage(
                                                 fontWeight = FontWeight.SemiBold
                                             ),
                                             color = palette.textPrimary
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = strings.verifyDevAccessBtn,
+                                            tint = palette.textSecondary,
+                                            modifier = Modifier.size(12.dp)
                                         )
                                     }
                                 }
@@ -595,6 +613,29 @@ private fun ProfileHubPage(
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
                                 MenuActionRow(
+                                    icon = Icons.Rounded.BugReport,
+                                    iconTint = ElectricCyan,
+                                    title = strings.msgDeveloperAction,
+                                    onClick = onOpenNewDeveloperMessage,
+                                    modifier = Modifier.testTag("profile_message_developer_button")
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 56.dp),
+                                    thickness = 0.5.dp,
+                                    color = palette.borderDim
+                                )
+                                MenuActionRow(
+                                    icon = Icons.Rounded.Forum,
+                                    iconTint = ElectricCyan,
+                                    title = strings.supportTicketsTitle,
+                                    onClick = onOpenSupportChats
+                                )
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(start = 56.dp),
+                                    thickness = 0.5.dp,
+                                    color = palette.borderDim
+                                )
+                                MenuActionRow(
                                     icon = Icons.Rounded.Chat,
                                     iconTint = EmeraldPulse,
                                     title = strings.chatOnWhatsapp,
@@ -635,17 +676,6 @@ private fun ProfileHubPage(
                                     badgeBg = CyberViolet.copy(alpha = 0.18f),
                                     badgeTextColor = CyberViolet,
                                     onClick = { DeviceAnalyzer.openExternalUrl(context, instapayUrl) }
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 56.dp),
-                                    thickness = 0.5.dp,
-                                    color = palette.borderDim
-                                )
-                                MenuActionRow(
-                                    icon = Icons.Rounded.Forum,
-                                    iconTint = ElectricCyan,
-                                    title = strings.messageDeveloperInApp,
-                                    onClick = onOpenSupportChats
                                 )
                             }
                         }

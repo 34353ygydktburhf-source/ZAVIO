@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BookmarkRemove
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.GameDossier
 import com.example.data.model.SavedGame
 import com.example.data.model.toGameDossier
 import com.example.i18n.LocalAppStrings
@@ -73,6 +74,7 @@ private enum class FavoritesLibraryFilter {
 @Composable
 fun FavoritesScreen(
     savedGamesState: DataState<List<SavedGame>>,
+    catalogGames: List<GameDossier> = emptyList(),
     onOpenGameDetail: (String) -> Unit,
     onRemoveFavorite: (String) -> Unit
 ) {
@@ -128,8 +130,9 @@ fun FavoritesScreen(
             }
 
             is DataState.Success -> {
-                val allDossiers = remember(savedGamesState.data) {
-                    savedGamesState.data.map { it.toGameDossier() }
+                val catalogById = remember(catalogGames) { catalogGames.associateBy { it.id } }
+                val allDossiers = remember(savedGamesState.data, catalogById) {
+                    savedGamesState.data.map { saved -> catalogById[saved.id] ?: saved.toGameDossier() }
                 }
                 val installedIds = remember(allDossiers) {
                     allDossiers.filter {
@@ -236,12 +239,14 @@ fun FavoritesScreen(
                                             modifier = Modifier.weight(1f),
                                             verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
+                                            val cardTitle = if (strings.isArabic) dossier.titleAr else dossier.title
+                                            val cardGenre = if (strings.isArabic) dossier.genreAr else dossier.genre
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
                                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                                             ) {
                                                 Text(
-                                                    text = dossier.title,
+                                                    text = cardTitle,
                                                     style = MaterialTheme.typography.titleMedium.copy(
                                                         fontWeight = FontWeight.Bold
                                                     ),
@@ -260,7 +265,7 @@ fun FavoritesScreen(
                                                 }
                                             }
                                             Text(
-                                                text = "${dossier.developer} • ${dossier.genre}",
+                                                text = "${dossier.developer} • $cardGenre",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = palette.textSecondary,
                                                 maxLines = 1,
@@ -295,9 +300,9 @@ fun FavoritesScreen(
                                             modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Rounded.BookmarkRemove,
+                                                imageVector = Icons.Rounded.Favorite,
                                                 contentDescription = strings.removeFromFavorites,
-                                                tint = palette.textSecondary,
+                                                tint = NeonRose,
                                                 modifier = Modifier.size(21.dp)
                                             )
                                         }

@@ -1,83 +1,196 @@
 {
   "entities": {
-    "AppConfigDeveloper": {
-      "title": "DeveloperConfig",
-      "description": "Singleton document claiming the first signed-in account as the official developer and configuring store promotion details.",
-      "type": "object",
-      "properties": {
-        "developerUid": { "type": "string", "description": "Firebase Auth UID of the official developer." },
-        "developerName": { "type": "string", "description": "Display name of the official developer." },
-        "storeTitle": { "type": "string", "description": "Title of the developer's e-commerce store promo." },
-        "storeSubtitle": { "type": "string", "description": "Subtitle or offer text for the store promo." },
-        "storeUrl": { "type": "string", "description": "Official URL of the developer's e-commerce store." },
-        "whatsappNumber": { "type": "string", "description": "WhatsApp phone number (E.164 digits without +) for direct developer chat." },
-        "facebookUrl": { "type": "string", "description": "Official Facebook URL for the developer." },
-        "instagramUrl": { "type": "string", "description": "Official Instagram URL for the developer store." },
-        "instapayUrl": { "type": "string", "description": "InstaPay payment link to support the developer." },
-        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp when developer claimed account." },
-        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp when developer config updated." }
-      },
-      "required": ["developerUid", "developerName", "storeTitle", "createdAt", "updatedAt"]
-    },
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Signed-in gamer profile, language preference, creator region, and onboarding state.",
+      "description": "Authenticated ZAVIO user profile with Google identity, preferences, and role.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "description": "Owner UID." },
-        "displayName": { "type": "string", "description": "User display name." },
-        "preferredLanguage": { "type": "string", "enum": ["ar", "en"], "description": "UI language preference." },
-        "creatorRegion": { "type": "string", "enum": ["arab", "global", "both"], "description": "Creator region preference." },
-        "favoritePlatforms": { "type": "array", "description": "Preferred gaming platforms." },
-        "favoriteGenres": { "type": "array", "description": "Preferred game genres." },
-        "onboardingCompleted": { "type": "boolean", "description": "Whether multi-step welcome onboarding completed." },
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "photoUrl": { "type": "string" },
+        "role": { "type": "string", "enum": ["USER", "DEVELOPER"] },
+        "preferredLanguage": { "type": "string", "enum": ["ar", "en"] },
+        "creatorRegion": { "type": "string", "enum": ["ALL", "ARAB", "GLOBAL"] },
+        "onboardingCompleted": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "displayName", "preferredLanguage", "creatorRegion", "favoritePlatforms", "favoriteGenres", "onboardingCompleted", "createdAt", "updatedAt"]
+      "required": ["uid", "displayName", "role", "preferredLanguage", "onboardingCompleted", "createdAt", "updatedAt"]
     },
     "SavedGame": {
       "title": "SavedGame",
-      "description": "User-saved or AI-generated game intelligence dossier.",
+      "description": "User's favorite / bookmarked game dossier stored under users/{uid}/saved_games.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
+        "id": { "type": "string" },
+        "ownerUid": { "type": "string" },
         "title": { "type": "string" },
+        "titleAr": { "type": "string" },
         "subtitle": { "type": "string" },
-        "developer": { "type": "string" },
+        "subtitleAr": { "type": "string" },
         "genre": { "type": "string" },
-        "platformsCsv": { "type": "string" },
-        "releaseYear": { "type": "integer" },
-        "activePlayersText": { "type": "string" },
-        "revenueText": { "type": "string" },
-        "rating": { "type": "number" },
-        "summary": { "type": "string" },
-        "awardsSummary": { "type": "string" },
-        "recordsSummary": { "type": "string" },
+        "genreAr": { "type": "string" },
+        "platforms": { "type": "array", "items": { "type": "string" } },
         "androidPackage": { "type": "string" },
-        "playStoreUrl": { "type": "string" },
-        "appStoreUrl": { "type": "string" },
-        "officialWebUrl": { "type": "string" },
-        "altStoreUrl": { "type": "string" },
         "iconUrl": { "type": "string" },
         "bannerUrl": { "type": "string" },
-        "appSizeText": { "type": "string" },
-        "strategies": { "type": "array" },
-        "creatorsArab": { "type": "array" },
-        "creatorsGlobal": { "type": "array" },
-        "journeyMilestones": { "type": "array" },
-        "aiGenerated": { "type": "boolean" },
+        "playStoreUrl": { "type": "string" },
+        "appStoreUrl": { "type": "string" },
+        "altStoreUrl": { "type": "string" },
+        "officialWebUrl": { "type": "string" },
+        "rating": { "type": "number" },
+        "releaseYear": { "type": "integer" },
+        "releaseStatus": { "type": "string" },
+        "activePlayersText": { "type": "string" },
+        "activePlayersAr": { "type": "string" },
+        "revenueText": { "type": "string" },
+        "revenueAr": { "type": "string" },
+        "awardsSummary": { "type": "string" },
+        "awardsSummaryAr": { "type": "string" },
+        "recordsSummary": { "type": "string" },
+        "recordsSummaryAr": { "type": "string" },
+        "summary": { "type": "string" },
+        "summaryAr": { "type": "string" },
+        "strategies": { "type": "array", "items": { "type": "string" } },
+        "strategiesAr": { "type": "array", "items": { "type": "string" } },
+        "creatorsArab": { "type": "array", "items": { "type": "object" } },
+        "creatorsGlobal": { "type": "array", "items": { "type": "object" } },
+        "storyMilestones": { "type": "array", "items": { "type": "object" } },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "title", "releaseYear", "rating", "aiGenerated", "createdAt", "updatedAt"]
+      "required": ["id", "ownerUid", "title", "genre", "createdAt", "updatedAt"]
     },
-    "StoreItem": {
-      "title": "StoreItem",
-      "description": "Internal in-app top-up bundle, game account, or digital card sold by the official developer.",
+    "DeveloperConfig": {
+      "title": "DeveloperConfig",
+      "description": "Global ZAVIO developer identity, store hub configuration, and authorized developer UID registry.",
       "type": "object",
       "properties": {
         "developerUid": { "type": "string" },
+        "originalDeveloperUid": { "type": "string" },
+        "authorizedUids": { "type": "array", "items": { "type": "string" } },
+        "developerEmail": { "type": "string" },
+        "developerName": { "type": "string" },
+        "developerNameAr": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "facebookUrl": { "type": "string" },
+        "instagramUrl": { "type": "string" },
+        "instapayUrl": { "type": "string" },
+        "storeUrl": { "type": "string" },
+        "storeTitle": { "type": "string" },
+        "storeSubtitle": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["developerUid", "originalDeveloperUid", "authorizedUids", "developerEmail", "developerName", "whatsappNumber", "storeUrl", "updatedAt"]
+    },
+    "CommunityPost": {
+      "title": "CommunityPost",
+      "description": "Two-section community hub item: ADMIN_POST (official developer posts) or ACCOUNT_LISTING (player game account marketplace).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "postSection": { "type": "string", "enum": ["ADMIN_POST", "ACCOUNT_LISTING"] },
+        "authorUid": { "type": "string" },
+        "authorName": { "type": "string" },
+        "authorPhotoUrl": { "type": "string" },
+        "authorRole": { "type": "string", "enum": ["USER", "DEVELOPER"] },
+        "postType": { "type": "string", "enum": ["GUIDE", "DISCUSSION", "REVIEW", "ANNOUNCEMENT", "ACCOUNT_SALE"] },
+        "gameId": { "type": "string" },
+        "gameTitle": { "type": "string" },
+        "gameIconUrl": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "priceText": { "type": "string" },
+        "imageBase64": { "type": "string" },
+        "listingStatus": { "type": "string", "enum": ["AVAILABLE", "IN_ESCROW", "SOLD"] },
+        "likesCount": { "type": "integer" },
+        "commentsCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "postSection", "authorUid", "authorName", "postType", "gameTitle", "listingStatus", "likesCount", "commentsCount", "createdAt", "updatedAt"]
+    },
+    "SellerContactPrivate": {
+      "title": "SellerContactPrivate",
+      "description": "Private seller personal contact details isolated under community_posts/{postId}/seller_contact/private; readable only by seller and official developer.",
+      "type": "object",
+      "properties": {
+        "sellerUid": { "type": "string" },
+        "whatsappNumber": { "type": "string" },
+        "facebookUrl": { "type": "string" },
+        "otherContact": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sellerUid", "whatsappNumber", "createdAt", "updatedAt"]
+    },
+    "TradeChat": {
+      "title": "TradeChat",
+      "description": "In-app buyer-seller account negotiation chat with optional Official Developer Mediator Escrow.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "listingPostId": { "type": "string" },
+        "gameTitle": { "type": "string" },
+        "gameIconUrl": { "type": "string" },
+        "priceText": { "type": "string" },
+        "sellerUid": { "type": "string" },
+        "sellerName": { "type": "string" },
+        "buyerUid": { "type": "string" },
+        "buyerName": { "type": "string" },
+        "mediatorUid": { "type": "string" },
+        "mediatorStatus": { "type": "string", "enum": ["NONE", "REQUESTED", "JOINED", "CLOSED"] },
+        "lastMessage": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "listingPostId", "gameTitle", "sellerUid", "buyerUid", "mediatorStatus", "createdAt", "updatedAt"]
+    },
+    "TradeMessage": {
+      "title": "TradeMessage",
+      "description": "Message in a trade_chats/{chatId}/messages subcollection with PII hold and mediator approval state.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "chatId": { "type": "string" },
+        "buyerUid": { "type": "string" },
+        "sellerUid": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["BUYER", "SELLER", "MEDIATOR"] },
+        "body": { "type": "string" },
+        "messageType": { "type": "string", "enum": ["TEXT", "SYSTEM"] },
+        "containsSensitiveInfo": { "type": "boolean" },
+        "piiStatus": { "type": "string", "enum": ["NONE", "HELD_FOR_MEDIATOR", "APPROVED_BY_MEDIATOR"] },
+        "approvedText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "chatId", "buyerUid", "sellerUid", "senderUid", "senderRole", "body", "messageType", "containsSensitiveInfo", "piiStatus", "createdAt", "updatedAt"]
+    },
+    "HeldPiiRecord": {
+      "title": "HeldPiiRecord",
+      "description": "Unredacted sensitive contact snippet held under trade_chats/{chatId}/held_pii/{messageId}; readable only by sender and official developer/mediator.",
+      "type": "object",
+      "properties": {
+        "messageId": { "type": "string" },
+        "chatId": { "type": "string" },
+        "senderUid": { "type": "string" },
+        "buyerUid": { "type": "string" },
+        "sellerUid": { "type": "string" },
+        "rawText": { "type": "string" },
+        "detectedReason": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["messageId", "chatId", "senderUid", "rawText", "createdAt"]
+    },
+    "StoreItem": {
+      "title": "StoreItem",
+      "description": "Catalog item in the developer's internal store (top-ups, game accounts, gift cards, services).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
         "title": { "type": "string" },
         "gameTitle": { "type": "string" },
         "category": { "type": "string", "enum": ["TOP_UP", "GAME_ACCOUNT", "GIFT_CARD", "SERVICE"] },
@@ -85,135 +198,67 @@
         "description": { "type": "string" },
         "accountProvider": { "type": "string" },
         "inStock": { "type": "boolean" },
+        "createdByUid": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["developerUid", "title", "gameTitle", "category", "priceText", "inStock", "createdAt", "updatedAt"]
+      "required": ["id", "title", "gameTitle", "category", "priceText", "inStock", "createdByUid", "createdAt", "updatedAt"]
     },
     "SupportThread": {
       "title": "SupportThread",
-      "description": "Direct support / bug report conversation between a user and the single official developer.",
+      "description": "Direct encrypted customer-to-developer support and store order chat thread.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string" },
-        "developerUid": { "type": "string" },
-        "userName": { "type": "string" },
-        "category": { "type": "string", "enum": ["BUG_REPORT", "GAME_ISSUE", "STORE_INQUIRY", "GENERAL"] },
+        "id": { "type": "string" },
+        "customerUid": { "type": "string" },
+        "customerName": { "type": "string" },
+        "customerEmail": { "type": "string" },
         "subject": { "type": "string" },
         "gameTitle": { "type": "string" },
-        "lastMessage": { "type": "string" },
+        "threadType": { "type": "string", "enum": ["TOP_UP", "ACCOUNT_PURCHASE", "SUPPORT", "GENERAL"] },
         "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "RESOLVED"] },
-        "unreadByDeveloper": { "type": "boolean" },
+        "lastMessage": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "developerUid", "userName", "category", "subject", "lastMessage", "status", "unreadByDeveloper", "createdAt", "updatedAt"]
+      "required": ["id", "customerUid", "customerName", "subject", "status", "createdAt", "updatedAt"]
     },
     "SupportMessage": {
       "title": "SupportMessage",
-      "description": "Individual message inside a support thread.",
+      "description": "Individual message inside a support thread, supporting plain text, image screenshot, or AES-GCM encrypted account vault packet.",
       "type": "object",
       "properties": {
-        "threadOwnerId": { "type": "string" },
-        "developerUid": { "type": "string" },
+        "id": { "type": "string" },
+        "threadId": { "type": "string" },
+        "customerUid": { "type": "string" },
         "senderUid": { "type": "string" },
         "senderName": { "type": "string" },
         "senderRole": { "type": "string", "enum": ["USER", "DEVELOPER"] },
         "body": { "type": "string" },
-        "gameTitle": { "type": "string" },
-        "messageType": { "type": "string", "enum": ["TEXT", "IMAGE", "APP_SHARE", "ACCOUNT_VAULT"] },
+        "messageType": { "type": "string", "enum": ["TEXT", "IMAGE", "ENCRYPTED_ACCOUNT"] },
         "imageBase64": { "type": "string" },
-        "sharedAppName": { "type": "string" },
-        "sharedAppPackage": { "type": "string" },
-        "sharedAppUrl": { "type": "string" },
-        "vaultProvider": { "type": "string" },
-        "vaultCiphertext": { "type": "string" },
-        "vaultSalt": { "type": "string" },
-        "vaultIv": { "type": "string" },
-        "vaultHint": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["threadOwnerId", "developerUid", "senderUid", "senderName", "senderRole", "body", "createdAt"]
-    },
-    "CommunityPost": {
-      "title": "CommunityPost",
-      "description": "Public community review, tip, highlight, or squad post authored by a signed-in user.",
-      "type": "object",
-      "properties": {
-        "userId": { "type": "string" },
-        "authorName": { "type": "string" },
-        "authorRole": { "type": "string", "enum": ["USER", "DEVELOPER"] },
-        "gameId": { "type": "string" },
-        "gameTitle": { "type": "string" },
-        "topic": { "type": "string", "enum": ["REVIEW", "TIPS", "SQUAD", "HIGHLIGHT"] },
-        "body": { "type": "string" },
+        "accountProvider": { "type": "string" },
+        "encryptedPayload": { "type": "string" },
+        "salt": { "type": "string" },
+        "iv": { "type": "string" },
+        "accountHint": { "type": "string" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "authorName", "authorRole", "topic", "body", "createdAt", "updatedAt"]
-    },
-    "CommunityLike": {
-      "title": "CommunityLike",
-      "description": "Deterministic per-user like record keyed as {postId}_{userId}.",
-      "type": "object",
-      "properties": {
-        "postId": { "type": "string" },
-        "userId": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["postId", "userId", "createdAt"]
-    },
-    "CommunityComment": {
-      "title": "CommunityComment",
-      "description": "Reply comment inside a community post.",
-      "type": "object",
-      "properties": {
-        "postId": { "type": "string" },
-        "userId": { "type": "string" },
-        "authorName": { "type": "string" },
-        "authorRole": { "type": "string", "enum": ["USER", "DEVELOPER"] },
-        "body": { "type": "string" },
-        "createdAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["postId", "userId", "authorName", "authorRole", "body", "createdAt"]
+      "required": ["id", "threadId", "customerUid", "senderUid", "senderRole", "messageType", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
-    "/app_config/{configId}": {
-      "schema": { "$ref": "AppConfigDeveloper" },
-      "description": "Official developer singleton configuration at /app_config/developer."
-    },
-    "/store_items/{itemId}": {
-      "schema": { "$ref": "StoreItem" },
-      "description": "Internal in-app top-up bundles and game accounts managed by the official developer."
-    },
-    "/users/{userId}": {
-      "schema": { "$ref": "UserProfile" },
-      "description": "User profile and preferences."
-    },
-    "/users/{userId}/saved_games/{gameId}": {
-      "schema": { "$ref": "SavedGame" },
-      "description": "User's saved and AI-discovered game dossiers."
-    },
-    "/support_threads/{threadId}": {
-      "schema": { "$ref": "SupportThread" },
-      "description": "Support & bug report threads routed to the official developer."
-    },
-    "/support_threads/{threadId}/messages/{messageId}": {
-      "schema": { "$ref": "SupportMessage" },
-      "description": "Messages inside a support thread."
-    },
-    "/community_posts/{postId}": {
-      "schema": { "$ref": "CommunityPost" },
-      "description": "TapTap-style gaming social community posts."
-    },
-    "/community_posts/{postId}/comments/{commentId}": {
-      "schema": { "$ref": "CommunityComment" },
-      "description": "Comments on a community post."
-    },
-    "/community_likes/{likeId}": {
-      "schema": { "$ref": "CommunityLike" },
-      "description": "Per-user likes keyed by {postId}_{userId}."
-    }
+    "/users/{userId}": { "schema": "UserProfile", "description": "User profile document" },
+    "/users/{userId}/saved_games/{gameId}": { "schema": "SavedGame", "description": "Favorite games" },
+    "/app_config/developer": { "schema": "DeveloperConfig", "description": "Global developer profile & authorized UID registry" },
+    "/store_items/{itemId}": { "schema": "StoreItem", "description": "Developer store inventory" },
+    "/community_posts/{postId}": { "schema": "CommunityPost", "description": "Community admin posts and player account listings" },
+    "/community_posts/{postId}/seller_contact/{docId}": { "schema": "SellerContactPrivate", "description": "Private seller contact visible only to seller and official developer" },
+    "/trade_chats/{chatId}": { "schema": "TradeChat", "description": "Buyer-seller trade chat with developer mediator support" },
+    "/trade_chats/{chatId}/messages/{messageId}": { "schema": "TradeMessage", "description": "Moderated trade chat messages" },
+    "/trade_chats/{chatId}/held_pii/{messageId}": { "schema": "HeldPiiRecord", "description": "Held sensitive contact info visible only to sender and official developer" },
+    "/support_threads/{threadId}": { "schema": "SupportThread", "description": "Direct support & order chat thread" },
+    "/support_threads/{threadId}/messages/{messageId}": { "schema": "SupportMessage", "description": "Messages inside support thread" }
   }
 }

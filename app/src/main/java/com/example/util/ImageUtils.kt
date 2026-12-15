@@ -16,52 +16,88 @@ object ImageUtils {
     private const val MAX_DIM_PX = 768
     private const val MAX_BASE64_CHARS = 320_000
 
-    suspend fun encodeUriToJpegBase64(context: Context, uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun encodeUriToJpegBase64(
+        context: Context,
+        uri: Uri,
+        maxDimPx: Int = MAX_DIM_PX,
+        maxBase64Chars: Int = MAX_BASE64_CHARS
+    ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val resolver = context.applicationContext.contentResolver
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, bounds)
-            } ?: return@withContext Result.failure(IllegalArgumentException("Cannot open image"))
-
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                return@withContext Result.failure(IllegalArgumentException("Invalid image format"))
-            }
-
-            var inSampleSize = 1
-            while ((bounds.outWidth / inSampleSize) > MAX_DIM_PX * 2 ||
-                (bounds.outHeight / inSampleSize) > MAX_DIM_PX * 2
-            ) {
-                inSampleSize *= 2
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply {
-                this.inSampleSize = inSampleSize
-                inPreferredConfig = Bitmap.Config.RGB_565
-            }
-            val decoded = resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return@withContext Result.failure(IllegalArgumentException("Failed to decode image"))
-
-            val scaled = scaleDownIfNeeded(decoded, MAX_DIM_PX)
-            if (scaled !== decoded) {
-                decoded.recycle()
-            }
-
-            var quality = 60
-            var base64 = ""
-            while (quality >= 25) {
-                val out = ByteArrayOutputStream()
-                scaled.compress(Bitmap.CompressFormat.JPEG, quality, out)
-                val bytes = out.toByteArray()
-                val candidate = Base64.encodeToString(bytes, Base64.NO_WRAP)
-                if (candidate.length <= MAX_BASE64_CHARS) {
-                    base64 = candidate
-                    break
+            val decodedBitmap: Bitmap = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                runCatching {
+                    val source = android.graphics.ImageDecoder.createSource(resolver, uri)
+                    android.graphics.ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                        decoder.isMutableRequired = false
+                        val size = info.size
+                        val maxSide = maxOf(size.width, size.height)
+                        if (maxSide > maxDimPx) {
+                            val ratio = maxDimPx.toFloat() / maxSide.toFloat()
+                            decoder.setTargetSize(
+                                (size.width * ratio).toInt().coerceAtLeast(1),
+                                (size.height * ratio).toInt().coerceAtLeast(1)
+                            )
+                        }
+                    }.copy(Bitmap.Config.ARGB_8888, false)
+                }.getOrNull()
+            } else {
+                null
+            } ?: run {
+                val rawBytes = resolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: return@withContext Result.failure(IllegalArgumentException("Cannot open image"))
+                if (rawBytes.isEmpty()) {
+                    return@withContext Result.failure(IllegalArgumentException("Empty image file"))
                 }
-                quality -= 12
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, bounds)
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                    return@withContext Result.failure(IllegalArgumentException("Unsupported image format"))
+                }
+                var inSampleSize = 1
+                while ((bounds.outWidth / inSampleSize) > maxDimPx * 2 ||
+                    (bounds.outHeight / inSampleSize) > maxDimPx * 2
+                ) {
+                    inSampleSize *= 2
+                }
+                val decodeOpts = BitmapFactory.Options().apply {
+                    this.inSampleSize = inSampleSize
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size, decodeOpts)
+                    ?: return@withContext Result.failure(IllegalArgumentException("Failed to decode image"))
             }
-            scaled.recycle()
+
+            var current = scaleDownIfNeeded(decodedBitmap, maxDimPx)
+            if (current !== decodedBitmap) {
+                decodedBitmap.recycle()
+            }
+
+            var base64 = ""
+            var attemptDim = maxDimPx
+            while (base64.isBlank() && attemptDim >= 256) {
+                var quality = 72
+                while (quality >= 20) {
+                    val out = ByteArrayOutputStream()
+                    current.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                    val candidate = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                    if (candidate.length <= maxBase64Chars) {
+                        base64 = candidate
+                        break
+                    }
+                    quality -= 14
+                }
+                if (base64.isBlank()) {
+                    attemptDim = (attemptDim * 3) / 4
+                    val smaller = scaleDownIfNeeded(current, attemptDim)
+                    if (smaller !== current) {
+                        current.recycle()
+                        current = smaller
+                    } else {
+                        break
+                    }
+                }
+            }
+            current.recycle()
 
             if (base64.isBlank()) {
                 Result.failure(IllegalStateException("Image is too large even after compression"))

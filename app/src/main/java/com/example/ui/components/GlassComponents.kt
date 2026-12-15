@@ -316,22 +316,16 @@ fun FloatingGlassNavBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Floating Frosted Bottom Pill with Smooth Sliding Selection Indicator
+        // Clean iOS-style Frosted Bottom Pill with Smooth Spring Selection Indicator (zero drop shadow)
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .shadow(
-                    elevation = if (palette.isDark) 0.dp else 10.dp,
-                    shape = RoundedCornerShape(32.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.08f),
-                    spotColor = Color.Black.copy(alpha = 0.08f)
-                )
-                .clip(RoundedCornerShape(32.dp))
+                .clip(RoundedCornerShape(30.dp))
                 .background(palette.navBarFill)
                 .border(
                     width = 0.75.dp,
                     color = palette.borderBright,
-                    shape = RoundedCornerShape(32.dp)
+                    shape = RoundedCornerShape(30.dp)
                 )
                 .padding(horizontal = 6.dp, vertical = 5.dp)
         ) {
@@ -342,8 +336,8 @@ fun FloatingGlassNavBar(
                 val indicatorOffset by animateDpAsState(
                     targetValue = slotWidth * selectedIndex,
                     animationSpec = spring(
-                        dampingRatio = 0.78f,
-                        stiffness = 380f
+                        dampingRatio = 0.82f,
+                        stiffness = 430f
                     ),
                     label = "sliding_tab_offset"
                 )
@@ -351,8 +345,8 @@ fun FloatingGlassNavBar(
                     modifier = Modifier
                         .offset(x = indicatorOffset)
                         .width(slotWidth)
-                        .height(52.dp)
-                        .clip(RoundedCornerShape(26.dp))
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(25.dp))
                         .background(palette.navBarIndicator)
                 )
             }
@@ -366,20 +360,20 @@ fun FloatingGlassNavBar(
                     val selected = currentRoute == tab.route
                     val tint by animateColorAsState(
                         targetValue = if (selected) palette.textPrimary else palette.textSecondary,
-                        animationSpec = spring(),
+                        animationSpec = spring(stiffness = 430f),
                         label = "tab_tint"
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 0.96f,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = 420f),
+                        targetValue = if (selected) 1.06f else 0.96f,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
                         label = "tab_scale"
                     )
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(52.dp)
+                            .height(50.dp)
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(26.dp))
+                            .clip(RoundedCornerShape(25.dp))
                             .clickable { onTabSelected(tab) }
                             .testTag("nav_${tab.route}"),
                         contentAlignment = Alignment.Center
@@ -410,34 +404,28 @@ fun FloatingGlassNavBar(
             }
         }
 
-        // Detached Circular Store Button on trailing edge
+        // Detached Circular Store Button on trailing edge (zero drop shadow)
         val storeBorderColor by animateColorAsState(
             targetValue = if (isStoreSelected) palette.accentBlue.copy(alpha = 0.75f) else palette.borderBright,
-            animationSpec = spring(),
+            animationSpec = spring(stiffness = 420f),
             label = "store_btn_border"
         )
         val storeBgColor by animateColorAsState(
             targetValue = if (isStoreSelected) {
-                palette.accentBlue.copy(alpha = if (palette.isDark) 0.28f else 0.16f)
+                palette.accentBlue.copy(alpha = if (palette.isDark) 0.26f else 0.14f)
             } else {
                 palette.navBarFill
             },
-            animationSpec = spring(),
+            animationSpec = spring(stiffness = 420f),
             label = "store_btn_bg"
         )
         Box(
             modifier = Modifier
-                .size(56.dp)
-                .shadow(
-                    elevation = if (palette.isDark) 0.dp else 10.dp,
-                    shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = 0.08f),
-                    spotColor = Color.Black.copy(alpha = 0.08f)
-                )
+                .size(54.dp)
                 .clip(CircleShape)
                 .background(storeBgColor)
                 .border(
-                    width = 0.9.dp,
+                    width = 0.8.dp,
                     color = storeBorderColor,
                     shape = CircleShape
                 )
@@ -450,7 +438,7 @@ fun FloatingGlassNavBar(
                     imageVector = Icons.Rounded.Storefront,
                     contentDescription = storeLabel,
                     tint = if (isStoreSelected) palette.accentBlue else palette.textPrimary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(23.dp)
                 )
                 if (unreadDeveloperCount > 0) {
                     Box(

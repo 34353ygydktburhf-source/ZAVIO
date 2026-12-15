@@ -1,11 +1,6 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,6 +22,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -37,23 +33,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.BugReport
-import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ExpandLess
-import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Key
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.ShoppingBag
-import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -81,10 +75,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
@@ -114,12 +108,11 @@ import com.example.ui.theme.NeonRose
 import com.example.ui.theme.SunsetAmber
 import com.example.ui.theme.ZavioTheme
 import com.example.ui.viewmodel.DataState
-import com.example.util.DeviceAnalyzer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StoreAndSupportScreen(
-    developerConfig: DeveloperConfig?,
+    @Suppress("UNUSED_PARAMETER") developerConfig: DeveloperConfig?,
     storeItemsState: DataState<List<StoreItem>>,
     allGames: List<GameDossier> = GlobalGamesCatalog.games,
     isDeveloper: Boolean,
@@ -137,543 +130,323 @@ fun StoreAndSupportScreen(
     ) -> Unit,
     onDeleteStoreItem: (String) -> Unit,
     onPlaceOrder: (StoreItem, String) -> Unit,
+    onGetSavedRechargeData: (String) -> String = { "" },
     onOpenMySupportChats: () -> Unit,
-    onOpenNewTicket: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenNewTicket: () -> Unit,
     onOpenDeveloperInbox: () -> Unit,
     onOpenDeveloperSettings: () -> Unit
 ) {
-    val context = LocalContext.current
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
-    val devName = developerConfig.resolvedDeveloperName(strings.isArabic)
-    val storeTitle = developerConfig.resolvedStoreTitle()
-    val storeSubtitle = developerConfig.resolvedStoreSubtitle()
-    val whatsapp = developerConfig.resolvedWhatsappNumber()
-    val facebookUrl = developerConfig.resolvedFacebookUrl()
-    val instagramUrl = developerConfig.resolvedInstagramUrl()
-    val instapayUrl = developerConfig.resolvedInstapayUrl()
 
     var selectedCategory by remember { mutableStateOf<String?>(null) }
+    var selectedGameTitle by remember { mutableStateOf<String?>(null) }
     var editingOffer by remember { mutableStateOf<StoreItem?>(null) }
     var showAddOfferSheet by remember { mutableStateOf(false) }
     var orderingItem by remember { mutableStateOf<StoreItem?>(null) }
-    var devCardExpanded by remember { mutableStateOf(false) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 118.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        // 1. Clean Store Header
-        item {
-            GlassPageHeader(
-                title = storeTitle,
-                subtitle = strings.inAppStoreSubtitle,
-                trailingContent = {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = palette.surfaceElevated,
-                            border = BorderStroke(0.75.dp, palette.borderDim),
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("my_support_chats_button")
-                        ) {
-                            IconButton(onClick = onOpenMySupportChats) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Forum,
-                                    contentDescription = strings.supportTicketsTitle,
-                                    tint = ElectricCyan
-                                )
-                            }
-                        }
+    val storeItems = (storeItemsState as? DataState.Success)?.data.orEmpty()
+    val rechargeGameEntries = remember(storeItems, allGames) {
+        val defaultTopUpTitles = listOf(
+            "PUBG Mobile",
+            "Free Fire",
+            "Valorant",
+            "Call of Duty: Mobile",
+            "Genshin Impact",
+            "Mobile Legends: Bang Bang",
+            "EA Sports FC Mobile",
+            "Roblox"
+        )
+        val seenNorm = mutableSetOf<String>()
+        val entries = mutableListOf<Pair<String, GameDossier?>>()
+        storeItems.map { it.gameTitle.trim() }.filter { it.isNotBlank() }.forEach { title ->
+            val key = title.lowercase()
+            if (seenNorm.add(key)) {
+                entries += title to matchGameForStoreItem(title, allGames)
+            }
+        }
+        defaultTopUpTitles.forEach { title ->
+            val key = title.lowercase()
+            val alreadyCovered = seenNorm.any { it.contains(key) || key.contains(it) }
+            if (!alreadyCovered && seenNorm.add(key)) {
+                entries += title to matchGameForStoreItem(title, allGames)
+            }
+        }
+        entries
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(bottom = 140.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // 1. Clean Store Header ("المتجر" / "Store" only — no Alord Store banner)
+            item {
+                GlassPageHeader(
+                    title = strings.inAppStoreTitle,
+                    subtitle = strings.inAppStoreSubtitle,
+                    trailingContent = {
                         if (isDeveloper) {
-                            Surface(
-                                shape = CircleShape,
-                                color = EmeraldPulse.copy(alpha = 0.16f),
-                                border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("add_store_offer_button")
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                IconButton(
-                                    onClick = {
-                                        editingOffer = null
-                                        showAddOfferSheet = true
-                                    }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = SunsetAmber.copy(alpha = 0.14f),
+                                    border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("store_header_dev_inbox_button")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = strings.addStoreOffer,
-                                        tint = EmeraldPulse
-                                    )
+                                    IconButton(onClick = onOpenDeveloperInbox) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Inbox,
+                                            contentDescription = strings.openDeveloperInbox,
+                                            tint = SunsetAmber
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = EmeraldPulse.copy(alpha = 0.16f),
+                                    border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("add_store_offer_button")
+                                ) {
+                                    IconButton(
+                                        onClick = {
+                                            editingOffer = null
+                                            showAddOfferSheet = true
+                                        }
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = strings.addStoreOffer,
+                                            tint = EmeraldPulse
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            )
-        }
-
-        // 2. Editorial Storefront Hero Banner (keeps crisp light overlay text over dark promo art)
-        item {
-            Box(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth()
-                    .height(176.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .border(0.75.dp, palette.borderDim, RoundedCornerShape(24.dp))
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_store_promo),
-                    contentDescription = storeTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
                 )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0x4D09090C),
-                                    Color(0xD909090C),
-                                    Color(0xF50E1018)
-                                )
-                            )
-                        )
-                )
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .border(
-                                    1.2.dp,
-                                    Brush.linearGradient(listOf(EmeraldPulse, ElectricCyan)),
-                                    CircleShape
-                                )
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_developer_avatar),
-                                contentDescription = devName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scale(1.08f)
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Text(
-                                    text = devName,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.Verified,
-                                    contentDescription = strings.accountRoleDeveloper,
-                                    tint = ElectricCyan,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                            Text(
-                                text = strings.developerProfileTitle,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color(0xFFD1D5DB)
-                            )
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = EmeraldPulse.copy(alpha = 0.24f),
-                            border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.5f))
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Storefront,
-                                    contentDescription = null,
-                                    tint = EmeraldPulse,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = strings.tabStoreSupport,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(
-                                text = storeTitle,
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = storeSubtitle,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = Color(0xFFD1D5DB),
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Spacer(Modifier.width(10.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = ElectricCyan,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable(onClick = onOpenNewTicket)
-                                .testTag("new_support_ticket_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Chat,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                                Text(
-                                    text = if (strings.isArabic) "تواصل" else "Support",
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // 3. Category Filter Strip
-        item {
-            val categories = listOf(
-                null to strings.filterAll,
-                "TOP_UP" to strings.storeCatTopUp,
-                "GAME_ACCOUNT" to strings.storeCatAccount,
-                "GIFT_CARD" to strings.storeCatGiftCard,
-                "SERVICE" to strings.storeCatService
-            )
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(categories, key = { it.first ?: "ALL" }) { (code, label) ->
-                    StoreFilterChip(
-                        label = label,
-                        selected = selectedCategory == code,
-                        onClick = { selectedCategory = code }
-                    )
-                }
-            }
-        }
-
-        // 4. Offers Feed
-        when (storeItemsState) {
-            is DataState.Loading -> {
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(28.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(color = EmeraldPulse)
-                    }
-                }
             }
 
-            is DataState.Error -> {
-                item {
+            // 2. Scrollable Recharge Game Icons Strip (fills freed top space cleanly)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = storeItemsState.message,
-                        color = NeonRose,
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = strings.rechargeGamesHeader,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textPrimary,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        item(key = "recharge_all") {
+                            RechargeGameIconTile(
+                                label = strings.filterAll,
+                                game = null,
+                                selected = selectedGameTitle == null,
+                                onClick = { selectedGameTitle = null }
+                            )
+                        }
+                        items(rechargeGameEntries, key = { it.first.lowercase() }) { (title, matched) ->
+                            val isSelected = selectedGameTitle?.equals(title, ignoreCase = true) == true
+                            val displayName = if (strings.isArabic && matched != null) {
+                                matched.titleAr
+                            } else {
+                                matched?.title ?: title
+                            }
+                            RechargeGameIconTile(
+                                label = displayName,
+                                game = matched,
+                                selected = isSelected,
+                                onClick = {
+                                    selectedGameTitle = if (isSelected) null else title
+                                }
+                            )
+                        }
+                    }
                 }
             }
 
-            is DataState.Success -> {
-                val filtered = if (selectedCategory == null) {
-                    storeItemsState.data
-                } else {
-                    storeItemsState.data.filter { it.category == selectedCategory }
+            // 3. Category Filter Strip (includes Clubs & Passes)
+            item {
+                val categories = listOf(
+                    null to strings.filterAll,
+                    "TOP_UP" to strings.storeCatTopUp,
+                    "CLUB" to strings.storeCatClub,
+                    "GAME_ACCOUNT" to strings.storeCatAccount,
+                    "GIFT_CARD" to strings.storeCatGiftCard,
+                    "SERVICE" to strings.storeCatService
+                )
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(categories, key = { it.first ?: "ALL" }) { (code, label) ->
+                        StoreFilterChip(
+                            label = label,
+                            selected = selectedCategory == code,
+                            onClick = { selectedCategory = code }
+                        )
+                    }
+                }
+            }
+
+            // 4. Offers Feed
+            when (storeItemsState) {
+                is DataState.Loading -> {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(28.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = EmeraldPulse)
+                        }
+                    }
                 }
 
-                if (filtered.isEmpty()) {
+                is DataState.Error -> {
                     item {
+                        Text(
+                            text = storeItemsState.message,
+                            color = NeonRose,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+                }
+
+                is DataState.Success -> {
+                    val filtered = storeItemsState.data.filter { item ->
+                        val catMatch = selectedCategory == null || item.category == selectedCategory
+                        val gameFilter = selectedGameTitle
+                        val gameMatch = gameFilter == null ||
+                            item.gameTitle.equals(gameFilter, ignoreCase = true) ||
+                            item.gameTitle.contains(gameFilter, ignoreCase = true) ||
+                            gameFilter.contains(item.gameTitle, ignoreCase = true)
+                        catMatch && gameMatch
+                    }
+
+                    if (filtered.isEmpty()) {
+                        item {
+                            Surface(
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .fillMaxWidth(),
+                                shape = RoundedCornerShape(22.dp),
+                                color = palette.surfaceCard,
+                                border = BorderStroke(0.75.dp, palette.borderDim)
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(24.dp)
+                                ) {
+                                    ZavioMoodMascot(
+                                        mood = ZavioMood.QUIET_FLAME,
+                                        size = 56.dp
+                                    )
+                                    Text(
+                                        text = if (selectedCategory != null || selectedGameTitle != null) {
+                                            strings.emptyFilterTitle
+                                        } else {
+                                            strings.noStoreOffersYet
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = palette.textSecondary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    if (selectedCategory != null || selectedGameTitle != null) {
+                                        GlassPrimaryButton(
+                                            text = strings.resetFilterBtn,
+                                            accentGradient = listOf(ElectricCyan, ElectricCyan),
+                                            onClick = {
+                                                selectedCategory = null
+                                                selectedGameTitle = null
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                    if (isDeveloper) {
+                                        GlassPrimaryButton(
+                                            text = strings.addStoreOffer,
+                                            icon = Icons.Rounded.Add,
+                                            accentGradient = listOf(EmeraldPulse, EmeraldPulse),
+                                            onClick = {
+                                                editingOffer = null
+                                                showAddOfferSheet = true
+                                            },
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        items(filtered, key = { it.id }) { item ->
+                            val matchedGame = remember(item.gameTitle, allGames) {
+                                matchGameForStoreItem(item.gameTitle, allGames)
+                            }
+                            StoreOfferCard(
+                                item = item,
+                                matchedGame = matchedGame,
+                                isDeveloper = isDeveloper,
+                                onOrderClick = { orderingItem = item },
+                                onEditClick = {
+                                    editingOffer = item
+                                    showAddOfferSheet = true
+                                },
+                                onDeleteClick = { onDeleteStoreItem(item.id) },
+                                modifier = Modifier
+                                    .padding(horizontal = 16.dp)
+                                    .animateItem()
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 5. Developer Admin Console (Developer Only — NOT shown to regular players)
+            if (isDeveloper) {
+                item {
+                    Column(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = strings.welcomeDevBadge,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = SunsetAmber,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
                         Surface(
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .fillMaxWidth(),
                             shape = RoundedCornerShape(22.dp),
                             color = palette.surfaceCard,
                             border = BorderStroke(0.75.dp, palette.borderDim)
                         ) {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(24.dp)
-                            ) {
-                                ZavioMoodMascot(
-                                    mood = ZavioMood.QUIET_FLAME,
-                                    size = 56.dp
-                                )
-                                Text(
-                                    text = strings.noStoreOffersYet,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textSecondary
-                                )
-                                if (isDeveloper) {
-                                    GlassPrimaryButton(
-                                        text = strings.addStoreOffer,
-                                        icon = Icons.Rounded.Add,
-                                        accentGradient = listOf(EmeraldPulse, EmeraldPulse),
-                                        onClick = {
-                                            editingOffer = null
-                                            showAddOfferSheet = true
-                                        },
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    items(filtered, key = { it.id }) { item ->
-                        val matchedGame = remember(item.gameTitle, allGames) {
-                            matchGameForStoreItem(item.gameTitle, allGames)
-                        }
-                        StoreOfferCard(
-                            item = item,
-                            matchedGame = matchedGame,
-                            isDeveloper = isDeveloper,
-                            onOrderClick = { orderingItem = item },
-                            onEditClick = {
-                                editingOffer = item
-                                showAddOfferSheet = true
-                            },
-                            onDeleteClick = { onDeleteStoreItem(item.id) },
-                            modifier = Modifier
-                                .padding(horizontal = 16.dp)
-                                .animateItem()
-                        )
-                    }
-                }
-            }
-        }
-
-        // 5. Developer Console (Developer Only)
-        if (isDeveloper) {
-            item {
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 16.dp)
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = strings.welcomeDevBadge,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = SunsetAmber,
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-                    Surface(
-                        shape = RoundedCornerShape(22.dp),
-                        color = palette.surfaceCard,
-                        border = BorderStroke(0.75.dp, palette.borderDim)
-                    ) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            StoreGroupedActionRow(
-                                icon = Icons.Rounded.Inbox,
-                                iconTint = SunsetAmber,
-                                title = strings.openDeveloperInbox,
-                                badgeText = if (unreadInboxCount > 0) unreadInboxCount.toString() else null,
-                                badgeColor = SunsetAmber,
-                                onClick = onOpenDeveloperInbox,
-                                modifier = Modifier.testTag("open_developer_inbox_button")
-                            )
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 54.dp),
-                                thickness = 0.5.dp,
-                                color = palette.borderDim
-                            )
-                            StoreGroupedActionRow(
-                                icon = Icons.Rounded.Add,
-                                iconTint = EmeraldPulse,
-                                title = strings.addStoreOffer,
-                                badgeText = "+",
-                                badgeColor = EmeraldPulse,
-                                onClick = {
-                                    editingOffer = null
-                                    showAddOfferSheet = true
-                                }
-                            )
-                            HorizontalDivider(
-                                modifier = Modifier.padding(start = 54.dp),
-                                thickness = 0.5.dp,
-                                color = palette.borderDim
-                            )
-                            StoreGroupedActionRow(
-                                icon = Icons.Rounded.Edit,
-                                iconTint = ElectricCyan,
-                                title = strings.editDeveloperStore,
-                                onClick = onOpenDeveloperSettings
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 6. Collapsible Official Developer Card (Banner + Avatar + Name ONLY until clicked)
-        item {
-            Column(
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = palette.surfaceCard,
-                    border = BorderStroke(0.75.dp, palette.borderDim)
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(98.dp)
-                                .clickable { devCardExpanded = !devCardExpanded }
-                                .testTag("store_dev_collapsible_header")
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_dev_banner),
-                                contentDescription = devName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            listOf(
-                                                Color(0xDA0A0C14),
-                                                Color(0x9E0A0C14),
-                                                Color(0xCC0A0C14)
-                                            )
-                                        )
-                                    )
-                            )
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(horizontal = 16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(52.dp)
-                                        .clip(CircleShape)
-                                        .border(
-                                            1.8.dp,
-                                            Brush.linearGradient(listOf(SunsetAmber, NeonRose, CyberViolet)),
-                                            CircleShape
-                                        )
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_developer_avatar),
-                                        contentDescription = devName,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .scale(1.08f)
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier.weight(1f),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = devName,
-                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Icon(
-                                        imageVector = Icons.Rounded.Verified,
-                                        contentDescription = strings.accountRoleDeveloper,
-                                        tint = ElectricCyan,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-
-                                Icon(
-                                    imageVector = if (devCardExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(
-                            visible = devCardExpanded,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut()
-                        ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
                                 StoreGroupedActionRow(
-                                    icon = Icons.Rounded.BugReport,
-                                    iconTint = ElectricCyan,
-                                    title = strings.messageDeveloperInApp,
-                                    onClick = onOpenNewTicket
+                                    icon = Icons.Rounded.Inbox,
+                                    iconTint = SunsetAmber,
+                                    title = strings.openDeveloperInbox,
+                                    badgeText = if (unreadInboxCount > 0) unreadInboxCount.toString() else null,
+                                    badgeColor = SunsetAmber,
+                                    onClick = onOpenDeveloperInbox,
+                                    modifier = Modifier.testTag("open_developer_inbox_button")
                                 )
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = 54.dp),
@@ -681,29 +454,15 @@ fun StoreAndSupportScreen(
                                     color = palette.borderDim
                                 )
                                 StoreGroupedActionRow(
-                                    icon = Icons.Rounded.Forum,
-                                    iconTint = ElectricCyan,
-                                    title = strings.supportTicketsTitle,
-                                    onClick = onOpenMySupportChats
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 54.dp),
-                                    thickness = 0.5.dp,
-                                    color = palette.borderDim
-                                )
-                                StoreGroupedActionRow(
-                                    icon = Icons.Rounded.Chat,
+                                    icon = Icons.Rounded.Add,
                                     iconTint = EmeraldPulse,
-                                    title = strings.chatOnWhatsapp,
+                                    title = strings.addStoreOffer,
+                                    badgeText = "+",
+                                    badgeColor = EmeraldPulse,
                                     onClick = {
-                                        val prefill = if (strings.isArabic) {
-                                            "مرحباً، أتواصل معك من تطبيق زافيو (ZAVIO) بخصوص:"
-                                        } else {
-                                            "Hello! Reaching out from ZAVIO regarding:"
-                                        }
-                                        DeviceAnalyzer.openWhatsAppChat(context, whatsapp, prefill)
-                                    },
-                                    modifier = Modifier.testTag("whatsapp_chat_button")
+                                        editingOffer = null
+                                        showAddOfferSheet = true
+                                    }
                                 )
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = 54.dp),
@@ -711,42 +470,49 @@ fun StoreAndSupportScreen(
                                     color = palette.borderDim
                                 )
                                 StoreGroupedActionRow(
-                                    icon = Icons.Rounded.Public,
-                                    iconTint = Color(0xFF4C8DFF),
-                                    title = strings.facebookLabel,
-                                    onClick = { DeviceAnalyzer.openExternalUrl(context, facebookUrl) },
-                                    modifier = Modifier.testTag("facebook_link_button")
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 54.dp),
-                                    thickness = 0.5.dp,
-                                    color = palette.borderDim
-                                )
-                                StoreGroupedActionRow(
-                                    icon = Icons.Rounded.CameraAlt,
-                                    iconTint = NeonRose,
-                                    title = strings.instagramLabel,
-                                    onClick = { DeviceAnalyzer.openExternalUrl(context, instagramUrl) },
-                                    modifier = Modifier.testTag("instagram_link_button")
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 54.dp),
-                                    thickness = 0.5.dp,
-                                    color = palette.borderDim
-                                )
-                                StoreGroupedActionRow(
-                                    icon = Icons.Rounded.Favorite,
-                                    iconTint = CyberViolet,
-                                    title = strings.supportViaInstapay,
-                                    badgeText = "InstaPay",
-                                    badgeColor = CyberViolet,
-                                    onClick = { DeviceAnalyzer.openExternalUrl(context, instapayUrl) },
-                                    modifier = Modifier.testTag("instapay_support_button")
+                                    icon = Icons.Rounded.Edit,
+                                    iconTint = ElectricCyan,
+                                    title = strings.editDeveloperStore,
+                                    onClick = onOpenDeveloperSettings
                                 )
                             }
                         }
                     }
                 }
+            }
+        }
+
+        // Compact Floating Side Pill for Owner Chat ("محادثات مع المالك")
+        Surface(
+            shape = CircleShape,
+            color = palette.surfaceFrosted,
+            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.55f)),
+            shadowElevation = 6.dp,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 14.dp, bottom = 104.dp)
+                .minimumInteractiveComponentSize()
+                .clip(CircleShape)
+                .clickable(onClick = onOpenMySupportChats)
+                .testTag("store_owner_chat_floating_button")
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Forum,
+                    contentDescription = strings.ownerChatChip,
+                    tint = ElectricCyan,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = strings.ownerChatChip,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = palette.textPrimary,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -765,14 +531,75 @@ fun StoreAndSupportScreen(
 
     val itemToOrder = orderingItem
     if (itemToOrder != null) {
+        val savedRecharge = remember(itemToOrder.id, itemToOrder.gameTitle) {
+            onGetSavedRechargeData(itemToOrder.gameTitle)
+        }
         StoreOrderConfirmSheet(
             item = itemToOrder,
+            savedRechargeData = savedRecharge,
             onDismiss = { orderingItem = null },
             onConfirm = { playerIdOrNote ->
                 val target = itemToOrder
                 orderingItem = null
                 onPlaceOrder(target, playerIdOrNote)
             }
+        )
+    }
+}
+
+@Composable
+private fun RechargeGameIconTile(
+    label: String,
+    game: GameDossier?,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val palette = ZavioTheme.colors
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) EmeraldPulse else palette.borderDim,
+        label = "recharge_tile_border"
+    )
+    Column(
+        modifier = Modifier
+            .width(72.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = if (selected) EmeraldPulse.copy(alpha = 0.16f) else palette.surfaceCard,
+            border = BorderStroke(if (selected) 1.6.dp else 0.75.dp, borderColor),
+            modifier = Modifier.size(52.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                if (game != null) {
+                    GameIconImage(
+                        game = game,
+                        size = 48.dp,
+                        shape = RoundedCornerShape(14.dp)
+                    )
+                } else {
+                    Icon(
+                        imageVector = if (selected) Icons.Rounded.Apps else Icons.Rounded.SportsEsports,
+                        contentDescription = label,
+                        tint = if (selected) EmeraldPulse else ElectricCyan,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+            }
+        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+            ),
+            color = if (selected) EmeraldPulse else palette.textSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
         )
     }
 }
@@ -824,6 +651,7 @@ private fun StoreOfferCard(
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
     val (catLabel, catIcon, catColor) = when (item.category) {
+        "CLUB" -> Triple(strings.storeCatClub, Icons.Rounded.WorkspacePremium, SunsetAmber)
         "GAME_ACCOUNT" -> Triple(strings.storeCatAccount, Icons.Rounded.Key, CyberViolet)
         "GIFT_CARD" -> Triple(strings.storeCatGiftCard, Icons.Rounded.CardGiftcard, SunsetAmber)
         "SERVICE" -> Triple(strings.storeCatService, Icons.Rounded.Bolt, ElectricCyan)
@@ -1135,6 +963,7 @@ private fun StoreOfferEditorSheet(
             ) {
                 listOf(
                     "TOP_UP" to strings.storeCatTopUp,
+                    "CLUB" to strings.storeCatClub,
                     "GAME_ACCOUNT" to strings.storeCatAccount,
                     "GIFT_CARD" to strings.storeCatGiftCard,
                     "SERVICE" to strings.storeCatService
@@ -1225,12 +1054,14 @@ private fun StoreOfferEditorSheet(
 @Composable
 private fun StoreOrderConfirmSheet(
     item: StoreItem,
+    savedRechargeData: String = "",
     onDismiss: () -> Unit,
     onConfirm: (String) -> Unit
 ) {
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
     var playerIdNote by remember { mutableStateOf("") }
+    val trimmedSaved = savedRechargeData.trim()
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1256,6 +1087,72 @@ private fun StoreOrderConfirmSheet(
                 style = MaterialTheme.typography.titleMedium,
                 color = EmeraldPulse
             )
+            if (trimmedSaved.isNotEmpty() && playerIdNote != trimmedSaved) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = ElectricCyan.copy(alpha = 0.12f),
+                    border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.4f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.History,
+                            contentDescription = null,
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = strings.useSavedRechargePrompt,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = trimmedSaved,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = ElectricCyan,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = ElectricCyan,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { playerIdNote = trimmedSaved }
+                                .testTag("use_saved_recharge_button")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = strings.useSavedBtn,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+                }
+            }
             OutlinedTextField(
                 value = playerIdNote,
                 onValueChange = { playerIdNote = it },

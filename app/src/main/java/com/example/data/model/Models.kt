@@ -16,6 +16,23 @@ object DeveloperDefaults {
     const val FACEBOOK_URL = "https://www.facebook.com/share/p/1U38UkuyTM/"
     const val INSTAGRAM_URL = "https://www.instagram.com/alord_store0?knvt=bnAzc2NyNXpleGN0"
     const val INSTAPAY_URL = "https://ipn.eg/S/abdullahmustafasaab/instapay/3rCqDi"
+
+    val VERIFIED_DEVELOPER_EMAILS = setOf(
+        "34353ygydk@gmail.com",
+        "abdullahmustafasaab@gmail.com"
+    )
+}
+
+fun isAuthorizedDeveloperEmail(
+    email: String?,
+    isEmailVerified: Boolean,
+    configDeveloperEmail: String? = null
+): Boolean {
+    val normalized = email?.trim()?.lowercase().orEmpty()
+    if (normalized.isEmpty()) return false
+    if (isEmailVerified && normalized in DeveloperDefaults.VERIFIED_DEVELOPER_EMAILS) return true
+    val configured = configDeveloperEmail?.trim()?.lowercase().orEmpty()
+    return isEmailVerified && configured.isNotEmpty() && normalized == configured
 }
 
 fun DeveloperConfig?.resolvedDeveloperName(isArabic: Boolean = false): String {
@@ -50,6 +67,9 @@ fun DeveloperConfig?.resolvedInstapayUrl(): String =
 data class DeveloperConfig(
     @DocumentId val id: String = "",
     val developerUid: String = "",
+    val originalDeveloperUid: String = "",
+    val authorizedUids: List<String> = emptyList(),
+    val developerEmail: String = "",
     val developerName: String = "",
     val storeTitle: String = "",
     val storeSubtitle: String = "",
@@ -61,6 +81,11 @@ data class DeveloperConfig(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+fun DeveloperConfig?.isDeveloperUid(uid: String?): Boolean {
+    if (this == null || uid.isNullOrBlank()) return false
+    return developerUid == uid || originalDeveloperUid == uid || uid in authorizedUids
+}
 
 @Keep
 @IgnoreExtraProperties
@@ -172,13 +197,37 @@ data class SupportMessage(
 @IgnoreExtraProperties
 data class CommunityPost(
     @DocumentId val id: String = "",
+    val postSection: String = "ADMIN_POST", // ADMIN_POST, ACCOUNT_LISTING
     val userId: String = "",
     val authorName: String = "",
     val authorRole: String = "USER", // USER, DEVELOPER
     val gameId: String = "",
     val gameTitle: String = "",
-    val topic: String = "REVIEW", // REVIEW, TIPS, SQUAD, HIGHLIGHT
+    val gameIconUrl: String = "",
+    val title: String = "",
+    val topic: String = "REVIEW", // ANNOUNCEMENT, GUIDE, REVIEW, ACCOUNT_SALE
     val body: String = "",
+    val priceText: String = "",
+    val imageBase64: String = "",
+    val imagesBase64: List<String> = emptyList(),
+    val listingStatus: String = "AVAILABLE", // AVAILABLE, IN_ESCROW, SOLD
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+fun CommunityPost.resolvedImagesBase64(): List<String> =
+    imagesBase64.filter { it.isNotBlank() }.ifEmpty {
+        if (imageBase64.isNotBlank()) listOf(imageBase64) else emptyList()
+    }.take(3)
+
+@Keep
+@IgnoreExtraProperties
+data class SellerContactPrivate(
+    @DocumentId val id: String = "",
+    val sellerUid: String = "",
+    val whatsappNumber: String = "",
+    val facebookUrl: String = "",
+    val otherContact: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -201,6 +250,58 @@ data class CommunityComment(
     val authorName: String = "",
     val authorRole: String = "USER",
     val body: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class TradeChat(
+    @DocumentId val id: String = "",
+    val listingPostId: String = "",
+    val gameTitle: String = "",
+    val gameIconUrl: String = "",
+    val priceText: String = "",
+    val sellerUid: String = "",
+    val sellerName: String = "",
+    val buyerUid: String = "",
+    val buyerName: String = "",
+    val mediatorUid: String = "",
+    val mediatorStatus: String = "NONE", // NONE, REQUESTED, JOINED, CLOSED
+    val lastMessage: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class TradeMessage(
+    @DocumentId val id: String = "",
+    val chatId: String = "",
+    val buyerUid: String = "",
+    val sellerUid: String = "",
+    val senderUid: String = "",
+    val senderName: String = "",
+    val senderRole: String = "BUYER", // BUYER, SELLER, MEDIATOR
+    val body: String = "",
+    val messageType: String = "TEXT", // TEXT, SYSTEM
+    val containsSensitiveInfo: Boolean = false,
+    val piiStatus: String = "NONE", // NONE, HELD_FOR_MEDIATOR, APPROVED_BY_MEDIATOR
+    val approvedText: String = "",
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+)
+
+@Keep
+@IgnoreExtraProperties
+data class HeldPiiRecord(
+    @DocumentId val id: String = "",
+    val messageId: String = "",
+    val chatId: String = "",
+    val senderUid: String = "",
+    val buyerUid: String = "",
+    val sellerUid: String = "",
+    val rawText: String = "",
+    val detectedReason: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 

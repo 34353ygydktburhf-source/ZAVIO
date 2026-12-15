@@ -32,11 +32,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Paid
@@ -95,6 +95,7 @@ import com.example.ui.components.ZavioStatusCompanionPill
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
+import com.example.ui.theme.NeonRose
 import com.example.ui.theme.SunsetAmber
 import com.example.ui.theme.ZavioTheme
 import com.example.util.DeviceAnalyzer
@@ -237,14 +238,17 @@ fun GameDetailScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
                             shape = CircleShape,
-                            color = if (isSaved) EmeraldPulse.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.48f),
-                            modifier = Modifier.size(48.dp)
+                            color = if (isSaved) NeonRose.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.48f),
+                            border = if (isSaved) BorderStroke(1.dp, NeonRose.copy(alpha = 0.7f)) else null,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("top_favorite_button")
                         ) {
                             IconButton(onClick = onSaveGame) {
                                 Icon(
-                                    imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                                     contentDescription = if (isSaved) strings.savedInLibrary else strings.saveToLibrary,
-                                    tint = if (isSaved) EmeraldPulse else Color.White
+                                    tint = if (isSaved) NeonRose else Color.White
                                 )
                             }
                         }
@@ -458,9 +462,10 @@ fun GameDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ZavioActionCard(
-                        icon = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        icon = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
                         label = if (isSaved) strings.savedInLibrary else strings.wishlistBtn,
-                        tint = if (isSaved) EmeraldPulse else palette.textPrimary,
+                        tint = if (isSaved) NeonRose else palette.textPrimary,
+                        isActive = isSaved,
                         onClick = onSaveGame,
                         modifier = Modifier
                             .weight(1f)
@@ -992,254 +997,5 @@ fun GameDetailScreen(
                 Spacer(Modifier.height(10.dp))
             }
         }
-    }
-}
-
-@Composable
-private fun YoutubeCreatorAvatarChip(
-    name: String,
-    accent: Color,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    val palette = ZavioTheme.colors
-    val avatarColors = remember(name) {
-        val palettes = listOf(
-            listOf(Color(0xFFFF416C), Color(0xFFFF4B2B)),
-            listOf(Color(0xFF00B4DB), Color(0xFF0083B0)),
-            listOf(Color(0xFF8E2DE2), Color(0xFF4A00E0)),
-            listOf(Color(0xFF11998E), Color(0xFF38EF7D)),
-            listOf(Color(0xFFF7971E), Color(0xFFFFD200))
-        )
-        palettes[kotlin.math.abs(name.hashCode()) % palettes.size]
-    }
-    val initials = remember(name) {
-        name.trim().split(Regex("\\s+")).take(2)
-            .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-            .joinToString("")
-            .ifBlank { "YT" }
-    }
-
-    Surface(
-        shape = CircleShape,
-        color = palette.surfaceElevated,
-        border = BorderStroke(0.75.dp, palette.glassBorder),
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Box(modifier = Modifier.size(44.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(avatarColors))
-                        .border(1.5.dp, accent.copy(alpha = 0.65f), CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = initials,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = Color.White
-                    )
-                }
-                // Crisp YouTube Play Badge pinned to bottom-end
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .size(18.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFFFF0000))
-                        .border(1.5.dp, palette.surfaceElevated, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PlayArrow,
-                        contentDescription = subtitle,
-                        tint = Color.White,
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
-            }
-
-            Column {
-                Text(
-                    text = name,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.textPrimary,
-                    maxLines = 1
-                )
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFFF4E45)
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun DownloadSourceSheetRow(
-    icon: ImageVector,
-    title: String,
-    accent: Color,
-    openLabel: String,
-    onClick: () -> Unit
-) {
-    val palette = ZavioTheme.colors
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = palette.surfaceElevated,
-        border = BorderStroke(0.75.dp, palette.glassBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = accent.copy(alpha = 0.14f),
-                modifier = Modifier.size(42.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(imageVector = icon, contentDescription = null, tint = accent)
-                }
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.textPrimary,
-                modifier = Modifier.weight(1f)
-            )
-            GlassPill(
-                text = openLabel,
-                icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                accentColor = accent,
-                selected = true
-            )
-        }
-    }
-}
-
-@Composable
-private fun PlatformSvgBadge(platform: GamePlatform) {
-    val palette = ZavioTheme.colors
-    val (resId, label, accent) = when (platform) {
-        GamePlatform.ANDROID -> Triple(R.drawable.ic_zavio_platform_android, "Android", EmeraldPulse)
-        GamePlatform.IOS -> Triple(R.drawable.ic_zavio_platform_ios, "iOS", ElectricCyan)
-        GamePlatform.PC -> Triple(R.drawable.ic_zavio_platform_pc, "PC", CyberViolet)
-        GamePlatform.CONSOLE -> Triple(R.drawable.ic_zavio_platform_console, "Console", SunsetAmber)
-    }
-    Surface(
-        shape = CircleShape,
-        color = accent.copy(alpha = 0.14f),
-        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.38f))
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                painter = painterResource(id = resId),
-                contentDescription = label,
-                tint = accent,
-                modifier = Modifier.size(13.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.textPrimary
-            )
-        }
-    }
-}
-
-@Composable
-private fun ZavioActionCard(
-    icon: ImageVector,
-    label: String,
-    tint: Color,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = ZavioTheme.colors
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = palette.surfaceElevated,
-        border = BorderStroke(0.75.dp, palette.glassBorder),
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick)
-    ) {
-        Column(
-            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = tint,
-                modifier = Modifier.size(22.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun MetricTile(
-    icon: ImageVector,
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    val palette = ZavioTheme.colors
-    Column(
-        modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = accent,
-                modifier = Modifier.size(16.dp)
-            )
-            Spacer(Modifier.width(6.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.textSecondary
-            )
-        }
-        Text(
-            text = value,
-            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-            color = palette.textPrimary
-        )
     }
 }

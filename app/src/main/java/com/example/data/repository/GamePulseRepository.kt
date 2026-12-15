@@ -9,11 +9,17 @@ import com.example.data.model.CommunityLike
 import com.example.data.model.CommunityPost
 import com.example.data.model.DeveloperConfig
 import com.example.data.model.GameDossier
+import com.example.data.model.HeldPiiRecord
 import com.example.data.model.SavedGame
+import com.example.data.model.SellerContactPrivate
 import com.example.data.model.StoreItem
 import com.example.data.model.SupportMessage
 import com.example.data.model.SupportThread
+import com.example.data.model.TradeChat
+import com.example.data.model.TradeMessage
 import com.example.data.model.UserProfile
+import com.example.data.model.isAuthorizedDeveloperEmail
+import com.example.util.ChatModerationHelper
 import com.google.firebase.Firebase
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.auth
@@ -21,10 +27,12 @@ import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.FirebaseFirestoreException
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.snapshots
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
@@ -82,9 +90,11 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    // Claim developer singleton if /app_config/developer does not exist yet!
-    // The VERY FIRST user to sign in automatically becomes the official developer.
+    // Claim developer singleton if /app_config/developer does not exist yet, OR authorize
+    // additional verified developer accounts in authorizedUids WITHOUT ever locking out originalDeveloperUid.
     suspend fun ensureDeveloperConfigAndClaimIfFirst(
+        userEmail: String,
+        isEmailVerified: Boolean,
         defaultDeveloperName: String,
         defaultStoreTitle: String,
         defaultStoreSubtitle: String,
@@ -95,16 +105,71 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         defaultInstapayUrl: String
     ): Result<Boolean> {
         val path = "app_config/developer"
+        val normalizedEmail = userEmail.trim().lowercase().take(160)
         return try {
             val uid = requireUserId()
             val docRef = db.collection("app_config").document("developer")
             val existing = docRef.get().await()
             if (existing.exists()) {
                 val devUid = existing.getString("developerUid").orEmpty()
-                return Result.success(devUid == uid)
+                val originalUid = existing.getString("originalDeveloperUid").orEmpty().ifBlank { devUid }
+                val rawAuthUids = (existing.get("authorizedUids") as? List<*>)
+                    ?.mapNotNull { it as? String }
+                    .orEmpty()
+                val mergedUids = (listOf(originalUid, devUid) + rawAuthUids)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(5)
+                val devEmail = existing.getString("developerEmail").orEmpty()
+                val isAlreadyRecognizedUid = uid == devUid || uid == originalUid || uid in mergedUids
+                val isAuthorizedEmail = isAuthorizedDeveloperEmail(
+                    email = normalizedEmail,
+                    isEmailVerified = isEmailVerified,
+                    configDeveloperEmail = devEmail
+                )
+
+                if (isAlreadyRecognizedUid) {
+                    val patch = mutableMapOf<String, Any>()
+                    if (existing.getString("originalDeveloperUid").isNullOrBlank() && originalUid.isNotBlank()) {
+                        patch["originalDeveloperUid"] = originalUid
+                    }
+                    if (rawAuthUids.isEmpty() || uid !in rawAuthUids) {
+                        patch["authorizedUids"] = (mergedUids + uid).distinct().take(20)
+                    }
+                    if (isAuthorizedEmail && devEmail.isBlank() && normalizedEmail.isNotBlank()) {
+                        patch["developerEmail"] = normalizedEmail
+                    }
+                    if (patch.isNotEmpty()) {
+                        patch["updatedAt"] = FieldValue.serverTimestamp()
+                        runCatching { docRef.update(patch).await() }
+                    }
+                    return Result.success(true)
+                }
+
+                if (isAuthorizedEmail) {
+                    val updatedAuthUids = (listOf(originalUid) + mergedUids + uid)
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                        .take(20)
+                    val claimMap = mutableMapOf<String, Any>(
+                        "developerUid" to uid,
+                        "originalDeveloperUid" to originalUid,
+                        "authorizedUids" to updatedAuthUids,
+                        "developerEmail" to normalizedEmail,
+                        "developerName" to (existing.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
+                        "whatsappNumber" to (existing.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: defaultWhatsapp.take(60)),
+                        "storeUrl" to (existing.getString("storeUrl") ?: defaultStoreUrl.take(500)),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    docRef.set(claimMap, SetOptions.merge()).await()
+                    return Result.success(true)
+                }
+                return Result.success(false)
             }
-            val payload = mapOf(
+            val payload = mutableMapOf<String, Any>(
                 "developerUid" to uid,
+                "originalDeveloperUid" to uid,
+                "authorizedUids" to listOf(uid),
                 "developerName" to defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" },
                 "storeTitle" to defaultStoreTitle.take(100),
                 "storeSubtitle" to defaultStoreSubtitle.take(200),
@@ -116,16 +181,51 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (normalizedEmail.isNotBlank()) {
+                payload["developerEmail"] = normalizedEmail
+            }
             docRef.set(payload).await()
             Result.success(true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            // If another user raced and claimed first, re-read safely
             try {
+                val uid = auth.currentUser?.uid
                 val snap = db.collection("app_config").document("developer").get().await()
-                if (snap.exists()) {
-                    return Result.success(snap.getString("developerUid") == auth.currentUser?.uid)
+                if (snap.exists() && uid != null) {
+                    val devUid = snap.getString("developerUid").orEmpty()
+                    val originalUid = snap.getString("originalDeveloperUid").orEmpty().ifBlank { devUid }
+                    val rawAuthUids = (snap.get("authorizedUids") as? List<*>)
+                        ?.mapNotNull { it as? String }
+                        .orEmpty()
+                    val devEmail = snap.getString("developerEmail").orEmpty()
+                    val isAuthorized = isAuthorizedDeveloperEmail(
+                        email = normalizedEmail,
+                        isEmailVerified = isEmailVerified,
+                        configDeveloperEmail = devEmail
+                    )
+                    if (uid == devUid || uid == originalUid || uid in rawAuthUids) return Result.success(true)
+                    if (isAuthorized) {
+                        val updatedAuthUids = (listOf(originalUid, devUid) + rawAuthUids + uid)
+                            .filter { it.isNotBlank() }
+                            .distinct()
+                            .take(20)
+                        db.collection("app_config").document("developer").set(
+                            mapOf(
+                                "developerUid" to uid,
+                                "originalDeveloperUid" to originalUid,
+                                "authorizedUids" to updatedAuthUids,
+                                "developerEmail" to normalizedEmail,
+                                "developerName" to (snap.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
+                                "whatsappNumber" to (snap.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: defaultWhatsapp.take(60)),
+                                "storeUrl" to (snap.getString("storeUrl") ?: defaultStoreUrl.take(500)),
+                                "updatedAt" to FieldValue.serverTimestamp()
+                            ),
+                            SetOptions.merge()
+                        ).await()
+                        return Result.success(true)
+                    }
+                    return Result.success(false)
                 }
             } catch (_: Exception) {}
             handleFirestoreError(e, OperationType.CREATE, path)
@@ -134,6 +234,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun updateDeveloperStoreConfig(
+        developerEmail: String = "",
         developerName: String,
         storeTitle: String,
         storeSubtitle: String,
@@ -145,22 +246,36 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
     ): Result<Unit> {
         val path = "app_config/developer"
         return try {
-            requireUserId()
+            val uid = requireUserId()
             require(developerName.trim().isNotEmpty()) { "Developer name required" }
             require(storeTitle.trim().isNotEmpty()) { "Store title required" }
-            db.collection("app_config").document("developer").update(
-                mapOf(
-                    "developerName" to developerName.trim().take(80),
-                    "storeTitle" to storeTitle.trim().take(100),
-                    "storeSubtitle" to storeSubtitle.trim().take(200),
-                    "storeUrl" to storeUrl.trim().take(500),
-                    "whatsappNumber" to whatsappNumber.trim().take(60),
-                    "facebookUrl" to facebookUrl.trim().take(500),
-                    "instagramUrl" to instagramUrl.trim().take(500),
-                    "instapayUrl" to instapayUrl.trim().take(500),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val docRef = db.collection("app_config").document("developer")
+            val existing = docRef.get().await()
+            val cleanEmail = developerEmail.trim().lowercase().take(160)
+            val originalUid = existing.getString("originalDeveloperUid").orEmpty()
+                .ifBlank { existing.getString("developerUid").orEmpty() }
+                .ifBlank { uid }
+            val rawAuthUids = (existing.get("authorizedUids") as? List<*>)
+                ?.mapNotNull { it as? String }
+                .orEmpty()
+            val updates = mutableMapOf<String, Any>(
+                "developerUid" to uid,
+                "originalDeveloperUid" to originalUid,
+                "authorizedUids" to (listOf(originalUid) + rawAuthUids + uid).filter { it.isNotBlank() }.distinct().take(20),
+                "developerName" to developerName.trim().take(80),
+                "storeTitle" to storeTitle.trim().take(100),
+                "storeSubtitle" to storeSubtitle.trim().take(200),
+                "storeUrl" to storeUrl.trim().take(500),
+                "whatsappNumber" to whatsappNumber.trim().take(60),
+                "facebookUrl" to facebookUrl.trim().take(500),
+                "instagramUrl" to instagramUrl.trim().take(500),
+                "instapayUrl" to instapayUrl.trim().take(500),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (cleanEmail.isNotBlank()) {
+                updates["developerEmail"] = cleanEmail
+            }
+            docRef.update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -313,76 +428,52 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         val path = "users/$uid/saved_games/$safeDocId"
         return try {
             val docRef = db.collection("users").document(uid).collection("saved_games").document(safeDocId)
-            val existing = docRef.get().await()
-            val platformsCsv = dossier.platforms.joinToString(",") { it.name }.take(160)
+            val platformsCsv = dossier.platforms.joinToString(",") { it.name }.ifBlank { "ANDROID" }.take(160)
             val safeYear = dossier.releaseYear.coerceIn(1970, 2035).toLong()
             val safeRating = dossier.rating.coerceIn(0.0, 5.0)
+            val safeTitle = dossier.title.trim().take(120)
+                .ifBlank { dossier.titleAr.trim().take(120) }
+                .ifBlank { "Untitled Game" }
+            val safeGenre = dossier.genre.trim().ifBlank { "Action" }.take(60)
+            val safeStrategies = dossier.strategies.filter { it.isNotBlank() }.map { it.take(300) }.take(15)
+            val safeCreatorsArab = dossier.creatorsArab.filter { it.isNotBlank() }.map { it.take(100) }.take(10)
+            val safeCreatorsGlobal = dossier.creatorsGlobal.filter { it.isNotBlank() }.map { it.take(100) }.take(10)
+            val safeMilestones = dossier.journeyMilestones.filter { it.isNotBlank() }.map { it.take(240) }.take(15)
 
-            if (existing.exists()) {
-                docRef.update(
-                    mapOf(
-                        "title" to dossier.title.take(120),
-                        "subtitle" to dossier.subtitle.take(240),
-                        "developer" to dossier.developer.take(120),
-                        "genre" to dossier.genre.take(60),
-                        "platformsCsv" to platformsCsv,
-                        "releaseYear" to safeYear,
-                        "activePlayersText" to dossier.activePlayersText.take(120),
-                        "revenueText" to dossier.revenueText.take(120),
-                        "rating" to safeRating,
-                        "summary" to dossier.summary.take(3000),
-                        "awardsSummary" to dossier.awardsSummary.take(1500),
-                        "recordsSummary" to dossier.recordsSummary.take(1500),
-                        "androidPackage" to dossier.androidPackage.take(160),
-                        "playStoreUrl" to dossier.playStoreUrl.take(500),
-                        "appStoreUrl" to dossier.appStoreUrl.take(500),
-                        "officialWebUrl" to dossier.officialWebUrl.take(500),
-                        "altStoreUrl" to dossier.altStoreUrl.take(500),
-                        "iconUrl" to dossier.iconUrl.take(500),
-                        "bannerUrl" to dossier.bannerUrl.take(500),
-                        "appSizeText" to dossier.appSizeText.take(60),
-                        "strategies" to dossier.strategies.take(15),
-                        "creatorsArab" to dossier.creatorsArab.take(10),
-                        "creatorsGlobal" to dossier.creatorsGlobal.take(10),
-                        "journeyMilestones" to dossier.journeyMilestones.take(15),
-                        "aiGenerated" to dossier.aiGenerated,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } else {
-                docRef.set(
-                    mapOf(
-                        "userId" to uid,
-                        "title" to dossier.title.take(120).ifBlank { "Untitled Game" },
-                        "subtitle" to dossier.subtitle.take(240),
-                        "developer" to dossier.developer.take(120),
-                        "genre" to dossier.genre.take(60),
-                        "platformsCsv" to platformsCsv,
-                        "releaseYear" to safeYear,
-                        "activePlayersText" to dossier.activePlayersText.take(120),
-                        "revenueText" to dossier.revenueText.take(120),
-                        "rating" to safeRating,
-                        "summary" to dossier.summary.take(3000),
-                        "awardsSummary" to dossier.awardsSummary.take(1500),
-                        "recordsSummary" to dossier.recordsSummary.take(1500),
-                        "androidPackage" to dossier.androidPackage.take(160),
-                        "playStoreUrl" to dossier.playStoreUrl.take(500),
-                        "appStoreUrl" to dossier.appStoreUrl.take(500),
-                        "officialWebUrl" to dossier.officialWebUrl.take(500),
-                        "altStoreUrl" to dossier.altStoreUrl.take(500),
-                        "iconUrl" to dossier.iconUrl.take(500),
-                        "bannerUrl" to dossier.bannerUrl.take(500),
-                        "appSizeText" to dossier.appSizeText.take(60),
-                        "strategies" to dossier.strategies.take(15),
-                        "creatorsArab" to dossier.creatorsArab.take(10),
-                        "creatorsGlobal" to dossier.creatorsGlobal.take(10),
-                        "journeyMilestones" to dossier.journeyMilestones.take(15),
-                        "aiGenerated" to dossier.aiGenerated,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            }
+            // Write directly via merge so Favorites saving never blocks or fails on a pre-read get().
+            docRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "title" to safeTitle,
+                    "subtitle" to dossier.subtitle.take(240),
+                    "developer" to dossier.developer.take(120),
+                    "genre" to safeGenre,
+                    "platformsCsv" to platformsCsv,
+                    "releaseYear" to safeYear,
+                    "activePlayersText" to dossier.activePlayersText.take(120),
+                    "revenueText" to dossier.revenueText.take(120),
+                    "rating" to safeRating,
+                    "summary" to dossier.summary.take(3000),
+                    "awardsSummary" to dossier.awardsSummary.take(1500),
+                    "recordsSummary" to dossier.recordsSummary.take(1500),
+                    "androidPackage" to dossier.androidPackage.take(160),
+                    "playStoreUrl" to dossier.playStoreUrl.take(500),
+                    "appStoreUrl" to dossier.appStoreUrl.take(500),
+                    "officialWebUrl" to dossier.officialWebUrl.take(500),
+                    "altStoreUrl" to dossier.altStoreUrl.take(500),
+                    "iconUrl" to dossier.iconUrl.take(500),
+                    "bannerUrl" to dossier.bannerUrl.take(500),
+                    "appSizeText" to dossier.appSizeText.take(60),
+                    "strategies" to safeStrategies,
+                    "creatorsArab" to safeCreatorsArab,
+                    "creatorsGlobal" to safeCreatorsGlobal,
+                    "journeyMilestones" to safeMilestones,
+                    "aiGenerated" to dossier.aiGenerated,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
             Result.success(safeDocId)
         } catch (e: CancellationException) {
             throw e
@@ -437,7 +528,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         inStock: Boolean
     ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val safeCategory = if (category in listOf("TOP_UP", "GAME_ACCOUNT", "GIFT_CARD", "SERVICE")) category else "TOP_UP"
+        val safeCategory = if (category in listOf("TOP_UP", "GAME_ACCOUNT", "GIFT_CARD", "CLUB", "SERVICE")) category else "TOP_UP"
         val cleanTitle = title.trim().take(120)
         val cleanGame = gameTitle.trim().take(120)
         val cleanPrice = priceText.trim().take(60)
@@ -525,13 +616,12 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    // Developer query uses whereEqualTo("developerUid", devUid) -> matches allow list rule without get()!
+    // Any verified developer identity can observe all support threads (even across original/email UIDs)
     fun observeDeveloperInboxThreads(developerUid: String): Flow<List<SupportThread>> = flow {
         requireUserId()
         val path = "support_threads"
         emitAll(
             db.collection("support_threads")
-                .whereEqualTo("developerUid", developerUid)
                 .snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
@@ -552,11 +642,14 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
     ): Flow<List<SupportMessage>> = flow {
         requireUserId()
         val path = "support_threads/$threadId/messages"
-        val filterField = if (isDeveloper) "developerUid" else "threadOwnerId"
+        val collectionRef = db.collection("support_threads").document(threadId).collection("messages")
+        val query = if (isDeveloper) {
+            collectionRef
+        } else {
+            collectionRef.whereEqualTo("threadOwnerId", currentUserId)
+        }
         emitAll(
-            db.collection("support_threads").document(threadId).collection("messages")
-                .whereEqualTo(filterField, currentUserId)
-                .snapshots()
+            query.snapshots()
                 .map { snapshot ->
                     snapshot.toObjects(
                         SupportMessage::class.java,
@@ -807,40 +900,126 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun createCommunityPost(
+        postSection: String = "ADMIN_POST",
         authorName: String,
         isDeveloper: Boolean,
         gameId: String,
         gameTitle: String,
+        gameIconUrl: String = "",
+        title: String = "",
         topic: String,
-        body: String
+        body: String,
+        priceText: String = "",
+        imageBase64: String = "",
+        imagesBase64: List<String> = emptyList(),
+        whatsappNumber: String = "",
+        facebookUrl: String = "",
+        otherContact: String = ""
     ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val cleanBody = body.trim().take(1500)
+        val cleanBody = body.trim().take(2000)
         if (cleanBody.isEmpty()) {
             return Result.failure(IllegalArgumentException("Post body cannot be empty"))
         }
-        val safeTopic = if (topic in listOf("REVIEW", "TIPS", "SQUAD", "HIGHLIGHT")) topic else "REVIEW"
+        val cleanGameTitle = gameTitle.trim().take(120).ifBlank { "ZAVIO" }
+        val safeSection = if (postSection == "ACCOUNT_LISTING") "ACCOUNT_LISTING" else "ADMIN_POST"
+        val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3).ifEmpty {
+            if (imageBase64.isNotBlank()) listOf(imageBase64) else emptyList()
+        }
+        val primaryImage = cleanImages.firstOrNull().orEmpty()
+        if (safeSection == "ACCOUNT_LISTING" && (cleanImages.any { it.length > 180_000 } || cleanImages.sumOf { it.length } > 500_000)) {
+            return Result.failure(IllegalArgumentException("Image payload too large"))
+        }
+        val safeTopic = if (safeSection == "ACCOUNT_LISTING") {
+            "ACCOUNT_SALE"
+        } else if (topic in listOf("ANNOUNCEMENT", "GUIDE", "REVIEW", "TIPS", "SQUAD", "HIGHLIGHT")) {
+            topic
+        } else "ANNOUNCEMENT"
+
         val docRef = db.collection("community_posts").document()
         val path = "community_posts/${docRef.id}"
         return try {
-            docRef.set(
-                mapOf(
-                    "userId" to uid,
-                    "authorName" to authorName.trim().take(80).ifBlank { "Player" },
-                    "authorRole" to if (isDeveloper) "DEVELOPER" else "USER",
-                    "gameId" to gameId.trim().take(120),
-                    "gameTitle" to gameTitle.trim().take(120),
-                    "topic" to safeTopic,
-                    "body" to cleanBody,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                )
-            ).await()
+            val payload = mutableMapOf<String, Any>(
+                "postSection" to safeSection,
+                "userId" to uid,
+                "authorName" to authorName.trim().take(80).ifBlank { "Player" },
+                "authorRole" to if (isDeveloper) "DEVELOPER" else "USER",
+                "gameId" to gameId.trim().take(120),
+                "gameTitle" to cleanGameTitle,
+                "gameIconUrl" to gameIconUrl.trim().take(500),
+                "title" to title.trim().take(160),
+                "topic" to safeTopic,
+                "body" to cleanBody,
+                "priceText" to priceText.trim().take(60),
+                "listingStatus" to "AVAILABLE",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (primaryImage.isNotBlank()) {
+                payload["imageBase64"] = primaryImage
+            }
+            if (cleanImages.isNotEmpty()) {
+                payload["imagesBase64"] = cleanImages
+            }
+            docRef.set(payload).await()
+
+            if (safeSection == "ACCOUNT_LISTING" && whatsappNumber.trim().isNotBlank()) {
+                docRef.collection("seller_contact").document("private").set(
+                    mapOf(
+                        "sellerUid" to uid,
+                        "whatsappNumber" to whatsappNumber.trim().take(40),
+                        "facebookUrl" to facebookUrl.trim().take(300),
+                        "otherContact" to otherContact.trim().take(200),
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
             Result.success(docRef.id)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun fetchPrivateSellerContact(postId: String): Result<SellerContactPrivate?> {
+        val path = "community_posts/$postId/seller_contact/private"
+        return try {
+            requireUserId()
+            val snap = db.collection("community_posts")
+                .document(postId)
+                .collection("seller_contact")
+                .document("private")
+                .get()
+                .await()
+            val contact = if (snap.exists()) snap.toObject(SellerContactPrivate::class.java) else null
+            Result.success(contact)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateAccountListingStatus(postId: String, newStatus: String): Result<Unit> {
+        val path = "community_posts/$postId"
+        return try {
+            requireUserId()
+            val safe = if (newStatus in listOf("AVAILABLE", "IN_ESCROW", "SOLD")) newStatus else "AVAILABLE"
+            db.collection("community_posts").document(postId).update(
+                mapOf(
+                    "listingStatus" to safe,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }
@@ -914,6 +1093,320 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    // 6. Account Marketplace Trade Chats & Developer Mediator Escrow (/trade_chats)
+    fun observeUserTradeChats(uid: String): Flow<List<TradeChat>> = flow {
+        requireUserId()
+        val buyerFlow = db.collection("trade_chats").whereEqualTo("buyerUid", uid).snapshots()
+        val sellerFlow = db.collection("trade_chats").whereEqualTo("sellerUid", uid).snapshots()
+        emitAll(
+            combine(buyerFlow, sellerFlow) { buyerSnap, sellerSnap ->
+                val map = LinkedHashMap<String, TradeChat>()
+                buyerSnap.toObjects(TradeChat::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .forEach { map[it.id] = it }
+                sellerSnap.toObjects(TradeChat::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                    .forEach { map[it.id] = it }
+                map.values.sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+            }.catch { error ->
+                unwrapAndLogFlowError(error, OperationType.LIST, "trade_chats", uid)
+            }
+        )
+    }
+
+    fun observeDeveloperTradeChats(expectedUid: String): Flow<List<TradeChat>> = flow {
+        requireUserId()
+        emitAll(
+            db.collection("trade_chats")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        TradeChat::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    unwrapAndLogFlowError(error, OperationType.LIST, "trade_chats", expectedUid)
+                }
+        )
+    }
+
+    fun observeTradeMessages(
+        chatId: String,
+        viewerUid: String,
+        isDeveloper: Boolean
+    ): Flow<List<TradeMessage>> = flow {
+        requireUserId()
+        val ref = db.collection("trade_chats").document(chatId).collection("messages")
+        emitAll(
+            ref.snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        TradeMessage::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).filter { msg ->
+                        isDeveloper || msg.buyerUid == viewerUid || msg.sellerUid == viewerUid
+                    }.sortedBy { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    unwrapAndLogFlowError(error, OperationType.LIST, "trade_chats/$chatId/messages", viewerUid)
+                }
+        )
+    }
+
+    fun observeHeldPiiRecords(chatId: String, viewerUid: String): Flow<List<HeldPiiRecord>> = flow {
+        requireUserId()
+        emitAll(
+            db.collection("trade_chats").document(chatId).collection("held_pii")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        HeldPiiRecord::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    )
+                }
+                .catch { error ->
+                    unwrapAndLogFlowError(error, OperationType.LIST, "trade_chats/$chatId/held_pii", viewerUid)
+                }
+        )
+    }
+
+    suspend fun getOrCreateTradeChat(
+        listing: CommunityPost,
+        buyerName: String
+    ): Result<String> {
+        val buyerUid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        if (listing.userId == buyerUid) {
+            return Result.failure(IllegalArgumentException("Cannot start trade chat on your own listing"))
+        }
+        val chatId = "${listing.id}_$buyerUid".replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(120)
+        val path = "trade_chats/$chatId"
+        return try {
+            val docRef = db.collection("trade_chats").document(chatId)
+            val existing = runCatching { docRef.get().await() }.getOrNull()
+            if (existing?.exists() == true) {
+                return Result.success(chatId)
+            }
+            docRef.set(
+                mapOf(
+                    "listingPostId" to listing.id,
+                    "gameTitle" to listing.gameTitle.trim().take(120).ifBlank { "Account Trade" },
+                    "gameIconUrl" to listing.gameIconUrl.trim().take(500),
+                    "priceText" to listing.priceText.trim().take(60),
+                    "sellerUid" to listing.userId,
+                    "sellerName" to listing.authorName.trim().take(80).ifBlank { "Seller" },
+                    "buyerUid" to buyerUid,
+                    "buyerName" to buyerName.trim().take(80).ifBlank { "Buyer" },
+                    "mediatorUid" to "",
+                    "mediatorStatus" to "NONE",
+                    "lastMessage" to "",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(chatId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.CREATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun sendTradeMessage(
+        chat: TradeChat,
+        senderName: String,
+        isDeveloper: Boolean,
+        rawBody: String
+    ): Result<String> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val cleanBody = rawBody.trim().take(1500)
+        if (cleanBody.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Message cannot be empty"))
+        }
+        val role = when {
+            isDeveloper && uid != chat.buyerUid && uid != chat.sellerUid -> "MEDIATOR"
+            uid == chat.sellerUid -> "SELLER"
+            else -> "BUYER"
+        }
+        val sensitivity = ChatModerationHelper.detectSensitiveInfo(cleanBody)
+        val shouldHoldPii = sensitivity.containsSensitiveInfo &&
+            role != "MEDIATOR" &&
+            chat.mediatorStatus != "JOINED"
+
+        val publicBody = if (shouldHoldPii) {
+            "[معلومات تواصل محجوبة لحين مراجعة الوسيط / Contact info held for Mediator review]"
+        } else {
+            cleanBody
+        }
+        val piiStatus = if (shouldHoldPii) "HELD_FOR_MEDIATOR" else "NONE"
+        val chatRef = db.collection("trade_chats").document(chat.id)
+        val msgRef = chatRef.collection("messages").document()
+        return try {
+            msgRef.set(
+                mapOf(
+                    "chatId" to chat.id,
+                    "buyerUid" to chat.buyerUid,
+                    "sellerUid" to chat.sellerUid,
+                    "senderUid" to uid,
+                    "senderName" to senderName.trim().take(80).ifBlank { "User" },
+                    "senderRole" to role,
+                    "body" to publicBody,
+                    "messageType" to "TEXT",
+                    "containsSensitiveInfo" to sensitivity.containsSensitiveInfo,
+                    "piiStatus" to piiStatus,
+                    "approvedText" to "",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+
+            if (shouldHoldPii) {
+                chatRef.collection("held_pii").document(msgRef.id).set(
+                    mapOf(
+                        "messageId" to msgRef.id,
+                        "chatId" to chat.id,
+                        "senderUid" to uid,
+                        "buyerUid" to chat.buyerUid,
+                        "sellerUid" to chat.sellerUid,
+                        "rawText" to cleanBody,
+                        "detectedReason" to sensitivity.reasonCode,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
+
+            chatRef.update(
+                mapOf(
+                    "lastMessage" to publicBody.take(250),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(piiStatus)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, "trade_chats/${chat.id}/messages")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun requestMediator(chatId: String, listingPostId: String): Result<Unit> {
+        val path = "trade_chats/$chatId"
+        return try {
+            requireUserId()
+            db.collection("trade_chats").document(chatId).update(
+                mapOf(
+                    "mediatorStatus" to "REQUESTED",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun joinAsMediator(chat: TradeChat, mediatorName: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val chatRef = db.collection("trade_chats").document(chat.id)
+        return try {
+            chatRef.update(
+                mapOf(
+                    "mediatorUid" to uid,
+                    "mediatorStatus" to "JOINED",
+                    "lastMessage" to "Mediator joined / انضم الوسيط الرسمي",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            chatRef.collection("messages").document().set(
+                mapOf(
+                    "chatId" to chat.id,
+                    "buyerUid" to chat.buyerUid,
+                    "sellerUid" to chat.sellerUid,
+                    "senderUid" to uid,
+                    "senderName" to mediatorName.trim().take(80).ifBlank { "Official Developer" },
+                    "senderRole" to "MEDIATOR",
+                    "body" to "انضم المطور الرسمي كوسيط لإتمام العملية بأمان.",
+                    "messageType" to "SYSTEM",
+                    "containsSensitiveInfo" to false,
+                    "piiStatus" to "NONE",
+                    "approvedText" to "",
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            if (chat.listingPostId.isNotBlank()) {
+                runCatching {
+                    db.collection("community_posts").document(chat.listingPostId).update(
+                        mapOf(
+                            "listingStatus" to "IN_ESCROW",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, "trade_chats/${chat.id}")
+            Result.failure(e)
+        }
+    }
+
+    suspend fun approveHeldPiiMessage(chatId: String, messageId: String, rawText: String): Result<Unit> {
+        val path = "trade_chats/$chatId/messages/$messageId"
+        return try {
+            requireUserId()
+            db.collection("trade_chats").document(chatId)
+                .collection("messages").document(messageId)
+                .update(
+                    mapOf(
+                        "piiStatus" to "APPROVED_BY_MEDIATOR",
+                        "approvedText" to rawText.trim().take(1500),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun closeMediation(chat: TradeChat, markListingSold: Boolean): Result<Unit> {
+        val path = "trade_chats/${chat.id}"
+        return try {
+            requireUserId()
+            db.collection("trade_chats").document(chat.id).update(
+                mapOf(
+                    "mediatorStatus" to "CLOSED",
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            if (chat.listingPostId.isNotBlank()) {
+                runCatching {
+                    db.collection("community_posts").document(chat.listingPostId).update(
+                        mapOf(
+                            "listingStatus" to if (markListingSold) "SOLD" else "AVAILABLE",
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    ).await()
+                }
+            }
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
             Result.failure(e)
         }
     }

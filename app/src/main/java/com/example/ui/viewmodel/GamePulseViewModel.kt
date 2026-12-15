@@ -12,17 +12,28 @@ import com.example.data.model.DeveloperConfig
 import com.example.data.model.DeveloperDefaults
 import com.example.data.model.DeviceHardwareSpecs
 import com.example.data.model.GameDossier
+import com.example.data.model.HeldPiiRecord
 import com.example.data.model.SavedGame
+import com.example.data.model.SellerContactPrivate
 import com.example.data.model.StoreItem
 import com.example.data.model.SupportMessage
 import com.example.data.model.SupportThread
+import com.example.data.model.TradeChat
+import com.example.data.model.TradeMessage
 import com.example.data.model.UserProfile
+import com.example.data.model.isAuthorizedDeveloperEmail
+import com.example.data.model.isDeveloperUid
 import com.example.data.model.toGameDossier
 import com.example.data.repository.AiChatMessage
 import com.example.data.repository.AiGameRepository
 import com.example.data.repository.GamePulseRepository
+import com.example.data.repository.ResolvedGameIcon
 import com.example.i18n.AppLanguage
 import com.example.i18n.CreatorRegion
+import com.example.util.ChatModerationHelper
+import com.example.util.LocalCatalogAndFavoritesStore
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -37,19 +48,14 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Locale
 
 sealed interface DataState<out T> {
     data object Loading : DataState<Nothing>
     data class Success<T>(val data: T) : DataState<T>
     data class Error(val message: String) : DataState<Nothing>
-}
-
-sealed interface AiSearchUiState {
-    data object Idle : AiSearchUiState
-    data class Searching(val charsReceived: Int) : AiSearchUiState
-    data class Success(val game: GameDossier) : AiSearchUiState
-    data class Error(val message: String) : AiSearchUiState
 }
 
 sealed interface AiCompatUiState {
@@ -63,8 +69,11 @@ sealed interface AiCompatUiState {
 class GamePulseViewModel(
     private val repository: GamePulseRepository,
     private val aiRepository: AiGameRepository,
+    private val localStore: LocalCatalogAndFavoritesStore,
     private val currentUserId: String,
     private val currentUserDisplayName: String,
+    private val currentUserEmail: String,
+    private val isEmailVerified: Boolean,
     initialLanguage: AppLanguage,
     initialRegion: CreatorRegion,
     initialPlatforms: List<String>,
@@ -80,22 +89,29 @@ class GamePulseViewModel(
     private val _isBootstrapping = MutableStateFlow(true)
     val isBootstrapping: StateFlow<Boolean> = _isBootstrapping.asStateFlow()
 
-    private val _welcomeDismissed = MutableStateFlow(false)
+    private val _welcomeDismissed = MutableStateFlow(localStore.isOnboardingCompleted(currentUserId))
     val welcomeDismissed: StateFlow<Boolean> = _welcomeDismissed.asStateFlow()
+
+    private val _resolvedEmail = MutableStateFlow(currentUserEmail.trim().lowercase())
+    val resolvedEmail: StateFlow<String> = _resolvedEmail.asStateFlow()
+
+    private val _resolvedEmailVerified = MutableStateFlow(isEmailVerified)
+
+    private val recentAiTimestampsMs = ArrayDeque<Long>()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
-
-    private val _aiSearchState = MutableStateFlow<AiSearchUiState>(AiSearchUiState.Idle)
-    val aiSearchState: StateFlow<AiSearchUiState> = _aiSearchState.asStateFlow()
 
     private val _aiCompatState = MutableStateFlow<AiCompatUiState>(AiCompatUiState.Idle)
     val aiCompatState: StateFlow<AiCompatUiState> = _aiCompatState.asStateFlow()
 
     private val _activeThreadId = MutableStateFlow<String?>(null)
+    private val _activeTradeChatId = MutableStateFlow<String?>(null)
     private val _activePostIdForComments = MutableStateFlow<String?>(null)
 
-    private val _transientDiscoveredGames = MutableStateFlow<List<GameDossier>>(emptyList())
+    private val _persistedDiscoveredGames = MutableStateFlow(localStore.loadDiscoveredGames())
+    private val _localFavorites = MutableStateFlow(localStore.loadLocalFavorites(currentUserId))
+    private val _optimisticSavedOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
     private val _aiChatMessages = MutableStateFlow<List<AiChatMessage>>(emptyList())
     val aiChatMessages: StateFlow<List<AiChatMessage>> = _aiChatMessages.asStateFlow()
@@ -105,6 +121,11 @@ class GamePulseViewModel(
 
     private val _buildingCardForMessageId = MutableStateFlow<String?>(null)
     val buildingCardForMessageId: StateFlow<String?> = _buildingCardForMessageId.asStateFlow()
+
+    private val _sellerContactsByPostId = MutableStateFlow<Map<String, SellerContactPrivate?>>(emptyMap())
+    val sellerContactsByPostId: StateFlow<Map<String, SellerContactPrivate?>> = _sellerContactsByPostId.asStateFlow()
+
+    private var lastSyncedDevKey: String? = null
 
     val developerConfigState: StateFlow<DataState<DeveloperConfig?>> =
         repository.observeDeveloperConfig(currentUserId)
@@ -118,12 +139,30 @@ class GamePulseViewModel(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
+    val isDeveloperState: StateFlow<Boolean> = combine(
+        developerConfigState,
+        _resolvedEmail,
+        _resolvedEmailVerified
+    ) { state, email, verified ->
+        val devCfg = (state as? DataState.Success)?.data
+        devCfg.isDeveloperUid(currentUserId) ||
+            isAuthorizedDeveloperEmail(email, verified, devCfg?.developerEmail)
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.Eagerly,
+        isAuthorizedDeveloperEmail(currentUserEmail, isEmailVerified)
+    )
+
     val userProfileState: StateFlow<DataState<UserProfile?>> =
         repository.observeUserProfile(currentUserId)
             .map<UserProfile?, DataState<UserProfile?>> { profile ->
                 if (profile != null) {
                     _language.value = AppLanguage.fromCode(profile.preferredLanguage)
                     _creatorRegion.value = CreatorRegion.fromCode(profile.creatorRegion)
+                    if (profile.onboardingCompleted) {
+                        localStore.setOnboardingCompleted(currentUserId, true)
+                        _welcomeDismissed.value = true
+                    }
                 }
                 DataState.Success(profile)
             }
@@ -148,6 +187,20 @@ class GamePulseViewModel(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
+    val effectiveSavedIds: StateFlow<Set<String>> = combine(
+        savedGamesState,
+        _localFavorites,
+        _optimisticSavedOverrides
+    ) { savedState, localFavs, overrides ->
+        val merged = LinkedHashSet<String>()
+        (savedState as? DataState.Success)?.data?.forEach { merged.add(it.id) }
+        localFavs.forEach { merged.add(it.id) }
+        overrides.forEach { (id, isSaved) ->
+            if (isSaved) merged.add(id) else merged.remove(id)
+        }
+        merged.toSet()
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
+
     val storeItemsState: StateFlow<DataState<List<StoreItem>>> =
         repository.observeStoreItems(currentUserId)
             .map<List<StoreItem>, DataState<List<StoreItem>>> { DataState.Success(it) }
@@ -162,13 +215,30 @@ class GamePulseViewModel(
 
     val allCatalogGames: StateFlow<List<GameDossier>> = combine(
         savedGamesState,
-        _transientDiscoveredGames
-    ) { savedState, transient ->
+        _localFavorites,
+        _persistedDiscoveredGames
+    ) { savedState, localFavs, discovered ->
         val savedList = (savedState as? DataState.Success)?.data.orEmpty().map { it.toGameDossier() }
         val merged = LinkedHashMap<String, GameDossier>()
+        // 1. Curated catalog authoritative entries first
         GlobalGamesCatalog.games.forEach { merged[it.id] = it }
-        savedList.forEach { merged[it.id] = it }
-        transient.forEach { if (!merged.containsKey(it.id)) merged[it.id] = it }
+        // 2. Permanently persisted AI-discovered games
+        discovered.forEach { if (!merged.containsKey(it.id)) merged[it.id] = it }
+        // 3. Local & cloud Favorites
+        localFavs.forEach { if (!merged.containsKey(it.id)) merged[it.id] = it }
+        savedList.forEach { saved ->
+            val existing = merged[saved.id]
+            if (existing == null) {
+                merged[saved.id] = saved
+            } else if ((existing.iconUrl.isBlank() && saved.iconUrl.isNotBlank()) ||
+                (existing.bannerUrl.isBlank() && saved.bannerUrl.isNotBlank())
+            ) {
+                merged[saved.id] = existing.copy(
+                    iconUrl = existing.iconUrl.ifBlank { saved.iconUrl },
+                    bannerUrl = existing.bannerUrl.ifBlank { saved.bannerUrl }
+                )
+            }
+        }
         merged.values.toList()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), GlobalGamesCatalog.games)
 
@@ -185,9 +255,8 @@ class GamePulseViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val developerInboxState: StateFlow<DataState<List<SupportThread>>> =
-        developerConfigState.flatMapLatest { devState ->
-            val config = (devState as? DataState.Success)?.data
-            if (config != null && config.developerUid == currentUserId) {
+        isDeveloperState.flatMapLatest { isDev ->
+            if (isDev) {
                 repository.observeDeveloperInboxThreads(currentUserId)
                     .map<List<SupportThread>, DataState<List<SupportThread>>> { DataState.Success(it) }
                     .catch { error ->
@@ -203,8 +272,7 @@ class GamePulseViewModel(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val activeThreadMessagesState: StateFlow<DataState<List<SupportMessage>>> =
-        combine(_activeThreadId, developerConfigState) { threadId, devState ->
-            val isDev = (devState as? DataState.Success)?.data?.developerUid == currentUserId
+        combine(_activeThreadId, isDeveloperState) { threadId, isDev ->
             Pair(threadId, isDev)
         }.flatMapLatest { (threadId, isDev) ->
             if (threadId.isNullOrBlank()) {
@@ -263,22 +331,88 @@ class GamePulseViewModel(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
+    val tradeChatsState: StateFlow<DataState<List<TradeChat>>> =
+        isDeveloperState.flatMapLatest { isDev ->
+            val flowSource = if (isDev) {
+                repository.observeDeveloperTradeChats(currentUserId)
+            } else {
+                repository.observeUserTradeChats(currentUserId)
+            }
+            flowSource
+                .map<List<TradeChat>, DataState<List<TradeChat>>> { DataState.Success(it) }
+                .catch { error ->
+                    val fsErr = unwrapFirestoreError(error)
+                    if (fsErr == null && error is CancellationException) throw error
+                    val root = fsErr ?: error
+                    Log.w(TAG, "Error observing trade chats", root)
+                    emit(DataState.Error(root.message ?: "Failed to load trade chats"))
+                }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+
+    val activeTradeChatMessagesState: StateFlow<DataState<List<TradeMessage>>> =
+        combine(_activeTradeChatId, isDeveloperState) { chatId, isDev ->
+            Pair(chatId, isDev)
+        }.flatMapLatest { (chatId, isDev) ->
+            if (chatId.isNullOrBlank()) {
+                flowOf(DataState.Success(emptyList()))
+            } else {
+                repository.observeTradeMessages(chatId, currentUserId, isDev)
+                    .map<List<TradeMessage>, DataState<List<TradeMessage>>> { DataState.Success(it) }
+                    .catch { error ->
+                        val fsErr = unwrapFirestoreError(error)
+                        if (fsErr == null && error is CancellationException) throw error
+                        val root = fsErr ?: error
+                        Log.w(TAG, "Error observing trade chat messages", root)
+                        emit(DataState.Error(root.message ?: "Failed to load trade messages"))
+                    }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+
+    val activeHeldPiiState: StateFlow<Map<String, HeldPiiRecord>> =
+        combine(_activeTradeChatId, isDeveloperState) { chatId, isDev ->
+            Pair(chatId, isDev)
+        }.flatMapLatest { (chatId, isDev) ->
+            if (chatId.isNullOrBlank() || !isDev) {
+                flowOf(emptyMap())
+            } else {
+                repository.observeHeldPiiRecords(chatId, currentUserId)
+                    .map { list -> list.associateBy { it.messageId.ifBlank { it.id } } }
+                    .catch { emit(emptyMap()) }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptyMap())
+
     init {
+        viewModelScope.launch {
+            syncAuthClaimsAndDeveloperConfig(forceRefreshToken = false)
+        }
+        viewModelScope.launch {
+            combine(developerConfigState, _resolvedEmail, _resolvedEmailVerified) { state, email, verified ->
+                Triple((state as? DataState.Success)?.data, email, verified)
+            }.collect { (devCfg, email, verified) ->
+                if (devCfg != null && !devCfg.isDeveloperUid(currentUserId)) {
+                    val syncKey = "$email|$verified|${devCfg.developerEmail}|${devCfg.authorizedUids.size}"
+                    val isEmailMatch = isAuthorizedDeveloperEmail(email, verified, devCfg.developerEmail)
+                    if (isEmailMatch && lastSyncedDevKey != syncKey) {
+                        lastSyncedDevKey = syncKey
+                        repository.ensureDeveloperConfigAndClaimIfFirst(
+                            userEmail = email,
+                            isEmailVerified = verified,
+                            defaultDeveloperName = currentUserDisplayName.ifBlank { DeveloperDefaults.DEVELOPER_NAME },
+                            defaultStoreTitle = DeveloperDefaults.STORE_TITLE,
+                            defaultStoreSubtitle = DeveloperDefaults.STORE_SUBTITLE,
+                            defaultStoreUrl = DeveloperDefaults.STORE_URL,
+                            defaultWhatsapp = DeveloperDefaults.WHATSAPP_NUMBER,
+                            defaultFacebookUrl = DeveloperDefaults.FACEBOOK_URL,
+                            defaultInstagramUrl = DeveloperDefaults.INSTAGRAM_URL,
+                            defaultInstapayUrl = DeveloperDefaults.INSTAPAY_URL
+                        )
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             try {
                 withTimeoutOrNull(4_000L) {
-                    // Claim /app_config/developer if this is the very first signed-in user
-                    repository.ensureDeveloperConfigAndClaimIfFirst(
-                        defaultDeveloperName = currentUserDisplayName.ifBlank { DeveloperDefaults.DEVELOPER_NAME },
-                        defaultStoreTitle = DeveloperDefaults.STORE_TITLE,
-                        defaultStoreSubtitle = DeveloperDefaults.STORE_SUBTITLE,
-                        defaultStoreUrl = DeveloperDefaults.STORE_URL,
-                        defaultWhatsapp = DeveloperDefaults.WHATSAPP_NUMBER,
-                        defaultFacebookUrl = DeveloperDefaults.FACEBOOK_URL,
-                        defaultInstagramUrl = DeveloperDefaults.INSTAGRAM_URL,
-                        defaultInstapayUrl = DeveloperDefaults.INSTAPAY_URL
-                    )
-                    // Bootstrap initial user profile ONLY if missing so returning users keep their saved preferences & onboardingCompleted state
                     repository.bootstrapUserProfileIfMissing(
                         displayName = currentUserDisplayName.ifBlank { "Player" },
                         preferredLanguage = initialLanguage.code,
@@ -293,14 +427,93 @@ class GamePulseViewModel(
         }
     }
 
-    fun isOfficialDeveloper(): Boolean {
+    private suspend fun syncAuthClaimsAndDeveloperConfig(forceRefreshToken: Boolean): Boolean {
+        val user = Firebase.auth.currentUser
+        if (user != null) {
+            runCatching { user.reload().await() }
+            val tokenResult = runCatching { user.getIdToken(forceRefreshToken).await() }.getOrNull()
+            val claimsEmail = (tokenResult?.claims?.get("email") as? String)?.trim()?.lowercase().orEmpty()
+            val providerEmail = user.providerData
+                .firstOrNull { !it.email.isNullOrBlank() }
+                ?.email?.trim()?.lowercase().orEmpty()
+            val freshEmail = claimsEmail
+                .ifBlank { user.email?.trim()?.lowercase().orEmpty() }
+                .ifBlank { providerEmail }
+                .ifBlank { currentUserEmail.trim().lowercase() }
+            val claimsVerified = tokenResult?.claims?.get("email_verified") as? Boolean == true
+            val hasGoogleProvider = user.providerData.any {
+                it.providerId == "google.com" && it.email?.trim()?.equals(freshEmail, ignoreCase = true) == true
+            }
+            val freshVerified = user.isEmailVerified || claimsVerified || (hasGoogleProvider && freshEmail.isNotBlank())
+
+            _resolvedEmail.value = freshEmail
+            _resolvedEmailVerified.value = freshVerified
+        }
+
+        val emailNow = _resolvedEmail.value
+        val verifiedNow = _resolvedEmailVerified.value
+        repository.ensureDeveloperConfigAndClaimIfFirst(
+            userEmail = emailNow,
+            isEmailVerified = verifiedNow,
+            defaultDeveloperName = currentUserDisplayName.ifBlank { DeveloperDefaults.DEVELOPER_NAME },
+            defaultStoreTitle = DeveloperDefaults.STORE_TITLE,
+            defaultStoreSubtitle = DeveloperDefaults.STORE_SUBTITLE,
+            defaultStoreUrl = DeveloperDefaults.STORE_URL,
+            defaultWhatsapp = DeveloperDefaults.WHATSAPP_NUMBER,
+            defaultFacebookUrl = DeveloperDefaults.FACEBOOK_URL,
+            defaultInstagramUrl = DeveloperDefaults.INSTAGRAM_URL,
+            defaultInstapayUrl = DeveloperDefaults.INSTAPAY_URL
+        )
         val devCfg = (developerConfigState.value as? DataState.Success)?.data
-        return devCfg?.developerUid == currentUserId
+        return devCfg.isDeveloperUid(currentUserId) ||
+            isAuthorizedDeveloperEmail(emailNow, verifiedNow, devCfg?.developerEmail)
     }
+
+    fun refreshDeveloperAccess() {
+        viewModelScope.launch {
+            val verifiedNow = syncAuthClaimsAndDeveloperConfig(forceRefreshToken = true)
+            val isAr = _language.value == AppLanguage.ARABIC
+            val emailNow = _resolvedEmail.value
+            _statusMessage.value = if (verifiedNow) {
+                if (isAr) "تم التحقق من صلاحية المطور الرسمي" else "Official Developer access verified"
+            } else {
+                if (isAr) {
+                    "الحساب الحالي ($emailNow) ليس ضمن صلاحيات المطور"
+                } else {
+                    "Signed-in account ($emailNow) is a standard player account"
+                }
+            }
+        }
+    }
+
+    fun isOfficialDeveloper(): Boolean = isDeveloperState.value
 
     fun findGameById(gameId: String): GameDossier? {
         return allCatalogGames.value.firstOrNull { it.id == gameId }
             ?: GlobalGamesCatalog.findById(gameId)
+    }
+
+    fun findCatalogGameByTitle(queryTitle: String): GameDossier? {
+        val norm = normalizeTitleKey(queryTitle)
+        if (norm.isBlank()) return null
+        val catalog = allCatalogGames.value
+        return catalog.firstOrNull {
+            normalizeTitleKey(it.title) == norm ||
+                normalizeTitleKey(it.titleAr) == norm ||
+                normalizeTitleKey(it.id.replace("_", " ")) == norm
+        } ?: catalog.firstOrNull {
+            val t = normalizeTitleKey(it.title)
+            val tAr = normalizeTitleKey(it.titleAr)
+            (t.length >= 4 && (norm.contains(t) || t.contains(norm))) ||
+                (tAr.length >= 4 && (norm.contains(tAr) || tAr.contains(norm)))
+        }
+    }
+
+    private fun normalizeTitleKey(raw: String): String {
+        return raw.trim()
+            .lowercase()
+            .replace(Regex("[\\p{Punct}\\s]+"), " ")
+            .trim()
     }
 
     fun setLanguage(newLang: AppLanguage) {
@@ -367,6 +580,7 @@ class GamePulseViewModel(
     }
 
     fun completeUserWelcome() {
+        localStore.setOnboardingCompleted(currentUserId, true)
         _welcomeDismissed.value = true
         val existingProfile = (userProfileState.value as? DataState.Success)?.data
         viewModelScope.launch {
@@ -392,8 +606,13 @@ class GamePulseViewModel(
         instapayUrl: String,
         onDone: () -> Unit
     ) {
+        localStore.setOnboardingCompleted(currentUserId, true)
+        _welcomeDismissed.value = true
         viewModelScope.launch {
+            val existingEmail = (developerConfigState.value as? DataState.Success)?.data?.developerEmail.orEmpty()
+            val resolvedDevEmail = _resolvedEmail.value.ifBlank { existingEmail }
             val res = repository.updateDeveloperStoreConfig(
+                developerEmail = resolvedDevEmail,
                 developerName = devName,
                 storeTitle = storeTitle,
                 storeSubtitle = storeSubtitle,
@@ -403,8 +622,8 @@ class GamePulseViewModel(
                 instagramUrl = instagramUrl,
                 instapayUrl = instapayUrl
             )
+            completeUserWelcome()
             if (res.isSuccess) {
-                completeUserWelcome()
                 _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
                     "تم حفظ إعدادات المطور والمتجر"
                 } else {
@@ -417,50 +636,69 @@ class GamePulseViewModel(
         }
     }
 
-    fun searchGameWithAi(query: String, onGameReady: (String) -> Unit) {
-        val cleanQuery = query.trim()
-        if (cleanQuery.isEmpty()) return
-        viewModelScope.launch {
-            _aiSearchState.value = AiSearchUiState.Searching(0)
-            val result = aiRepository.researchGameDossier(
-                query = cleanQuery,
-                isArabic = _language.value == AppLanguage.ARABIC,
-                onStreamProgress = { chars ->
-                    _aiSearchState.value = AiSearchUiState.Searching(chars)
-                }
-            )
-            result.fold(
-                onSuccess = { dossier ->
-                    _transientDiscoveredGames.value = listOf(dossier) + _transientDiscoveredGames.value
-                    val saveResult = repository.saveGameDossier(dossier)
-                    val finalId = saveResult.getOrDefault(dossier.id)
-                    val savedDossier = dossier.copy(id = finalId)
-                    _aiSearchState.value = AiSearchUiState.Success(savedDossier)
-                    onGameReady(finalId)
-                },
-                onFailure = { err ->
-                    _aiSearchState.value = AiSearchUiState.Error(
-                        err.localizedMessage ?: "AI research failed. Please try again."
-                    )
-                }
-            )
-        }
-    }
-
-    fun resetAiSearchState() {
-        _aiSearchState.value = AiSearchUiState.Idle
-    }
-
     fun resolvedPlayerDisplayName(): String {
         val profileName = (userProfileState.value as? DataState.Success)?.data?.displayName.orEmpty().trim()
         return profileName.ifBlank { currentUserDisplayName.trim() }
             .ifBlank { if (_language.value == AppLanguage.ARABIC) "صديقي" else "Player" }
     }
 
-    fun sendAiChatMessage(rawText: String, replacingErrorId: String? = null) {
-        val cleanText = rawText.trim()
-        if (cleanText.isEmpty() || _isAiChatReplying.value) return
+    fun launchAiDiscoveryFromSearch(
+        query: String,
+        specs: DeviceHardwareSpecs
+    ) {
+        val cleanQuery = query.trim()
+        if (cleanQuery.isEmpty() || _isAiChatReplying.value) return
+        val isAr = _language.value == AppLanguage.ARABIC
+        val promptText = if (isAr) {
+            "ابحث لي عن لعبة $cleanQuery واعرض ملفها"
+        } else {
+            "Tell me about the game $cleanQuery and build its profile"
+        }
+        sendAiChatMessage(
+            rawText = promptText,
+            autoBuildTitleFallback = cleanQuery,
+            autoBuildSpecs = specs
+        )
+    }
 
+    fun sendAiChatMessage(
+        rawText: String,
+        replacingErrorId: String? = null,
+        autoBuildTitleFallback: String? = null,
+        autoBuildSpecs: DeviceHardwareSpecs? = null
+    ) {
+        val rawTrimmed = rawText.trim()
+        if (rawTrimmed.isEmpty() || _isAiChatReplying.value) return
+        val isAr = _language.value == AppLanguage.ARABIC
+
+        // Client-side abuse guard 1: max character length (500 chars)
+        if (rawTrimmed.length > MAX_AI_MESSAGE_CHARS) {
+            _statusMessage.value = if (isAr) {
+                "الرسالة طويلة جداً (الحد الأقصى $MAX_AI_MESSAGE_CHARS حرفاً)."
+            } else {
+                "Message is too long (maximum $MAX_AI_MESSAGE_CHARS characters)."
+            }
+            return
+        }
+
+        // Client-side abuse guard 2: sliding window rate limit (max 8 messages / minute)
+        if (replacingErrorId == null) {
+            val nowMs = System.currentTimeMillis()
+            while (recentAiTimestampsMs.isNotEmpty() && nowMs - recentAiTimestampsMs.first() > 60_000L) {
+                recentAiTimestampsMs.removeFirst()
+            }
+            if (recentAiTimestampsMs.size >= MAX_AI_MESSAGES_PER_MIN) {
+                _statusMessage.value = if (isAr) {
+                    "أرسلت الكثير من الرسائل بسرعة، انتظر لحظة وحاول مجدداً."
+                } else {
+                    "You're sending messages too quickly. Please wait a moment."
+                }
+                return
+            }
+            recentAiTimestampsMs.addLast(nowMs)
+        }
+
+        val cleanText = rawTrimmed
         val baseHistory = if (replacingErrorId != null) {
             _aiChatMessages.value.filterNot { it.id == replacingErrorId }
         } else {
@@ -503,8 +741,22 @@ class GamePulseViewModel(
             )
             result.fold(
                 onSuccess = { finalMsg ->
+                    val resolvedTitle = finalMsg.suggestedGameTitle ?: autoBuildTitleFallback
+                    val updatedMsg = finalMsg.copy(
+                        id = streamingId,
+                        suggestedGameTitle = resolvedTitle
+                    )
                     _aiChatMessages.value = _aiChatMessages.value.map { m ->
-                        if (m.id == streamingId) finalMsg.copy(id = streamingId) else m
+                        if (m.id == streamingId) updatedMsg else m
+                    }
+                    _isAiChatReplying.value = false
+                    if (!autoBuildTitleFallback.isNullOrBlank() && autoBuildSpecs != null) {
+                        buildInlineGameDossierInChat(
+                            messageId = streamingId,
+                            gameTitle = resolvedTitle ?: autoBuildTitleFallback,
+                            specs = autoBuildSpecs,
+                            isInstalled = false
+                        )
                     }
                 },
                 onFailure = { err ->
@@ -512,13 +764,13 @@ class GamePulseViewModel(
                     val isAppCheck = "app check" in detail.lowercase() || "403" in detail
                     val errText = if (_language.value == AppLanguage.ARABIC) {
                         if (isAppCheck) {
-                            "تعذر التحقق من أمان التطبيق (App Check) على هذا التثبيت. تأكد من الاتصال أو استخدام النسخة الموقعة الرسمية."
+                            "تعذر التحقق من أمان التطبيق (App Check) على هذا التثبيت."
                         } else {
                             "تعذر الاتصال بالمساعد الذكي حالياً: ${detail.ifBlank { "تحقق من الإنترنت وحاول مجدداً" }}"
                         }
                     } else {
                         if (isAppCheck) {
-                            "App Check attestation failed for this debug install. Please ensure internet access or use the signed build."
+                            "App Check attestation failed for this install."
                         } else {
                             "Could not reach AI assistant: ${detail.ifBlank { "Check your connection and retry" }}"
                         }
@@ -532,66 +784,176 @@ class GamePulseViewModel(
                             )
                         } else m
                     }
+                    _isAiChatReplying.value = false
                 }
             )
-            _isAiChatReplying.value = false
         }
     }
 
-    fun buildInlineGameDossierInChat(messageId: String, gameTitle: String) {
+    fun buildInlineGameDossierInChat(
+        messageId: String,
+        gameTitle: String,
+        specs: DeviceHardwareSpecs,
+        isInstalled: Boolean
+    ) {
         val clean = gameTitle.trim()
         if (clean.isEmpty() || _buildingCardForMessageId.value != null) return
+        val isAr = _language.value == AppLanguage.ARABIC
+        val hwSummary = "${specs.deviceModel} • ${String.format(Locale.US, "%.0f", specs.totalRamGb)}GB RAM"
+        val existingCatalogGame = findCatalogGameByTitle(clean)
+
         _buildingCardForMessageId.value = messageId
         viewModelScope.launch {
-            val result = aiRepository.researchGameDossier(
-                query = clean,
-                isArabic = _language.value == AppLanguage.ARABIC
-            )
-            result.fold(
-                onSuccess = { dossier ->
-                    val savedId = repository.saveGameDossier(dossier).getOrDefault(dossier.id)
-                    val finalDossier = dossier.copy(id = savedId)
-                    _transientDiscoveredGames.value = listOf(finalDossier) +
-                        _transientDiscoveredGames.value.filterNot { it.id == savedId }
-                    _aiChatMessages.value = _aiChatMessages.value.map { m ->
-                        if (m.id == messageId) m.copy(attachedDossier = finalDossier) else m
-                    }
-                },
-                onFailure = { err ->
-                    _statusMessage.value = err.localizedMessage ?: "Failed to build game dossier"
+            if (existingCatalogGame != null) {
+                localStore.upsertDiscoveredGame(existingCatalogGame)
+                _aiChatMessages.value = _aiChatMessages.value.map { m ->
+                    if (m.id == messageId) {
+                        m.copy(
+                            attachedDossier = existingCatalogGame,
+                            hardwareBadge = hwSummary
+                        )
+                    } else m
                 }
-            )
+                val strategyRes = aiRepository.generateDeviceTailoredStrategy(
+                    game = existingCatalogGame,
+                    specs = specs,
+                    isInstalled = isInstalled,
+                    isArabic = isAr
+                )
+                val strategyText = strategyRes.getOrElse {
+                    buildFallbackDeviceStrategy(existingCatalogGame, specs, isInstalled, isAr)
+                }
+                _aiChatMessages.value = _aiChatMessages.value.map { m ->
+                    if (m.id == messageId) {
+                        m.copy(
+                            attachedDossier = existingCatalogGame,
+                            hardwareBadge = hwSummary,
+                            deviceStrategyNote = strategyText
+                        )
+                    } else m
+                }
+            } else {
+                val result = aiRepository.researchGameDossier(
+                    query = clean,
+                    isArabic = isAr
+                )
+                result.fold(
+                    onSuccess = { dossier ->
+                        localStore.upsertDiscoveredGame(dossier)
+                        _persistedDiscoveredGames.value = listOf(dossier) +
+                            _persistedDiscoveredGames.value.filterNot { it.id == dossier.id }
+                        _aiChatMessages.value = _aiChatMessages.value.map { m ->
+                            if (m.id == messageId) {
+                                m.copy(
+                                    attachedDossier = dossier,
+                                    hardwareBadge = hwSummary
+                                )
+                            } else m
+                        }
+                        val strategyRes = aiRepository.generateDeviceTailoredStrategy(
+                            game = dossier,
+                            specs = specs,
+                            isInstalled = isInstalled,
+                            isArabic = isAr
+                        )
+                        val strategyText = strategyRes.getOrElse {
+                            buildFallbackDeviceStrategy(dossier, specs, isInstalled, isAr)
+                        }
+                        _aiChatMessages.value = _aiChatMessages.value.map { m ->
+                            if (m.id == messageId) {
+                                m.copy(
+                                    attachedDossier = dossier,
+                                    hardwareBadge = hwSummary,
+                                    deviceStrategyNote = strategyText
+                                )
+                            } else m
+                        }
+                    },
+                    onFailure = {
+                        _statusMessage.value = if (isAr) {
+                            "تعذر إنشاء ملف اللعبة حالياً، حاول مجدداً"
+                        } else {
+                            "Could not build game profile right now. Please retry."
+                        }
+                    }
+                )
+            }
             _buildingCardForMessageId.value = null
         }
     }
 
-    fun saveGameToLibrary(dossier: GameDossier) {
-        viewModelScope.launch {
-            val res = repository.saveGameDossier(dossier)
-            if (res.isSuccess) {
-                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
-                    "تم حفظ اللعبة في المفضلة"
+    private fun buildFallbackDeviceStrategy(
+        game: GameDossier,
+        specs: DeviceHardwareSpecs,
+        isInstalled: Boolean,
+        isArabic: Boolean
+    ): String {
+        val ramOk = specs.totalRamGb >= game.minRamGb
+        val topTip = (if (isArabic) game.strategiesAr else game.strategies).firstOrNull().orEmpty()
+        return if (isArabic) {
+            buildString {
+                if (ramOk) {
+                    append("• جاهز للتشغيل بسلاسة على ${specs.deviceModel} (${String.format(Locale.US, "%.1f", specs.totalRamGb)}GB RAM) على إعدادات متوسطة-عالية 60 FPS.")
                 } else {
-                    "Saved to your favorites"
+                    append("• يُنصح بإعدادات منخفضة-متوسطة وإغلاق التطبيقات بالخلفية لأن الحد الأدنى المطلوب ${game.minRamGb}GB RAM.")
                 }
-            } else {
-                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to save"
+                if (isInstalled) {
+                    append("\n• اللعبة مثبتة على هاتفك حالياً — جاهزة للتطبيق المباشر.")
+                }
+                if (topTip.isNotBlank()) {
+                    append("\n• $topTip")
+                }
+            }
+        } else {
+            buildString {
+                if (ramOk) {
+                    append("• Runs smoothly on ${specs.deviceModel} (${String.format(Locale.US, "%.1f", specs.totalRamGb)}GB RAM) at Balanced/High 60 FPS.")
+                } else {
+                    append("• Use Low-Medium graphics and close background apps (minimum required: ${game.minRamGb}GB RAM).")
+                }
+                if (isInstalled) {
+                    append("\n• Detected installed on your phone for immediate play.")
+                }
+                if (topTip.isNotBlank()) {
+                    append("\n• $topTip")
+                }
             }
         }
     }
 
+    fun saveGameToLibrary(dossier: GameDossier) {
+        _optimisticSavedOverrides.value = _optimisticSavedOverrides.value + (dossier.id to true)
+        localStore.upsertLocalFavorite(currentUserId, dossier)
+        _localFavorites.value = localStore.loadLocalFavorites(currentUserId)
+        _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+            "تم حفظ اللعبة في المفضلة"
+        } else {
+            "Added to favorites"
+        }
+        viewModelScope.launch {
+            val res = repository.saveGameDossier(dossier)
+            if (res.isFailure) {
+                Log.w(TAG, "Cloud favorites sync deferred/failed; kept locally", res.exceptionOrNull())
+            }
+            _optimisticSavedOverrides.value = _optimisticSavedOverrides.value - dossier.id
+        }
+    }
+
     fun removeGameFromLibrary(gameId: String) {
+        _optimisticSavedOverrides.value = _optimisticSavedOverrides.value + (gameId to false)
+        localStore.removeLocalFavorite(currentUserId, gameId)
+        _localFavorites.value = localStore.loadLocalFavorites(currentUserId)
+        _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+            "تمت الإزالة من المفضلة"
+        } else {
+            "Removed from favorites"
+        }
         viewModelScope.launch {
             val res = repository.removeSavedGame(gameId)
-            if (res.isSuccess) {
-                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
-                    "تمت الإزالة من المفضلة"
-                } else {
-                    "Removed from favorites"
-                }
-            } else {
-                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to remove"
+            if (res.isFailure) {
+                Log.w(TAG, "Cloud favorites remove deferred/failed", res.exceptionOrNull())
             }
+            _optimisticSavedOverrides.value = _optimisticSavedOverrides.value - gameId
         }
     }
 
@@ -639,18 +1001,28 @@ class GamePulseViewModel(
         }
     }
 
+    fun getSavedRechargeData(gameTitle: String): String =
+        localStore.getSavedRechargeData(currentUserId, gameTitle)
+
     fun placeStoreOrder(
         item: StoreItem,
         playerIdOrNote: String,
         onThreadCreated: (String) -> Unit
     ) {
+        val cleanNote = playerIdOrNote.trim()
+        if (cleanNote.isNotBlank()) {
+            localStore.saveRechargeData(currentUserId, item.gameTitle, cleanNote)
+        }
         val devUid = (developerConfigState.value as? DataState.Success)?.data?.developerUid
         if (devUid.isNullOrBlank()) {
-            _statusMessage.value = "Developer store is not initialized yet."
+            _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                "متجر المطور غير مهيأ بعد"
+            } else {
+                "Developer store is not initialized yet."
+            }
             return
         }
-        val senderName = (userProfileState.value as? DataState.Success)?.data?.displayName
-            ?: currentUserDisplayName.ifBlank { "Player" }
+        val senderName = resolvedPlayerDisplayName()
         val orderText = buildString {
             append(if (_language.value == AppLanguage.ARABIC) "طلب داخلي جديد:\n" else "New In-App Store Order:\n")
             append("• ${item.title} (${item.priceText})\n")
@@ -658,9 +1030,9 @@ class GamePulseViewModel(
             if (item.accountProvider.isNotBlank()) {
                 append("• Link: ${item.accountProvider}\n")
             }
-            if (playerIdOrNote.isNotBlank()) {
+            if (cleanNote.isNotBlank()) {
                 append(if (_language.value == AppLanguage.ARABIC) "• بيانات اللاعب/ملاحظة: " else "• Player ID / Note: ")
-                append(playerIdOrNote.trim())
+                append(cleanNote)
             }
         }
         viewModelScope.launch {
@@ -720,11 +1092,14 @@ class GamePulseViewModel(
     ) {
         val devUid = (developerConfigState.value as? DataState.Success)?.data?.developerUid
         if (devUid.isNullOrBlank()) {
-            _statusMessage.value = "Developer account is not initialized yet."
+            _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                "حساب المطور غير مهيأ بعد"
+            } else {
+                "Developer account is not initialized yet."
+            }
             return
         }
-        val senderName = (userProfileState.value as? DataState.Success)?.data?.displayName
-            ?: currentUserDisplayName.ifBlank { "Player" }
+        val senderName = resolvedPlayerDisplayName()
         viewModelScope.launch {
             val res = repository.createSupportThreadWithFirstMessage(
                 developerUid = devUid,
@@ -772,10 +1147,9 @@ class GamePulseViewModel(
     ) {
         val isDev = isOfficialDeveloper()
         val senderName = if (isDev) {
-            (developerConfigState.value as? DataState.Success)?.data?.developerName ?: "Official Developer"
+            (developerConfigState.value as? DataState.Success)?.data?.developerName ?: DeveloperDefaults.DEVELOPER_NAME
         } else {
-            (userProfileState.value as? DataState.Success)?.data?.displayName
-                ?: currentUserDisplayName.ifBlank { "Player" }
+            resolvedPlayerDisplayName()
         }
         viewModelScope.launch {
             val res = repository.sendRichSupportMessage(
@@ -812,38 +1186,113 @@ class GamePulseViewModel(
         }
     }
 
+    // Community Section 1 (Admin Posts) & Section 2 (Player Account Marketplace)
     fun selectPostForComments(postId: String?) {
         _activePostIdForComments.value = postId
     }
 
-    fun createCommunityPost(
+    fun resolveGameIconForListing(
+        rawGameName: String,
+        onResult: (ResolvedGameIcon) -> Unit
+    ) {
+        viewModelScope.launch {
+            val resolved = aiRepository.resolveGameIconByName(rawGameName, allCatalogGames.value)
+            onResult(resolved)
+        }
+    }
+
+    fun createAdminPost(
         gameId: String,
         gameTitle: String,
+        title: String,
         topic: String,
         body: String,
         onCreated: () -> Unit
     ) {
         val isDev = isOfficialDeveloper()
-        val authorName = if (isDev) {
-            (developerConfigState.value as? DataState.Success)?.data?.developerName
-                ?.takeIf { it.isNotBlank() } ?: currentUserDisplayName.ifBlank { "Developer" }
-        } else {
-            (userProfileState.value as? DataState.Success)?.data?.displayName
-                ?.takeIf { it.isNotBlank() } ?: currentUserDisplayName.ifBlank { "Player" }
-        }
+        if (!isDev) return
+        val authorName = (developerConfigState.value as? DataState.Success)?.data?.developerName
+            ?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME
+        val matched = findCatalogGameByTitle(gameTitle)
         viewModelScope.launch {
             val res = repository.createCommunityPost(
+                postSection = "ADMIN_POST",
                 authorName = authorName,
-                isDeveloper = isDev,
-                gameId = gameId,
-                gameTitle = gameTitle,
+                isDeveloper = true,
+                gameId = gameId.ifBlank { matched?.id.orEmpty() },
+                gameTitle = gameTitle.ifBlank { "ZAVIO" },
+                gameIconUrl = matched?.iconUrl.orEmpty(),
+                title = title,
                 topic = topic,
                 body = body
             )
             if (res.isSuccess) {
                 onCreated()
             } else {
-                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to publish post"
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to publish admin post"
+            }
+        }
+    }
+
+    fun createAccountListing(
+        rawGameName: String,
+        priceText: String,
+        details: String,
+        imagesBase64: List<String>,
+        whatsappNumber: String,
+        facebookUrl: String,
+        otherContact: String,
+        onCreated: () -> Unit
+    ) {
+        val isDev = isOfficialDeveloper()
+        val authorName = resolvedPlayerDisplayName()
+        val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3)
+        viewModelScope.launch {
+            val resolved = aiRepository.resolveGameIconByName(rawGameName, allCatalogGames.value)
+            val res = repository.createCommunityPost(
+                postSection = "ACCOUNT_LISTING",
+                authorName = authorName,
+                isDeveloper = isDev,
+                gameId = resolved.gameId,
+                gameTitle = resolved.canonicalTitle.ifBlank { rawGameName },
+                gameIconUrl = resolved.iconUrl,
+                title = "${resolved.canonicalTitle.ifBlank { rawGameName }} • $priceText".take(150),
+                topic = "ACCOUNT_SALE",
+                body = details,
+                priceText = priceText,
+                imageBase64 = cleanImages.firstOrNull().orEmpty(),
+                imagesBase64 = cleanImages,
+                whatsappNumber = whatsappNumber,
+                facebookUrl = facebookUrl,
+                otherContact = otherContact
+            )
+            if (res.isSuccess) {
+                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                    "تم نشر عرض الحساب مع حماية بياناتك الخاصة"
+                } else {
+                    "Account listing published with private contact protection"
+                }
+                onCreated()
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to publish listing"
+            }
+        }
+    }
+
+    fun loadSellerContactForPost(postId: String) {
+        viewModelScope.launch {
+            val res = repository.fetchPrivateSellerContact(postId)
+            res.onSuccess { contact ->
+                _sellerContactsByPostId.value = _sellerContactsByPostId.value + (postId to contact)
+            }
+        }
+    }
+
+    fun updateListingStatus(postId: String, newStatus: String) {
+        viewModelScope.launch {
+            val res = repository.updateAccountListingStatus(postId, newStatus)
+            if (res.isFailure) {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to update status"
             }
         }
     }
@@ -870,10 +1319,9 @@ class GamePulseViewModel(
         val isDev = isOfficialDeveloper()
         val authorName = if (isDev) {
             (developerConfigState.value as? DataState.Success)?.data?.developerName
-                ?.takeIf { it.isNotBlank() } ?: currentUserDisplayName.ifBlank { "Developer" }
+                ?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME
         } else {
-            (userProfileState.value as? DataState.Success)?.data?.displayName
-                ?.takeIf { it.isNotBlank() } ?: currentUserDisplayName.ifBlank { "Player" }
+            resolvedPlayerDisplayName()
         }
         viewModelScope.launch {
             val res = repository.addCommunityComment(
@@ -890,6 +1338,138 @@ class GamePulseViewModel(
         }
     }
 
+    // Trade Chats & Mediator Escrow
+    fun selectTradeChat(chatId: String?) {
+        _activeTradeChatId.value = chatId
+    }
+
+    fun startOrOpenTradeChat(
+        listing: CommunityPost,
+        onOpened: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = repository.getOrCreateTradeChat(listing, resolvedPlayerDisplayName())
+            res.fold(
+                onSuccess = { chatId ->
+                    _activeTradeChatId.value = chatId
+                    onOpened(chatId)
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.localizedMessage ?: "Failed to open trade chat"
+                }
+            )
+        }
+    }
+
+    fun sendTradeChatMessage(
+        chat: TradeChat,
+        rawBody: String,
+        onSent: () -> Unit
+    ) {
+        if (ChatModerationHelper.containsProfanity(rawBody)) {
+            _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                "ممنوع إرسال ألفاظ مسيئة داخل الدردشة"
+            } else {
+                "Offensive language is not allowed in trade chat"
+            }
+            return
+        }
+        val isDev = isOfficialDeveloper()
+        val senderName = if (isDev && currentUserId != chat.buyerUid && currentUserId != chat.sellerUid) {
+            DeveloperDefaults.DEVELOPER_NAME
+        } else {
+            resolvedPlayerDisplayName()
+        }
+        viewModelScope.launch {
+            val res = repository.sendTradeMessage(
+                chat = chat,
+                senderName = senderName,
+                isDeveloper = isDev,
+                rawBody = rawBody
+            )
+            res.fold(
+                onSuccess = { piiStatus ->
+                    if (piiStatus == "HELD_FOR_MEDIATOR") {
+                        _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                            "تم حجب بيانات التواصل تلقائياً لحماية الصفقة ولن تظهر للطرف الآخر إلا بموافقة الوسيط"
+                        } else {
+                            "Contact details were held automatically for Mediator approval."
+                        }
+                    }
+                    onSent()
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.localizedMessage ?: "Failed to send message"
+                }
+            )
+        }
+    }
+
+    fun requestMediatorForChat(chat: TradeChat) {
+        viewModelScope.launch {
+            val res = repository.requestMediator(chat.id, chat.listingPostId)
+            if (res.isSuccess) {
+                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                    "تم إرسال طلب وساطة إلى المطور الرسمي"
+                } else {
+                    "Mediation request sent to the Official Developer"
+                }
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to request mediator"
+            }
+        }
+    }
+
+    fun joinTradeAsMediator(chat: TradeChat) {
+        if (!isOfficialDeveloper()) return
+        val devName = (developerConfigState.value as? DataState.Success)?.data?.developerName
+            ?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME
+        viewModelScope.launch {
+            val res = repository.joinAsMediator(chat, devName)
+            if (res.isSuccess) {
+                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                    "انضممت الآن كوسيط رسمي في الصفقة"
+                } else {
+                    "Joined trade chat as Official Mediator"
+                }
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to join as mediator"
+            }
+        }
+    }
+
+    fun approveHeldPii(chatId: String, messageId: String, rawText: String) {
+        if (!isOfficialDeveloper()) return
+        viewModelScope.launch {
+            val res = repository.approveHeldPiiMessage(chatId, messageId, rawText)
+            if (res.isSuccess) {
+                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                    "تم اعتماد وإظهار الرسالة للطرفين"
+                } else {
+                    "Held contact message approved"
+                }
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to approve message"
+            }
+        }
+    }
+
+    fun closeMediation(chat: TradeChat, markListingSold: Boolean) {
+        if (!isOfficialDeveloper()) return
+        viewModelScope.launch {
+            val res = repository.closeMediation(chat, markListingSold)
+            if (res.isSuccess) {
+                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                    "تم إنهاء جلسة الوساطة"
+                } else {
+                    "Mediation closed"
+                }
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to close mediation"
+            }
+        }
+    }
+
     fun clearStatusMessage() {
         _statusMessage.value = null
     }
@@ -902,5 +1482,7 @@ class GamePulseViewModel(
 
     private companion object {
         const val TAG = "GamePulseVM"
+        const val MAX_AI_MESSAGE_CHARS = 500
+        const val MAX_AI_MESSAGES_PER_MIN = 8
     }
 }
