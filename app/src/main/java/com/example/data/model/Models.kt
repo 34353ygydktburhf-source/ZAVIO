@@ -232,6 +232,7 @@ data class CommunityPost(
     val postSection: String = "ADMIN_POST", // ADMIN_POST, PLAYER_POST, ACCOUNT_LISTING
     val userId: String = "",
     val authorName: String = "",
+    val authorPhotoBase64: String = "",
     val authorRole: String = "USER", // USER, DEVELOPER
     val gameId: String = "",
     val gameTitle: String = "",

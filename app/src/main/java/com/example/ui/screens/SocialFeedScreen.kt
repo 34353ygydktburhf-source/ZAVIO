@@ -1,10 +1,15 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,8 +20,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -55,6 +62,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
@@ -99,6 +107,7 @@ fun SocialFeedScreen(
     sellerContactsByPostId: Map<String, SellerContactPrivate?>,
     catalogGames: List<GameDossier>,
     currentUserId: String,
+    currentUserPhotoBase64: String = "",
     isDeveloper: Boolean,
     tradeBadgeCount: Int,
     onOpenTradeChatsInbox: () -> Unit,
@@ -130,6 +139,21 @@ fun SocialFeedScreen(
         otherContact: String,
         onResult: (Boolean) -> Unit
     ) -> Unit,
+    onQuickEditPost: (
+        postId: String,
+        title: String,
+        body: String,
+        topic: String?,
+        priceText: String?,
+        imagesBase64: List<String>,
+        onResult: (Boolean) -> Unit
+    ) -> Unit = { _, _, _, _, _, _, cb -> cb(true) },
+    onOpenAuthorProfile: (
+        authorUid: String,
+        authorName: String,
+        isDevAuthor: Boolean,
+        photoBase64: String
+    ) -> Unit = { _, _, _, _ -> },
     onResolveGameIcon: (rawGameName: String, onResult: (ResolvedGameIcon) -> Unit) -> Unit,
     onLoadSellerContact: (postId: String) -> Unit,
     onStartTradeChat: (CommunityPost) -> Unit,
@@ -151,6 +175,7 @@ fun SocialFeedScreen(
     var activeCommentPostId by remember { mutableStateOf<String?>(null) }
     var activeDetailPostId by remember { mutableStateOf<String?>(null) }
     var pendingDeletePostId by remember { mutableStateOf<String?>(null) }
+    var quickEditTargetPost by remember { mutableStateOf<CommunityPost?>(null) }
 
     val listState = rememberLazyListState()
     LaunchedEffect(activeSection) {
@@ -317,6 +342,9 @@ fun SocialFeedScreen(
                             val isLikedByMe = postLikes.any { it.userId == currentUserId }
                             val isOwner = post.userId == currentUserId
                             val timeText = post.createdAt?.toDate()?.let { dateFmt.format(it) }.orEmpty()
+                            val authorPhoto = post.authorPhotoBase64.ifBlank {
+                                if (isOwner) currentUserPhotoBase64 else ""
+                            }
 
                             NotchedAccountListingCard(
                                 post = post,
@@ -325,8 +353,18 @@ fun SocialFeedScreen(
                                 isOwner = isOwner,
                                 isDeveloper = isDeveloper,
                                 isTopDiscussed = post.id == topDiscussedPostId,
+                                authorPhotoBase64 = authorPhoto,
                                 timeText = timeText,
                                 privateContact = sellerContactsByPostId[post.id],
+                                onAuthorClick = {
+                                    onOpenAuthorProfile(
+                                        post.userId,
+                                        post.authorName,
+                                        post.authorRole == "DEVELOPER",
+                                        authorPhoto
+                                    )
+                                },
+                                onQuickEdit = { quickEditTargetPost = post },
                                 onLoadPrivateContact = { onLoadSellerContact(post.id) },
                                 onToggleLike = { onToggleLike(post.id, isLikedByMe) },
                                 onTogglePin = { onTogglePinPost(post.id, post.pinned) },
@@ -347,8 +385,12 @@ fun SocialFeedScreen(
                         items(sectionPosts, key = { it.id }) { post ->
                             val postLikes = likesByPost[post.id].orEmpty()
                             val isLikedByMe = postLikes.any { it.userId == currentUserId }
-                            val canDelete = isDeveloper || post.userId == currentUserId
+                            val isOwner = post.userId == currentUserId
+                            val canDelete = isDeveloper || isOwner
                             val timeText = post.createdAt?.toDate()?.let { dateFmt.format(it) }.orEmpty()
+                            val authorPhoto = post.authorPhotoBase64.ifBlank {
+                                if (isOwner) currentUserPhotoBase64 else ""
+                            }
                             val matchedGame = remember(post.gameId, post.gameTitle, catalogGames) {
                                 catalogGames.firstOrNull { g ->
                                     (post.gameId.isNotBlank() && g.id == post.gameId) ||
@@ -363,10 +405,21 @@ fun SocialFeedScreen(
                                 matchedGame = matchedGame,
                                 likeCount = postLikes.size,
                                 isLikedByMe = isLikedByMe,
+                                isOwner = isOwner,
                                 isDeveloper = isDeveloper,
                                 canDelete = canDelete,
                                 isTopDiscussed = post.id == topDiscussedPostId,
+                                authorPhotoBase64 = authorPhoto,
                                 timeText = timeText,
+                                onAuthorClick = {
+                                    onOpenAuthorProfile(
+                                        post.userId,
+                                        post.authorName,
+                                        post.authorRole == "DEVELOPER",
+                                        authorPhoto
+                                    )
+                                },
+                                onQuickEdit = { quickEditTargetPost = post },
                                 onToggleLike = { onToggleLike(post.id, isLikedByMe) },
                                 onTogglePin = { onTogglePinPost(post.id, post.pinned) },
                                 onOpenComments = {
@@ -446,54 +499,17 @@ fun SocialFeedScreen(
                 }
             }
 
-            // Crisp Segmented 3-Section Tab Bar (zero label truncation in Arabic or English)
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = palette.surfaceElevated.copy(alpha = 0.85f),
-                border = BorderStroke(0.75.dp, palette.borderDim),
+            // Matte Bottom-Bar-Style Section Switcher (capsule + spring sliding pill, ZERO glass effect)
+            CommunityMatteSlidingSectionBar(
+                activeSection = activeSection,
+                playersLabel = strings.communitySectionPlayers,
+                adminLabel = strings.communitySectionAdmin,
+                accountsLabel = strings.communitySectionAccounts,
+                onSectionSelected = { activeSection = it },
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    CommunitySectionSegment(
-                        label = strings.communitySectionPlayers,
-                        icon = Icons.Rounded.Groups,
-                        accentColor = ElectricCyan,
-                        selected = activeSection == CommunitySectionTab.PLAYER_POST,
-                        onClick = { activeSection = CommunitySectionTab.PLAYER_POST },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("community_section_players")
-                    )
-                    CommunitySectionSegment(
-                        label = strings.communitySectionAdmin,
-                        icon = Icons.Rounded.AdminPanelSettings,
-                        accentColor = SunsetAmber,
-                        selected = activeSection == CommunitySectionTab.ADMIN_POST,
-                        onClick = { activeSection = CommunitySectionTab.ADMIN_POST },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("community_section_admin")
-                    )
-                    CommunitySectionSegment(
-                        label = strings.communitySectionAccounts,
-                        icon = Icons.Rounded.Storefront,
-                        accentColor = EmeraldPulse,
-                        selected = activeSection == CommunitySectionTab.ACCOUNT_LISTING,
-                        onClick = { activeSection = CommunitySectionTab.ACCOUNT_LISTING },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("community_section_accounts")
-                    )
-                }
-            }
+            )
         }
 
         // FAB rules: Players & Accounts FAB visible to everyone; Admin Posts FAB visible ONLY to Developer
@@ -743,6 +759,17 @@ fun SocialFeedScreen(
         )
     }
 
+    val editPost = quickEditTargetPost
+    if (editPost != null) {
+        QuickEditPostSheet(
+            post = editPost,
+            onDismiss = { quickEditTargetPost = null },
+            onSave = { title, body, topic, priceText, imagesBase64, onResult ->
+                onQuickEditPost(editPost.id, title, body, topic, priceText, imagesBase64, onResult)
+            }
+        )
+    }
+
     val deleteTargetId = pendingDeletePostId
     if (deleteTargetId != null) {
         DeletePostConfirmDialog(
@@ -763,49 +790,130 @@ fun SocialFeedScreen(
     }
 }
 
+/**
+ * Matte 3-section community switcher matching the bottom navigation bar's capsule + spring-sliding
+ * active pill + icon-scale motion language, strictly without glass translucency or specular sheen.
+ */
 @Composable
-private fun CommunitySectionSegment(
-    label: String,
-    icon: ImageVector,
-    accentColor: Color,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun CommunityMatteSlidingSectionBar(
+    activeSection: CommunitySectionTab,
+    playersLabel: String,
+    adminLabel: String,
+    accountsLabel: String,
+    onSectionSelected: (CommunitySectionTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = ZavioTheme.colors
-    val shape = RoundedCornerShape(14.dp)
-    Box(
-        modifier = modifier
-            .minimumInteractiveComponentSize()
-            .clip(shape)
-            .background(
-                if (selected) accentColor.copy(alpha = if (palette.isDark) 0.18f else 0.14f)
-                else Color.Transparent
-            )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center
+    val items = listOf(
+        Triple(CommunitySectionTab.PLAYER_POST, playersLabel, Icons.Rounded.Groups),
+        Triple(CommunitySectionTab.ADMIN_POST, adminLabel, Icons.Rounded.AdminPanelSettings),
+        Triple(CommunitySectionTab.ACCOUNT_LISTING, accountsLabel, Icons.Rounded.Storefront)
+    )
+    val accents = mapOf(
+        CommunitySectionTab.PLAYER_POST to palette.accentBlue,
+        CommunitySectionTab.ADMIN_POST to palette.accentAmber,
+        CommunitySectionTab.ACCOUNT_LISTING to palette.accentEmerald
+    )
+    val testTags = mapOf(
+        CommunitySectionTab.PLAYER_POST to "community_section_players",
+        CommunitySectionTab.ADMIN_POST to "community_section_admin",
+        CommunitySectionTab.ACCOUNT_LISTING to "community_section_accounts"
+    )
+    val selectedIndex = items.indexOfFirst { it.first == activeSection }.coerceAtLeast(0)
+
+    val trackColor = if (palette.isDark) Color(0xFF171A24) else Color(0xFFE7ECF5)
+    val activePillColor = if (palette.isDark) Color(0xFF252A3A) else Color(0xFFFFFFFF)
+    val trackBorder = if (palette.isDark) Color(0xFF272C3D) else Color(0xFFD6DFEE)
+
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(28.dp),
+        color = trackColor,
+        border = BorderStroke(1.dp, trackBorder)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(4.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) accentColor else palette.textSecondary,
-                modifier = Modifier.size(15.dp)
+            val slotWidth = maxWidth / items.size
+            val indicatorOffset by animateDpAsState(
+                targetValue = slotWidth * selectedIndex,
+                animationSpec = spring(dampingRatio = 0.84f, stiffness = 430f),
+                label = "community_section_slide"
             )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
-                ),
-                color = if (selected) palette.textPrimary else palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                softWrap = false
-            )
+
+            // Solid matte sliding capsule matching the bottom bar's sliding pill motion (no glass)
+            Surface(
+                modifier = Modifier
+                    .offset(x = indicatorOffset)
+                    .width(slotWidth)
+                    .height(48.dp),
+                shape = RoundedCornerShape(24.dp),
+                color = activePillColor,
+                shadowElevation = if (palette.isDark) 0.dp else 2.dp
+            ) {}
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { (tab, label, icon) ->
+                    val selected = tab == activeSection
+                    val accentColor = accents[tab] ?: palette.accentBlue
+                    val iconTint by animateColorAsState(
+                        targetValue = if (selected) accentColor else palette.textSecondary,
+                        animationSpec = spring(stiffness = 430f),
+                        label = "section_icon_tint"
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = if (selected) palette.textPrimary else palette.textSecondary,
+                        animationSpec = spring(stiffness = 430f),
+                        label = "section_label_tint"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.08f else 0.95f,
+                        animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+                        label = "section_icon_scale"
+                    )
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable { onSectionSelected(tab) }
+                            .testTag(testTags[tab].orEmpty()),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = iconTint,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .scale(iconScale)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

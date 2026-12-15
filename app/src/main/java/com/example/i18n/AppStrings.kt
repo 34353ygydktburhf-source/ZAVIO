@@ -424,6 +424,21 @@ interface AppStrings {
     val savedGamesStatLabel: String
     val playingGamesStatLabel: String
     val platformsStatLabel: String
+    // Read Less, Quick Edit, App Info, Rights, About & Profile Platforms/Interests
+    val readLessLabel: String
+    val quickEditPostLabel: String
+    val quickEditTitle: String
+    val appInfoSectionTitle: String
+    val appVersionLabel: String
+    val copyrightNotice: String
+    val aboutAppTitle: String
+    val aboutAppSummary: String
+    val supportDeveloperLabel: String
+    val playerProfileTitle: String
+    val platformsSectionLabel: String
+    val interestsSectionLabel: String
+    val noPlatformsSelected: String
+    val noInterestsSelected: String
 }
 
 fun stringsFor(language: AppLanguage): AppStrings =
@@ -805,6 +820,20 @@ object ArabicStrings : AppStrings {
     override val savedGamesStatLabel = "المفضلة"
     override val playingGamesStatLabel = "ألعبها الآن"
     override val platformsStatLabel = "المنصات"
+    override val readLessLabel = "عرض أقل"
+    override val quickEditPostLabel = "تعديل سريع"
+    override val quickEditTitle = "تعديل سريع للمنشور"
+    override val appInfoSectionTitle = "بيانات التطبيق والحقوق"
+    override val appVersionLabel = "إصدار التطبيق"
+    override val copyrightNotice = "محمي بموجب حقوق الملكية الفكرية وحقوق المطورين © ZAVIO. جميع الحقوق محفوظة."
+    override val aboutAppTitle = "عن تطبيق ZAVIO"
+    override val aboutAppSummary = "زافيو (ZAVIO) هو دليلك الذكي الشامل لعالم الألعاب: يجمع بين مكتبة الألعاب والتقييمات، فحص توافق جهازك بالذكاء الاصطناعي، مجتمع اللاعبين ووساطة الحسابات الآمنة، ومتجر الشحن الرسمي في تجربة واحدة متكاملة."
+    override val supportDeveloperLabel = "دعم المطور"
+    override val playerProfileTitle = "ملف اللاعب"
+    override val platformsSectionLabel = "المنصات"
+    override val interestsSectionLabel = "الاهتمامات والأصناف"
+    override val noPlatformsSelected = "لم يتم اختيار منصات بعد"
+    override val noInterestsSelected = "لم يتم اختيار اهتمامات بعد"
 }
 
 object EnglishStrings : AppStrings {
@@ -1183,6 +1212,20 @@ object EnglishStrings : AppStrings {
     override val savedGamesStatLabel = "Saved"
     override val playingGamesStatLabel = "Playing"
     override val platformsStatLabel = "Platforms"
+    override val readLessLabel = "Show less"
+    override val quickEditPostLabel = "Quick Edit"
+    override val quickEditTitle = "Quick Edit Post"
+    override val appInfoSectionTitle = "App Info & Rights"
+    override val appVersionLabel = "App Version"
+    override val copyrightNotice = "Protected under Intellectual Property & Developer Rights © ZAVIO. All rights reserved."
+    override val aboutAppTitle = "About ZAVIO"
+    override val aboutAppSummary = "ZAVIO is your all-in-one intelligent gaming hub combining curated game dossiers, AI device compatibility analysis, a moderated player community & account escrow marketplace, and the official top-up store."
+    override val supportDeveloperLabel = "Support Developer"
+    override val playerProfileTitle = "Player Profile"
+    override val platformsSectionLabel = "Platforms"
+    override val interestsSectionLabel = "Interests & Genres"
+    override val noPlatformsSelected = "No platforms selected yet"
+    override val noInterestsSelected = "No interests selected yet"
 }
 
 val LocalAppStrings = compositionLocalOf<AppStrings> { EnglishStrings }

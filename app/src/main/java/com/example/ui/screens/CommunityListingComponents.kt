@@ -85,12 +85,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
+import com.example.R
 import com.example.data.model.CommunityPost
 import com.example.data.model.GameDossier
 import com.example.data.model.SellerContactPrivate
@@ -116,16 +118,20 @@ import kotlinx.coroutines.launch
 fun ListingAuthorAvatar(
     authorName: String,
     isDeveloperAuthor: Boolean,
-    size: Dp = 42.dp
+    size: Dp = 42.dp,
+    authorPhotoBase64: String = ""
 ) {
     val palette = ZavioTheme.colors
     val initial = remember(authorName) {
         authorName.trim().firstOrNull()?.uppercase() ?: "Z"
     }
+    val decodedPhoto = remember(authorPhotoBase64) {
+        if (authorPhotoBase64.isNotBlank()) ImageUtils.decodeBase64ToImageBitmap(authorPhotoBase64) else null
+    }
     val ringBrush = if (isDeveloperAuthor) {
-        Brush.linearGradient(listOf(SunsetAmber, CyberViolet))
+        Brush.linearGradient(listOf(palette.accentAmber, palette.accentViolet))
     } else {
-        Brush.linearGradient(listOf(CyberViolet, ElectricCyan))
+        Brush.linearGradient(listOf(palette.accentViolet, palette.accentBlue))
     }
 
     Box(
@@ -138,19 +144,30 @@ fun ListingAuthorAvatar(
             .background(palette.surfaceElevated),
         contentAlignment = Alignment.Center
     ) {
-        if (isDeveloperAuthor) {
-            Icon(
-                imageVector = Icons.Rounded.Verified,
-                contentDescription = null,
-                tint = SunsetAmber,
-                modifier = Modifier.size(size * 0.5f)
-            )
-        } else {
-            Text(
-                text = initial,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                color = ElectricCyan
-            )
+        when {
+            decodedPhoto != null -> {
+                Image(
+                    bitmap = decodedPhoto,
+                    contentDescription = authorName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            isDeveloperAuthor -> {
+                Image(
+                    painter = painterResource(id = R.drawable.img_developer_avatar),
+                    contentDescription = authorName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+            else -> {
+                Text(
+                    text = initial,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.accentBlue
+                )
+            }
         }
     }
 }

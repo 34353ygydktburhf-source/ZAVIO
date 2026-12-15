@@ -146,6 +146,9 @@ class GamePulseViewModel(
     private val _isSavingDevConfig = MutableStateFlow(false)
     val isSavingDevConfig: StateFlow<Boolean> = _isSavingDevConfig.asStateFlow()
 
+    private val _viewedAuthorProfileState = MutableStateFlow<DataState<UserProfile?>>(DataState.Loading)
+    val viewedAuthorProfileState: StateFlow<DataState<UserProfile?>> = _viewedAuthorProfileState.asStateFlow()
+
     private var lastSyncedDevKey: String? = null
 
     val developerConfigState: StateFlow<DataState<DeveloperConfig?>> =
@@ -1438,6 +1441,31 @@ class GamePulseViewModel(
         }
     }
 
+    fun loadPublicUserProfile(uid: String) {
+        val cleanUid = uid.trim()
+        if (cleanUid.isBlank()) {
+            _viewedAuthorProfileState.value = DataState.Success(null)
+            return
+        }
+        if (cleanUid == currentUserId) {
+            val own = (userProfileState.value as? DataState.Success)?.data
+            _viewedAuthorProfileState.value = DataState.Success(own)
+            return
+        }
+        _viewedAuthorProfileState.value = DataState.Loading
+        viewModelScope.launch {
+            val res = repository.fetchUserProfileById(cleanUid)
+            res.fold(
+                onSuccess = { profile -> _viewedAuthorProfileState.value = DataState.Success(profile) },
+                onFailure = { err ->
+                    _viewedAuthorProfileState.value = DataState.Error(
+                        err.localizedMessage ?: "Failed to load player profile"
+                    )
+                }
+            )
+        }
+    }
+
     fun createAdminPost(
         gameId: String,
         gameTitle: String,
@@ -1454,12 +1482,14 @@ class GamePulseViewModel(
         }
         val authorName = (developerConfigState.value as? DataState.Success)?.data?.developerName
             ?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME
+        val authorPhoto = (userProfileState.value as? DataState.Success)?.data?.photoBase64.orEmpty()
         val matched = findCatalogGameByTitle(gameTitle)
         val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3)
         viewModelScope.launch {
             val res = repository.createCommunityPost(
                 postSection = "ADMIN_POST",
                 authorName = authorName,
+                authorPhotoBase64 = authorPhoto,
                 isDeveloper = true,
                 gameId = gameId.ifBlank { matched?.id.orEmpty() },
                 gameTitle = gameTitle.ifBlank { "ZAVIO" },
@@ -1495,12 +1525,14 @@ class GamePulseViewModel(
         } else {
             resolvedPlayerDisplayName()
         }
+        val authorPhoto = (userProfileState.value as? DataState.Success)?.data?.photoBase64.orEmpty()
         val matched = findCatalogGameByTitle(gameTitle)
         val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3)
         viewModelScope.launch {
             val res = repository.createCommunityPost(
                 postSection = "PLAYER_POST",
                 authorName = authorName,
+                authorPhotoBase64 = authorPhoto,
                 isDeveloper = isDev,
                 gameId = gameId.ifBlank { matched?.id.orEmpty() },
                 gameTitle = gameTitle.ifBlank { "ZAVIO" },
@@ -1537,12 +1569,14 @@ class GamePulseViewModel(
     ) {
         val isDev = isOfficialDeveloper()
         val authorName = resolvedPlayerDisplayName()
+        val authorPhoto = (userProfileState.value as? DataState.Success)?.data?.photoBase64.orEmpty()
         val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3)
         viewModelScope.launch {
             val resolved = aiRepository.resolveGameIconByName(rawGameName, allCatalogGames.value)
             val res = repository.createCommunityPost(
                 postSection = "ACCOUNT_LISTING",
                 authorName = authorName,
+                authorPhotoBase64 = authorPhoto,
                 isDeveloper = isDev,
                 gameId = resolved.gameId,
                 gameTitle = resolved.canonicalTitle.ifBlank { rawGameName },
@@ -1566,6 +1600,40 @@ class GamePulseViewModel(
                 onResult(true)
             } else {
                 _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to publish listing"
+                onResult(false)
+            }
+        }
+    }
+
+    fun quickEditCommunityPost(
+        postId: String,
+        title: String,
+        body: String,
+        topic: String? = null,
+        priceText: String? = null,
+        imagesBase64: List<String>? = null,
+        onResult: (Boolean) -> Unit
+    ) {
+        val authorPhoto = (userProfileState.value as? DataState.Success)?.data?.photoBase64
+        viewModelScope.launch {
+            val res = repository.updateCommunityPost(
+                postId = postId,
+                title = title,
+                body = body,
+                topic = topic,
+                priceText = priceText,
+                imagesBase64 = imagesBase64,
+                authorPhotoBase64 = authorPhoto?.takeIf { it.isNotBlank() }
+            )
+            if (res.isSuccess) {
+                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                    "تم تحديث المنشور بنجاح"
+                } else {
+                    "Post updated successfully"
+                }
+                onResult(true)
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to update post"
                 onResult(false)
             }
         }

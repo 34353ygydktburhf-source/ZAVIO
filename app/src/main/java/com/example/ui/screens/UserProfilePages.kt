@@ -34,17 +34,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Interests
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -67,6 +77,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -79,6 +90,7 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.GameDossier
 import com.example.data.model.UserProfile
+import com.example.i18n.AppStrings
 import com.example.i18n.CreatorRegion
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.GameBannerImage
@@ -169,6 +181,10 @@ internal fun MyProfileShowcasePage(
     userProfile: UserProfile?,
     allGames: List<GameDossier>,
     savedGameIds: Set<String>,
+    isOwnProfile: Boolean = true,
+    isLoadingProfile: Boolean = false,
+    fallbackDisplayName: String = "",
+    fallbackPhotoBase64: String = "",
     onOpenEditAccount: () -> Unit,
     onOpenGameDetail: (String) -> Unit,
     onRefreshDeveloperAccess: () -> Unit,
@@ -177,10 +193,13 @@ internal fun MyProfileShowcasePage(
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
 
-    val resolvedName = displayName.ifBlank { if (isDeveloper) "Abdullah Mustafa" else "Player" }
+    val resolvedName = userProfile?.displayName?.trim()?.takeIf { it.isNotBlank() }
+        ?: displayName.trim().ifBlank { fallbackDisplayName.trim() }
+            .ifBlank { if (isDeveloper) "Abdullah Mustafa" else if (strings.isArabic) "لاعب" else "Player" }
     val bio = userProfile?.bio.orEmpty().trim()
-    val photoBase64 = userProfile?.photoBase64.orEmpty()
-    val favoritePlatforms = userProfile?.favoritePlatforms.orEmpty().ifEmpty { listOf("ANDROID", "PC") }
+    val photoBase64 = userProfile?.photoBase64?.takeIf { it.isNotBlank() } ?: fallbackPhotoBase64
+    val favoritePlatforms = userProfile?.favoritePlatforms.orEmpty()
+        .ifEmpty { if (isOwnProfile) listOf("ANDROID", "PC") else emptyList() }
     val favoriteGenres = userProfile?.favoriteGenres.orEmpty()
 
     val gamesById = remember(allGames) { allGames.associateBy { it.id } }
@@ -203,28 +222,39 @@ internal fun MyProfileShowcasePage(
 
     Column(modifier = Modifier.fillMaxSize()) {
         GlassPageHeader(
-            title = strings.myProfileTitle,
+            title = if (isOwnProfile) strings.myProfileTitle else strings.playerProfileTitle,
             onBack = onBack,
             backContentDescription = strings.backLabel,
-            trailingContent = {
-                Surface(
-                    shape = CircleShape,
-                    color = palette.surfaceElevated,
-                    border = BorderStroke(0.75.dp, palette.borderDim),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("open_edit_account_button")
-                ) {
-                    IconButton(onClick = onOpenEditAccount) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = strings.editAccountTitle,
-                            tint = palette.textPrimary
-                        )
+            trailingContent = if (isOwnProfile) {
+                {
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, palette.borderDim),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("open_edit_account_button")
+                    ) {
+                        IconButton(onClick = onOpenEditAccount) {
+                            Icon(
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = strings.editAccountTitle,
+                                tint = palette.textPrimary
+                            )
+                        }
                     }
                 }
+            } else {
+                null
             }
         )
+        if (isLoadingProfile) {
+            LinearProgressIndicator(
+                modifier = Modifier.fillMaxWidth(),
+                color = palette.accentBlue,
+                trackColor = palette.surfaceElevated
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -310,8 +340,15 @@ internal fun MyProfileShowcasePage(
                                     .align(Alignment.TopEnd)
                                     .padding(14.dp)
                                     .clip(CircleShape)
-                                    .clickable(onClick = onRefreshDeveloperAccess)
-                                    .testTag("verify_developer_access_chip")
+                                    .then(
+                                        if (isOwnProfile) {
+                                            Modifier
+                                                .clickable(onClick = onRefreshDeveloperAccess)
+                                                .testTag("verify_developer_access_chip")
+                                        } else {
+                                            Modifier.testTag("public_profile_role_chip")
+                                        }
+                                    )
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -321,7 +358,7 @@ internal fun MyProfileShowcasePage(
                                     Icon(
                                         imageVector = Icons.Rounded.Verified,
                                         contentDescription = null,
-                                        tint = if (isDeveloper) SunsetAmber else ElectricCyan,
+                                        tint = if (isDeveloper) SunsetAmber else palette.accentBlue,
                                         modifier = Modifier.size(14.dp)
                                     )
                                     Text(
@@ -329,12 +366,14 @@ internal fun MyProfileShowcasePage(
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                         color = palette.textPrimary
                                     )
-                                    Icon(
-                                        imageVector = Icons.Rounded.Refresh,
-                                        contentDescription = strings.verifyDevAccessBtn,
-                                        tint = palette.textSecondary,
-                                        modifier = Modifier.size(12.dp)
-                                    )
+                                    if (isOwnProfile) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = strings.verifyDevAccessBtn,
+                                            tint = palette.textSecondary,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
                                 }
                             }
 
@@ -367,16 +406,18 @@ internal fun MyProfileShowcasePage(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                Text(
-                                    text = bio.ifBlank { strings.bioHint },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = if (bio.isNotBlank()) palette.textSecondary else palette.textSecondary.copy(alpha = 0.65f),
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                if (bio.isNotBlank() || isOwnProfile) {
+                                    Text(
+                                        text = bio.ifBlank { strings.bioHint },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = if (bio.isNotBlank()) palette.textSecondary else palette.textSecondary.copy(alpha = 0.65f),
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
 
-                            // Meta details row (Region + Email)
+                            // Meta details row (Region + own Email only)
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -400,7 +441,7 @@ internal fun MyProfileShowcasePage(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                if (email.isNotBlank()) {
+                                if (isOwnProfile && email.isNotBlank()) {
                                     Text(
                                         text = "•",
                                         style = MaterialTheme.typography.labelMedium,
@@ -451,7 +492,7 @@ internal fun MyProfileShowcasePage(
 
                             HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
 
-                            // 3-Column Stats + Edit CTA pill (matching reference footer bar)
+                            // 3-Column Stats + optional Edit CTA pill
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -461,15 +502,17 @@ internal fun MyProfileShowcasePage(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(14.dp)
                                 ) {
-                                    ProfileStatColumn(
-                                        value = savedGameIds.size.toString(),
-                                        label = strings.savedGamesStatLabel
-                                    )
-                                    VerticalDivider(
-                                        modifier = Modifier.height(28.dp),
-                                        thickness = 0.75.dp,
-                                        color = palette.borderDim
-                                    )
+                                    if (isOwnProfile) {
+                                        ProfileStatColumn(
+                                            value = savedGameIds.size.toString(),
+                                            label = strings.savedGamesStatLabel
+                                        )
+                                        VerticalDivider(
+                                            modifier = Modifier.height(28.dp),
+                                            thickness = 0.75.dp,
+                                            color = palette.borderDim
+                                        )
+                                    }
                                     ProfileStatColumn(
                                         value = playingGames.size.toString(),
                                         label = strings.playingGamesStatLabel
@@ -483,33 +526,46 @@ internal fun MyProfileShowcasePage(
                                         value = favoritePlatforms.size.toString(),
                                         label = strings.platformsStatLabel
                                     )
+                                    if (!isOwnProfile) {
+                                        VerticalDivider(
+                                            modifier = Modifier.height(28.dp),
+                                            thickness = 0.75.dp,
+                                            color = palette.borderDim
+                                        )
+                                        ProfileStatColumn(
+                                            value = favoriteGenres.size.toString(),
+                                            label = if (strings.isArabic) "اهتمامات" else "Genres"
+                                        )
+                                    }
                                 }
 
-                                Surface(
-                                    shape = CircleShape,
-                                    color = if (palette.isDark) Color.White else Color(0xFF141824),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .clip(CircleShape)
-                                        .clickable(onClick = onOpenEditAccount)
-                                        .testTag("profile_card_edit_pill")
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                if (isOwnProfile) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (palette.isDark) Color.White else Color(0xFF141824),
+                                        modifier = Modifier
+                                            .minimumInteractiveComponentSize()
+                                            .clip(CircleShape)
+                                            .clickable(onClick = onOpenEditAccount)
+                                            .testTag("profile_card_edit_pill")
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Edit,
-                                            contentDescription = strings.editAccountTitle,
-                                            tint = if (palette.isDark) Color(0xFF141824) else Color.White,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                        Text(
-                                            text = if (strings.isArabic) "تعديل" else "Edit",
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = if (palette.isDark) Color(0xFF141824) else Color.White
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = strings.editAccountTitle,
+                                                tint = if (palette.isDark) Color(0xFF141824) else Color.White,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = if (strings.isArabic) "تعديل" else "Edit",
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = if (palette.isDark) Color(0xFF141824) else Color.White
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -518,8 +574,100 @@ internal fun MyProfileShowcasePage(
                 }
 
                 // Detailed Currently Playing / Favorite Games Showcase Section
+                if (showcaseGames.isNotEmpty() || isOwnProfile) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = palette.surfaceCard,
+                        border = BorderStroke(0.75.dp, palette.borderDim)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SportsEsports,
+                                        contentDescription = null,
+                                        tint = EmeraldPulse,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Text(
+                                        text = strings.currentlyPlayingTitle,
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.textPrimary
+                                    )
+                                }
+                                Text(
+                                    text = "${showcaseGames.size}",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = EmeraldPulse
+                                )
+                            }
+
+                            if (showcaseGames.isEmpty()) {
+                                Text(
+                                    text = strings.currentlyPlayingEmpty,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(
+                                            if (isOwnProfile) Modifier.clickable(onClick = onOpenEditAccount)
+                                            else Modifier
+                                        )
+                                        .padding(vertical = 8.dp)
+                                )
+                            } else {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    items(showcaseGames, key = { it.id }) { game ->
+                                        Column(
+                                            modifier = Modifier
+                                                .width(76.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .clickable { onOpenGameDetail(game.id) }
+                                                .padding(vertical = 4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            GameIconImage(
+                                                game = game,
+                                                size = 56.dp,
+                                                shape = RoundedCornerShape(15.dp)
+                                            )
+                                            Text(
+                                                text = if (strings.isArabic) game.titleAr else game.title,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                textAlign = TextAlign.Center
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Redesigned Platforms & Interests Showcase Card
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("profile_platforms_interests_card"),
                     shape = RoundedCornerShape(24.dp),
                     color = palette.surfaceCard,
                     border = BorderStroke(0.75.dp, palette.borderDim)
@@ -528,8 +676,9 @@ internal fun MyProfileShowcasePage(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        // Gaming Platforms subsection with structured platform mini-cards
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -540,123 +689,174 @@ internal fun MyProfileShowcasePage(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.SportsEsports,
+                                    imageVector = Icons.Rounded.Devices,
                                     contentDescription = null,
-                                    tint = EmeraldPulse,
-                                    modifier = Modifier.size(20.dp)
+                                    tint = palette.accentBlue,
+                                    modifier = Modifier.size(19.dp)
                                 )
                                 Text(
-                                    text = strings.currentlyPlayingTitle,
+                                    text = strings.platformsSectionLabel,
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = palette.textPrimary
                                 )
                             }
-                            Text(
-                                text = "${showcaseGames.size}",
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = EmeraldPulse
-                            )
+                            if (favoritePlatforms.isNotEmpty()) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.accentBlue.copy(alpha = 0.12f)
+                                ) {
+                                    Text(
+                                        text = favoritePlatforms.size.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.accentBlue,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
                         }
 
-                        if (showcaseGames.isEmpty()) {
+                        if (favoritePlatforms.isEmpty()) {
                             Text(
-                                text = strings.currentlyPlayingEmpty,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable(onClick = onOpenEditAccount)
-                                    .padding(vertical = 8.dp)
+                                text = strings.noPlatformsSelected,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
                             )
                         } else {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                maxItemsInEachRow = 2
                             ) {
-                                items(showcaseGames, key = { it.id }) { game ->
-                                    Column(
-                                        modifier = Modifier
-                                            .width(76.dp)
-                                            .clip(RoundedCornerShape(14.dp))
-                                            .clickable { onOpenGameDetail(game.id) }
-                                            .padding(vertical = 4.dp),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                favoritePlatforms.forEach { platformCode ->
+                                    val spec = resolvePlatformSpec(platformCode, strings)
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = spec.accent.copy(alpha = if (palette.isDark) 0.13f else 0.10f),
+                                        border = BorderStroke(
+                                            0.85.dp,
+                                            spec.accent.copy(alpha = if (palette.isDark) 0.34f else 0.28f)
+                                        ),
+                                        modifier = Modifier.weight(1f, fill = false)
                                     ) {
-                                        GameIconImage(
-                                            game = game,
-                                            size = 56.dp,
-                                            shape = RoundedCornerShape(15.dp)
-                                        )
-                                        Text(
-                                            text = if (strings.isArabic) game.titleAr else game.title,
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                            color = palette.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            textAlign = TextAlign.Center
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(34.dp)
+                                                    .clip(RoundedCornerShape(10.dp))
+                                                    .background(spec.accent.copy(alpha = if (palette.isDark) 0.22f else 0.16f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Icon(
+                                                    painter = painterResource(id = spec.iconRes),
+                                                    contentDescription = spec.label,
+                                                    tint = spec.accent,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                Text(
+                                                    text = spec.label,
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = palette.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = spec.subtitle,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = palette.textSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                }
 
-                // Platforms & Genres Tags Card
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = palette.surfaceCard,
-                    border = BorderStroke(0.75.dp, palette.borderDim)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text(
-                            text = if (strings.isArabic) "المنصات والاهتمامات" else "Platforms & Interests",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.textPrimary
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
+
+                        // Gaming Interests subsection with genre-specific icon pills
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            favoritePlatforms.forEach { platform ->
-                                val label = when (platform.uppercase()) {
-                                    "ANDROID" -> strings.filterAndroid
-                                    "IOS" -> strings.filterIos
-                                    "PC" -> strings.filterPc
-                                    "CONSOLE" -> strings.filterConsole
-                                    else -> platform
-                                }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Interests,
+                                    contentDescription = null,
+                                    tint = CyberViolet,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                                Text(
+                                    text = strings.interestsSectionLabel,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.textPrimary
+                                )
+                            }
+                            if (favoriteGenres.isNotEmpty()) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = ElectricCyan.copy(alpha = 0.14f),
-                                    border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.35f))
+                                    color = CyberViolet.copy(alpha = 0.12f)
                                 ) {
                                     Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                        color = palette.textPrimary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                                        text = favoriteGenres.size.toString(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = CyberViolet,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
                             }
-                            favoriteGenres.forEach { genre ->
-                                Surface(
-                                    shape = CircleShape,
-                                    color = palette.surfaceElevated,
-                                    border = BorderStroke(0.75.dp, palette.borderDim)
-                                ) {
-                                    Text(
-                                        text = genre,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.textSecondary,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                    )
+                        }
+
+                        if (favoriteGenres.isEmpty()) {
+                            Text(
+                                text = strings.noInterestsSelected,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        } else {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                favoriteGenres.forEach { genreCode ->
+                                    val gSpec = resolveGenreSpec(genreCode, strings.isArabic)
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = palette.surfaceElevated,
+                                        border = BorderStroke(
+                                            0.75.dp,
+                                            gSpec.accent.copy(alpha = if (palette.isDark) 0.34f else 0.28f)
+                                        )
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = gSpec.icon,
+                                                contentDescription = null,
+                                                tint = gSpec.accent,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = gSpec.label,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                                color = palette.textPrimary
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1081,72 +1281,221 @@ internal fun EditAccountSubPage(
                     )
                 }
 
-                // Preferred Platforms
-                Text(
-                    text = if (strings.isArabic) "المنصات المفضلة" else "Preferred Platforms",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary
-                )
-
-                val platforms = listOf(
-                    "ANDROID" to strings.filterAndroid,
-                    "IOS" to strings.filterIos,
-                    "PC" to strings.filterPc,
-                    "CONSOLE" to strings.filterConsole
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                // Redesigned Preferred Platforms (2x2 structured icon tile grid)
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = palette.surfaceCard,
+                    border = BorderStroke(0.75.dp, palette.borderDim)
                 ) {
-                    platforms.forEach { (code, label) ->
-                        val isSel = code in editedPlatforms
-                        CompactSegmentChip(
-                            label = label,
-                            selected = isSel,
-                            onClick = {
-                                if (isSel && editedPlatforms.size > 1) {
-                                    editedPlatforms.remove(code)
-                                } else if (!isSel) {
-                                    editedPlatforms.add(code)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Devices,
+                                contentDescription = null,
+                                tint = palette.accentBlue,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Text(
+                                text = strings.platformsSectionLabel,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary
+                            )
+                        }
+
+                        val platformCodes = listOf("ANDROID", "IOS", "PC", "CONSOLE")
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            platformCodes.chunked(2).forEach { rowCodes ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    rowCodes.forEach { code ->
+                                        val spec = resolvePlatformSpec(code, strings)
+                                        val isSel = code in editedPlatforms
+                                        val tileBg by animateColorAsState(
+                                            targetValue = if (isSel) {
+                                                spec.accent.copy(alpha = if (palette.isDark) 0.18f else 0.12f)
+                                            } else {
+                                                palette.surfaceElevated
+                                            },
+                                            label = "edit_platform_bg"
+                                        )
+                                        val tileBorder by animateColorAsState(
+                                            targetValue = if (isSel) spec.accent else palette.borderDim,
+                                            label = "edit_platform_border"
+                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = tileBg,
+                                            border = BorderStroke(if (isSel) 1.4.dp else 0.75.dp, tileBorder),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .minimumInteractiveComponentSize()
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable {
+                                                    if (isSel && editedPlatforms.size > 1) {
+                                                        editedPlatforms.remove(code)
+                                                    } else if (!isSel) {
+                                                        editedPlatforms.add(code)
+                                                    }
+                                                }
+                                                .testTag("edit_platform_${code.lowercase()}")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(34.dp)
+                                                        .clip(RoundedCornerShape(10.dp))
+                                                        .background(
+                                                            if (isSel) spec.accent.copy(alpha = 0.22f)
+                                                            else palette.surfaceCard
+                                                        ),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(id = spec.iconRes),
+                                                        contentDescription = spec.label,
+                                                        tint = if (isSel) spec.accent else palette.textSecondary,
+                                                        modifier = Modifier.size(19.dp)
+                                                    )
+                                                }
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(1.dp)
+                                                ) {
+                                                    Text(
+                                                        text = spec.label,
+                                                        style = MaterialTheme.typography.labelLarge.copy(
+                                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
+                                                        ),
+                                                        color = palette.textPrimary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    Text(
+                                                        text = spec.subtitle,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = palette.textSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                                if (isSel) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.CheckCircle,
+                                                        contentDescription = null,
+                                                        tint = spec.accent,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
+                        }
+
+                        HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
+
+                        // Redesigned Preferred Genres / Interests with genre icons
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Interests,
+                                contentDescription = null,
+                                tint = CyberViolet,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Text(
+                                text = strings.interestsSectionLabel,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary
+                            )
+                        }
+
+                        val genreCodes = listOf(
+                            "Strategy",
+                            "Battle Royale",
+                            "Action RPG",
+                            "Tactical Shooter",
+                            "MOBA / Arena",
+                            "Open World",
+                            "Metroidvania"
                         )
-                    }
-                }
-
-                // Preferred Genres
-                Text(
-                    text = strings.chooseInterestsTitle,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary
-                )
-
-                val genres = listOf(
-                    "Strategy" to (if (strings.isArabic) "استراتيجية" else "Strategy"),
-                    "Battle Royale" to (if (strings.isArabic) "باتل رويال" else "Battle Royale"),
-                    "Action RPG" to (if (strings.isArabic) "أكشن RPG" else "Action RPG"),
-                    "Tactical Shooter" to (if (strings.isArabic) "تصويب تكتيكي" else "Tactical Shooter"),
-                    "MOBA / Arena" to (if (strings.isArabic) "موبا وساحات" else "MOBA / Arena"),
-                    "Open World" to (if (strings.isArabic) "عالم مفتوح" else "Open World"),
-                    "Metroidvania" to (if (strings.isArabic) "مغامرات وميترويدفينيا" else "Metroidvania")
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    genres.forEach { (code, label) ->
-                        val isSel = code in editedGenres
-                        CompactSegmentChip(
-                            label = label,
-                            selected = isSel,
-                            onClick = {
-                                if (isSel && editedGenres.size > 1) {
-                                    editedGenres.remove(code)
-                                } else if (!isSel) {
-                                    editedGenres.add(code)
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            genreCodes.forEach { code ->
+                                val gSpec = resolveGenreSpec(code, strings.isArabic)
+                                val isSel = code in editedGenres
+                                val chipBg by animateColorAsState(
+                                    targetValue = if (isSel) {
+                                        gSpec.accent.copy(alpha = if (palette.isDark) 0.20f else 0.13f)
+                                    } else {
+                                        palette.surfaceElevated
+                                    },
+                                    label = "edit_genre_bg"
+                                )
+                                val chipBorder by animateColorAsState(
+                                    targetValue = if (isSel) gSpec.accent else palette.borderDim,
+                                    label = "edit_genre_border"
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = chipBg,
+                                    border = BorderStroke(if (isSel) 1.25.dp else 0.75.dp, chipBorder),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            if (isSel && editedGenres.size > 1) {
+                                                editedGenres.remove(code)
+                                            } else if (!isSel) {
+                                                editedGenres.add(code)
+                                            }
+                                        }
+                                        .testTag("edit_genre_${code.lowercase().replace(" ", "_")}")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = gSpec.icon,
+                                            contentDescription = null,
+                                            tint = if (isSel) gSpec.accent else palette.textSecondary,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = gSpec.label,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = if (isSel) palette.textPrimary else palette.textSecondary
+                                        )
+                                    }
                                 }
                             }
-                        )
+                        }
                     }
                 }
 
@@ -1208,3 +1557,97 @@ internal fun CompactSegmentChip(
         )
     }
 }
+
+private data class PlatformVisualSpec(
+    val label: String,
+    val subtitle: String,
+    val iconRes: Int,
+    val accent: Color
+)
+
+private data class GenreVisualSpec(
+    val label: String,
+    val icon: ImageVector,
+    val accent: Color
+)
+
+private fun resolvePlatformSpec(code: String, strings: AppStrings): PlatformVisualSpec {
+    return when (code.trim().uppercase()) {
+        "ANDROID" -> PlatformVisualSpec(
+            label = strings.filterAndroid,
+            subtitle = if (strings.isArabic) "موبايل" else "Mobile",
+            iconRes = R.drawable.ic_zavio_platform_android,
+            accent = EmeraldPulse
+        )
+        "IOS" -> PlatformVisualSpec(
+            label = strings.filterIos,
+            subtitle = if (strings.isArabic) "آيفون / آيباد" else "iPhone / iPad",
+            iconRes = R.drawable.ic_zavio_platform_ios,
+            accent = Color(0xFF3B82F6)
+        )
+        "PC" -> PlatformVisualSpec(
+            label = strings.filterPc,
+            subtitle = if (strings.isArabic) "كمبيوتر" else "Desktop",
+            iconRes = R.drawable.ic_zavio_platform_pc,
+            accent = CyberViolet
+        )
+        "CONSOLE" -> PlatformVisualSpec(
+            label = strings.filterConsole,
+            subtitle = if (strings.isArabic) "كونسول" else "PS / Xbox",
+            iconRes = R.drawable.ic_zavio_platform_console,
+            accent = SunsetAmber
+        )
+        else -> PlatformVisualSpec(
+            label = code,
+            subtitle = if (strings.isArabic) "منصة" else "Platform",
+            iconRes = R.drawable.ic_zavio_platform_android,
+            accent = ElectricCyan
+        )
+    }
+}
+
+private fun resolveGenreSpec(code: String, isArabic: Boolean): GenreVisualSpec {
+    return when (code.trim().lowercase()) {
+        "strategy" -> GenreVisualSpec(
+            label = if (isArabic) "استراتيجية" else "Strategy",
+            icon = Icons.Rounded.Psychology,
+            accent = CyberViolet
+        )
+        "battle royale" -> GenreVisualSpec(
+            label = if (isArabic) "باتل رويال" else "Battle Royale",
+            icon = Icons.Rounded.Whatshot,
+            accent = SunsetAmber
+        )
+        "action rpg" -> GenreVisualSpec(
+            label = if (isArabic) "أكشن RPG" else "Action RPG",
+            icon = Icons.Rounded.AutoAwesome,
+            accent = ElectricCyan
+        )
+        "tactical shooter" -> GenreVisualSpec(
+            label = if (isArabic) "تصويب تكتيكي" else "Tactical Shooter",
+            icon = Icons.Rounded.GpsFixed,
+            accent = NeonRose
+        )
+        "moba / arena" -> GenreVisualSpec(
+            label = if (isArabic) "موبا وساحات" else "MOBA / Arena",
+            icon = Icons.Rounded.Groups,
+            accent = EmeraldPulse
+        )
+        "open world" -> GenreVisualSpec(
+            label = if (isArabic) "عالم مفتوح" else "Open World",
+            icon = Icons.Rounded.Explore,
+            accent = Color(0xFF3B82F6)
+        )
+        "metroidvania" -> GenreVisualSpec(
+            label = if (isArabic) "مغامرات وميترويدفينيا" else "Metroidvania",
+            icon = Icons.Rounded.Terrain,
+            accent = Color(0xFFF59E0B)
+        )
+        else -> GenreVisualSpec(
+            label = code,
+            icon = Icons.Rounded.SportsEsports,
+            accent = ElectricCyan
+        )
+    }
+}
+

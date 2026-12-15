@@ -145,6 +145,7 @@ service cloud.firestore {
       return incoming().keys().hasAll(['userId', 'authorName', 'gameTitle', 'body', 'updatedAt'])
         && incoming().userId == request.auth.uid
         && incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 80
+        && (!('authorPhotoBase64' in incoming()) || (incoming().authorPhotoBase64 is string && incoming().authorPhotoBase64.size() <= 180000))
         && (!('authorRole' in incoming()) || incoming().authorRole in ['USER', 'DEVELOPER'])
         && (!('postSection' in incoming()) || incoming().postSection in ['ADMIN_POST', 'PLAYER_POST', 'ACCOUNT_LISTING'])
         && (!('topic' in incoming()) || incoming().topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT', 'ANNOUNCEMENT', 'GUIDE', 'DISCUSSION', 'ACCOUNT_SALE'])
@@ -249,7 +250,7 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      allow get: if isOwner(userId);
+      allow get: if isSignedIn();
       allow list: if false;
       allow create: if isOwner(userId) && isValidUserProfile(userId);
       allow update: if isOwner(userId)
@@ -341,12 +342,26 @@ service cloud.firestore {
           && (!('postSection' in incoming()) || !('postSection' in existing()) || incoming().postSection == existing().postSection)
           && (!('listingStatus' in incoming()) || incoming().listingStatus in ['AVAILABLE', 'IN_ESCROW', 'SOLD'])
           && (!('pinned' in incoming()) || incoming().pinned is bool)
+          && (!('title' in incoming()) || (incoming().title is string && incoming().title.size() <= 160))
+          && (!('body' in incoming()) || (incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000))
+          && (!('priceText' in incoming()) || (incoming().priceText is string && incoming().priceText.size() <= 60))
+          && (!('topic' in incoming()) || incoming().topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT', 'ANNOUNCEMENT', 'GUIDE', 'DISCUSSION', 'ACCOUNT_SALE'])
+          && (!('authorPhotoBase64' in incoming()) || (incoming().authorPhotoBase64 is string && incoming().authorPhotoBase64.size() <= 180000))
+          && (!('imageBase64' in incoming()) || (incoming().imageBase64 is string && incoming().imageBase64.size() <= 350000))
+          && (!('imagesBase64' in incoming()) || (incoming().imagesBase64 is list && incoming().imagesBase64.size() <= 3))
           && isTimestampValid(incoming().updatedAt)
         ) || (
           existing().userId == request.auth.uid
           && incoming().userId == existing().userId
           && (!('postSection' in incoming()) || !('postSection' in existing()) || incoming().postSection == existing().postSection)
           && (!('listingStatus' in incoming()) || incoming().listingStatus in ['AVAILABLE', 'IN_ESCROW', 'SOLD'])
+          && (!('title' in incoming()) || (incoming().title is string && incoming().title.size() <= 160))
+          && (!('body' in incoming()) || (incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000))
+          && (!('priceText' in incoming()) || (incoming().priceText is string && incoming().priceText.size() <= 60))
+          && (!('topic' in incoming()) || incoming().topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT', 'ANNOUNCEMENT', 'GUIDE', 'DISCUSSION', 'ACCOUNT_SALE'])
+          && (!('authorPhotoBase64' in incoming()) || (incoming().authorPhotoBase64 is string && incoming().authorPhotoBase64.size() <= 180000))
+          && (!('imageBase64' in incoming()) || (incoming().imageBase64 is string && incoming().imageBase64.size() <= 350000))
+          && (!('imagesBase64' in incoming()) || (incoming().imagesBase64 is list && incoming().imagesBase64.size() <= 3))
           && (
             !('pinned' in incoming()) ||
             (('pinned' in existing()) && incoming().pinned == existing().pinned) ||

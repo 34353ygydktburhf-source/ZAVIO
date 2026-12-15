@@ -399,6 +399,28 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         )
     }
 
+    suspend fun fetchUserProfileById(uid: String): Result<UserProfile?> {
+        val cleanUid = uid.trim()
+        if (cleanUid.isEmpty()) return Result.success(null)
+        val path = "users/$cleanUid"
+        return try {
+            requireUserId()
+            val snap = db.collection("users").document(cleanUid).get().await()
+            val profile = if (snap.exists()) {
+                snap.toObject(
+                    UserProfile::class.java,
+                    DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                )
+            } else null
+            Result.success(profile)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.GET, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun saveOrUpdateUserProfile(
         displayName: String,
         preferredLanguage: String,
@@ -1120,6 +1142,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
     suspend fun createCommunityPost(
         postSection: String = "ADMIN_POST",
         authorName: String,
+        authorPhotoBase64: String = "",
         isDeveloper: Boolean,
         gameId: String,
         gameTitle: String,
@@ -1152,6 +1175,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         if (cleanImages.any { it.length > 180_000 } || cleanImages.sumOf { it.length } > 500_000) {
             return Result.failure(IllegalArgumentException("Image payload too large"))
         }
+        val safeAuthorPhoto = authorPhotoBase64.trim().takeIf { it.length <= 180_000 }.orEmpty()
         val safeTopic = when {
             safeSection == "ACCOUNT_LISTING" -> "ACCOUNT_SALE"
             topic in listOf("ANNOUNCEMENT", "GUIDE", "REVIEW", "TIPS", "SQUAD", "HIGHLIGHT", "DISCUSSION") -> topic
@@ -1181,6 +1205,9 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (safeAuthorPhoto.isNotBlank()) {
+                payload["authorPhotoBase64"] = safeAuthorPhoto
+            }
             if (primaryImage.isNotBlank()) {
                 payload["imageBase64"] = primaryImage
             }
@@ -1241,6 +1268,54 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateCommunityPost(
+        postId: String,
+        title: String,
+        body: String,
+        topic: String? = null,
+        priceText: String? = null,
+        imagesBase64: List<String>? = null,
+        authorPhotoBase64: String? = null
+    ): Result<Unit> {
+        val path = "community_posts/$postId"
+        val cleanBody = body.trim().take(2000)
+        if (cleanBody.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Post body cannot be empty"))
+        }
+        return try {
+            requireUserId()
+            val updates = mutableMapOf<String, Any>(
+                "title" to title.trim().take(160),
+                "body" to cleanBody,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (topic != null && topic in listOf("ANNOUNCEMENT", "GUIDE", "REVIEW", "TIPS", "SQUAD", "HIGHLIGHT", "DISCUSSION", "ACCOUNT_SALE")) {
+                updates["topic"] = topic
+            }
+            if (priceText != null) {
+                updates["priceText"] = priceText.trim().take(60)
+            }
+            if (imagesBase64 != null) {
+                val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3)
+                if (cleanImages.any { it.length > 180_000 } || cleanImages.sumOf { it.length } > 500_000) {
+                    return Result.failure(IllegalArgumentException("Image payload too large"))
+                }
+                updates["imagesBase64"] = cleanImages
+                updates["imageBase64"] = cleanImages.firstOrNull().orEmpty()
+            }
+            if (authorPhotoBase64 != null && authorPhotoBase64.length <= 180_000) {
+                updates["authorPhotoBase64"] = authorPhotoBase64.trim()
+            }
+            db.collection("community_posts").document(postId).update(updates).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

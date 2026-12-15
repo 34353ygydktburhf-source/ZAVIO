@@ -312,7 +312,11 @@ private fun AuthenticatedGamePulseShell(
     val devGameDraftState by viewModel.devGameDraftState.collectAsStateWithLifecycle()
     val resolvedEmail by viewModel.resolvedEmail.collectAsStateWithLifecycle()
     val savedIds by viewModel.effectiveSavedIds.collectAsStateWithLifecycle()
+    val viewedAuthorProfileState by viewModel.viewedAuthorProfileState.collectAsStateWithLifecycle()
     var showDevAddGameSheet by remember { mutableStateOf(false) }
+    var viewedAuthorFallbackName by remember { mutableStateOf("") }
+    var viewedAuthorFallbackIsDev by remember { mutableStateOf(false) }
+    var viewedAuthorFallbackPhoto by remember { mutableStateOf("") }
 
     val strings = stringsFor(language)
     val layoutDirection = if (language == AppLanguage.ARABIC) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -518,6 +522,7 @@ private fun AuthenticatedGamePulseShell(
                                     sellerContactsByPostId = sellerContactsByPostId,
                                     catalogGames = allGames,
                                     currentUserId = uid,
+                                    currentUserPhotoBase64 = userProfile?.photoBase64.orEmpty(),
                                     isDeveloper = isDeveloper,
                                     tradeBadgeCount = tradeBadgeCount,
                                     onOpenTradeChatsInbox = { navController.navigate("trade_chats") },
@@ -538,6 +543,26 @@ private fun AuthenticatedGamePulseShell(
                                             otherContact = other,
                                             onResult = onResult
                                         )
+                                    },
+                                    onQuickEditPost = { postId, title, body, topic, price, imagesB64, onResult ->
+                                        viewModel.quickEditCommunityPost(
+                                            postId = postId,
+                                            title = title,
+                                            body = body,
+                                            topic = topic,
+                                            priceText = price,
+                                            imagesBase64 = imagesB64,
+                                            onResult = onResult
+                                        )
+                                    },
+                                    onOpenAuthorProfile = { authorUid, authorName, isDevAuthor, photoB64 ->
+                                        if (authorUid.isNotBlank()) {
+                                            viewedAuthorFallbackName = authorName
+                                            viewedAuthorFallbackIsDev = isDevAuthor
+                                            viewedAuthorFallbackPhoto = photoB64
+                                            viewModel.loadPublicUserProfile(authorUid)
+                                            navController.navigate("user_profile/$authorUid")
+                                        }
                                     },
                                     onResolveGameIcon = { rawGameName, onResult ->
                                         viewModel.resolveGameIconForListing(rawGameName, onResult)
@@ -571,6 +596,65 @@ private fun AuthenticatedGamePulseShell(
                                     onOpenGameDetail = { gameId ->
                                         navController.navigate("game_detail/$gameId")
                                     }
+                                )
+                            }
+
+                            composable(
+                                route = "user_profile/{uid}",
+                                arguments = listOf(navArgument("uid") { type = NavType.StringType })
+                            ) { backStack ->
+                                val targetUid = backStack.arguments?.getString("uid").orEmpty()
+                                val isOwn = targetUid == uid
+                                LaunchedEffect(targetUid) {
+                                    if (!isOwn && targetUid.isNotBlank()) {
+                                        viewModel.loadPublicUserProfile(targetUid)
+                                    }
+                                }
+                                val targetProfile = if (isOwn) {
+                                    userProfile
+                                } else {
+                                    (viewedAuthorProfileState as? DataState.Success)?.data
+                                }
+                                val isLoadingTarget = !isOwn && viewedAuthorProfileState is DataState.Loading
+                                val targetIsDev = if (isOwn) {
+                                    isDeveloper
+                                } else {
+                                    viewedAuthorFallbackIsDev ||
+                                        (!devConfig?.developerUid.isNullOrBlank() && targetUid == devConfig?.developerUid)
+                                }
+                                val targetRegion = if (isOwn) {
+                                    creatorRegion
+                                } else {
+                                    when (targetProfile?.creatorRegion?.uppercase()) {
+                                        "ARAB" -> CreatorRegion.ARAB
+                                        "GLOBAL" -> CreatorRegion.GLOBAL
+                                        else -> CreatorRegion.BOTH
+                                    }
+                                }
+                                com.example.ui.screens.MyProfileShowcasePage(
+                                    displayName = if (isOwn) resolvedPlayerName else targetProfile?.displayName.orEmpty(),
+                                    email = if (isOwn) resolvedEmail.ifBlank { email } else "",
+                                    isDeveloper = targetIsDev,
+                                    creatorRegion = targetRegion,
+                                    userProfile = targetProfile,
+                                    allGames = allGames,
+                                    savedGameIds = if (isOwn) savedIds else emptySet(),
+                                    isOwnProfile = isOwn,
+                                    isLoadingProfile = isLoadingTarget,
+                                    fallbackDisplayName = viewedAuthorFallbackName,
+                                    fallbackPhotoBase64 = viewedAuthorFallbackPhoto,
+                                    onOpenEditAccount = {
+                                        if (isOwn) {
+                                            navController.navigate("settings")
+                                        }
+                                    },
+                                    onOpenGameDetail = { gameId ->
+                                        navController.navigate("game_detail/$gameId")
+                                    },
+                                    onRefreshDeveloperAccess = {
+                                        if (isOwn) viewModel.refreshDeveloperAccess()
+                                    },
+                                    onBack = { navController.popBackStack() }
                                 )
                             }
 

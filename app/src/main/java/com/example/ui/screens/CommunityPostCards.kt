@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -42,6 +43,7 @@ import androidx.compose.material.icons.rounded.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
@@ -113,9 +115,12 @@ import kotlinx.coroutines.launch
 @Composable
 fun NotchedEditorialPostFrame(
     authorName: String,
+    authorPhotoBase64: String = "",
     isDeveloperAuthor: Boolean,
     isPinned: Boolean = false,
     isTopDiscussed: Boolean = false,
+    onAuthorClick: (() -> Unit)? = null,
+    authorClickTestTag: String? = null,
     modifier: Modifier = Modifier,
     headerTrailing: @Composable RowScope.() -> Unit = {},
     mediaContent: @Composable BoxScope.() -> Unit,
@@ -169,8 +174,14 @@ fun NotchedEditorialPostFrame(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
+                val authorModifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(24.dp))
+                    .then(if (onAuthorClick != null) Modifier.clickable(onClick = onAuthorClick) else Modifier)
+                    .then(if (authorClickTestTag != null) Modifier.testTag(authorClickTestTag) else Modifier)
+
                 Row(
-                    modifier = Modifier.weight(1f),
+                    modifier = authorModifier,
                     verticalAlignment = Alignment.Top,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -186,7 +197,8 @@ fun NotchedEditorialPostFrame(
                         ListingAuthorAvatar(
                             authorName = authorName,
                             isDeveloperAuthor = isDeveloperAuthor,
-                            size = 44.dp
+                            size = 44.dp,
+                            authorPhotoBase64 = authorPhotoBase64
                         )
                     }
 
@@ -210,7 +222,7 @@ fun NotchedEditorialPostFrame(
                             Icon(
                                 imageVector = Icons.Rounded.Verified,
                                 contentDescription = strings.accountRoleDeveloper,
-                                tint = SunsetAmber,
+                                tint = palette.accentAmber,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -298,10 +310,14 @@ fun EditorialCommunityPostCard(
     matchedGame: GameDossier?,
     likeCount: Int,
     isLikedByMe: Boolean,
+    isOwner: Boolean = false,
     isDeveloper: Boolean,
     canDelete: Boolean,
     isTopDiscussed: Boolean = false,
+    authorPhotoBase64: String = post.authorPhotoBase64,
     timeText: String,
+    onAuthorClick: () -> Unit = {},
+    onQuickEdit: () -> Unit = {},
     onToggleLike: () -> Unit,
     onTogglePin: () -> Unit,
     onOpenComments: () -> Unit,
@@ -311,7 +327,7 @@ fun EditorialCommunityPostCard(
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
     val isAdminPost = post.postSection == "ADMIN_POST" || (post.postSection.isBlank() && post.authorRole == "DEVELOPER")
-    val accent = if (isAdminPost) SunsetAmber else ElectricCyan
+    val accent = if (isAdminPost) palette.accentAmber else palette.accentBlue
 
     val rawImages = remember(post.id, post.imageBase64, post.imagesBase64) {
         post.resolvedImagesBase64()
@@ -320,6 +336,8 @@ fun EditorialCommunityPostCard(
         rawImages.mapNotNull { ImageUtils.decodeBase64ToImageBitmap(it) }
     }
     var fullscreenPhotoPage by remember { mutableStateOf<Int?>(null) }
+    var isBodyExpanded by remember(post.id) { mutableStateOf(false) }
+    var showOverflowMenu by remember { mutableStateOf(false) }
 
     val topicLabel = remember(post.topic, strings.isArabic) {
         localizedCommunityTopic(post.topic, strings.isArabic)
@@ -327,39 +345,79 @@ fun EditorialCommunityPostCard(
 
     NotchedEditorialPostFrame(
         authorName = post.authorName,
+        authorPhotoBase64 = authorPhotoBase64,
         isDeveloperAuthor = post.authorRole == "DEVELOPER",
         isPinned = post.pinned,
         isTopDiscussed = isTopDiscussed,
+        onAuthorClick = onAuthorClick,
+        authorClickTestTag = "post_author_${post.id}",
         modifier = Modifier.testTag(if (isAdminPost) "admin_post_${post.id}" else "player_post_${post.id}"),
         headerTrailing = {
-            if (isDeveloper) {
-                IconButton(
-                    onClick = onTogglePin,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("pin_post_${post.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PushPin,
-                        contentDescription = if (post.pinned) strings.unpinPostLabel else strings.pinPostLabel,
-                        tint = if (post.pinned) SunsetAmber else palette.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-            if (canDelete) {
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("delete_post_${post.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = strings.deletePostLabel,
-                        tint = NeonRose.copy(alpha = 0.88f),
-                        modifier = Modifier.size(19.dp)
-                    )
+            if (isOwner || isDeveloper || canDelete) {
+                Box {
+                    IconButton(
+                        onClick = { showOverflowMenu = true },
+                        modifier = Modifier
+                            .size(34.dp)
+                            .testTag("post_more_btn_${post.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreHoriz,
+                            contentDescription = strings.quickEditPostLabel,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    DropdownMenu(
+                        expanded = showOverflowMenu,
+                        onDismissRequest = { showOverflowMenu = false },
+                        containerColor = palette.surfaceCard
+                    ) {
+                        if (isOwner) {
+                            DropdownMenuItem(
+                                text = { Text(strings.quickEditPostLabel, color = palette.textPrimary) },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.Edit, contentDescription = null, tint = palette.accentBlue)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onQuickEdit()
+                                },
+                                modifier = Modifier.testTag("quick_edit_post_${post.id}")
+                            )
+                        }
+                        if (isDeveloper) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = if (post.pinned) strings.unpinPostLabel else strings.pinPostLabel,
+                                        color = palette.textPrimary
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.PushPin, contentDescription = null, tint = palette.accentAmber)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onTogglePin()
+                                },
+                                modifier = Modifier.testTag("pin_post_${post.id}")
+                            )
+                        }
+                        if (canDelete) {
+                            DropdownMenuItem(
+                                text = { Text(strings.deletePostLabel, color = palette.accentRose) },
+                                leadingIcon = {
+                                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = palette.accentRose)
+                                },
+                                onClick = {
+                                    showOverflowMenu = false
+                                    onDelete()
+                                },
+                                modifier = Modifier.testTag("delete_post_${post.id}")
+                            )
+                        }
+                    }
                 }
             }
         },
@@ -524,14 +582,20 @@ fun EditorialCommunityPostCard(
                             )
                         )
                     }
+                    var hasTextCardOverflow by remember(post.id, post.body) { mutableStateOf(false) }
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = 166.dp)
+                            .animateContentSize()
                             .background(canvasGradient)
                             .border(0.75.dp, palette.glassBorder.copy(alpha = 0.5f), RoundedCornerShape(26.dp))
-                            .clickable(onClick = onOpenComments)
-                            .padding(start = 18.dp, end = 18.dp, top = 30.dp, bottom = 54.dp)
+                            .clickable {
+                                if (hasTextCardOverflow || isBodyExpanded) {
+                                    isBodyExpanded = !isBodyExpanded
+                                }
+                            }
+                            .padding(start = 18.dp, end = 18.dp, top = 30.dp, bottom = 58.dp)
                     ) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
@@ -559,7 +623,7 @@ fun EditorialCommunityPostCard(
                                         lineHeight = 26.sp
                                     ),
                                     color = palette.textPrimary,
-                                    maxLines = 2,
+                                    maxLines = if (isBodyExpanded) Int.MAX_VALUE else 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -567,9 +631,25 @@ fun EditorialCommunityPostCard(
                                 text = post.body,
                                 style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 23.sp),
                                 color = palette.textPrimary.copy(alpha = 0.9f),
-                                maxLines = 4,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = if (isBodyExpanded) Int.MAX_VALUE else 4,
+                                overflow = TextOverflow.Ellipsis,
+                                onTextLayout = { layoutResult ->
+                                    if (!isBodyExpanded) {
+                                        hasTextCardOverflow = layoutResult.hasVisualOverflow
+                                    }
+                                }
                             )
+                            if (hasTextCardOverflow || isBodyExpanded) {
+                                Text(
+                                    text = if (isBodyExpanded) strings.readLessLabel else strings.readMoreLabel,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = accent,
+                                    modifier = Modifier
+                                        .clickable { isBodyExpanded = !isBodyExpanded }
+                                        .padding(top = 2.dp)
+                                        .testTag("read_more_post_${post.id}")
+                                )
+                            }
                         }
                     }
                 }
@@ -687,22 +767,42 @@ fun EditorialCommunityPostCard(
                 }
                 if (post.body.isNotBlank()) {
                     var hasOverflow by remember(post.id, post.body) { mutableStateOf(false) }
-                    Text(
-                        text = post.body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textPrimary.copy(alpha = 0.88f),
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                        onTextLayout = { if (it.hasVisualOverflow) hasOverflow = true },
-                        modifier = Modifier.clickable(onClick = onOpenComments)
-                    )
-                    if (hasOverflow) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         Text(
-                            text = strings.readMoreLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = ElectricCyan,
-                            modifier = Modifier.clickable(onClick = onOpenComments)
+                            text = post.body,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textPrimary.copy(alpha = 0.88f),
+                            maxLines = if (isBodyExpanded) Int.MAX_VALUE else 3,
+                            overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { layoutResult ->
+                                if (!isBodyExpanded) {
+                                    hasOverflow = layoutResult.hasVisualOverflow
+                                }
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    if (hasOverflow || isBodyExpanded) {
+                                        isBodyExpanded = !isBodyExpanded
+                                    }
+                                }
                         )
+                        if (hasOverflow || isBodyExpanded) {
+                            Text(
+                                text = if (isBodyExpanded) strings.readLessLabel else strings.readMoreLabel,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.accentBlue,
+                                modifier = Modifier
+                                    .clickable { isBodyExpanded = !isBodyExpanded }
+                                    .padding(vertical = 2.dp)
+                                    .testTag("read_more_post_${post.id}")
+                            )
+                        }
                     }
                 }
             }
@@ -728,8 +828,11 @@ fun NotchedAccountListingCard(
     isOwner: Boolean,
     isDeveloper: Boolean,
     isTopDiscussed: Boolean = false,
+    authorPhotoBase64: String = post.authorPhotoBase64,
     timeText: String,
     privateContact: SellerContactPrivate?,
+    onAuthorClick: () -> Unit = {},
+    onQuickEdit: () -> Unit = {},
     onLoadPrivateContact: () -> Unit,
     onToggleLike: () -> Unit,
     onTogglePin: () -> Unit,
@@ -745,6 +848,7 @@ fun NotchedAccountListingCard(
     val canSeePrivateContact = isDeveloper || isOwner
     var showOverflowMenu by remember { mutableStateOf(false) }
     var fullscreenPhotoPage by remember { mutableStateOf<Int?>(null) }
+    var isBodyExpanded by remember(post.id) { mutableStateOf(false) }
 
     LaunchedEffect(post.id, canSeePrivateContact) {
         if (canSeePrivateContact && privateContact == null) {
@@ -760,48 +864,21 @@ fun NotchedAccountListingCard(
     }
 
     val (statusLabel, statusColor) = when (post.listingStatus) {
-        "IN_ESCROW" -> strings.listingStatusInEscrow to SunsetAmber
-        "SOLD" -> strings.listingStatusSold to NeonRose
-        else -> strings.listingStatusAvailable to EmeraldPulse
+        "IN_ESCROW" -> strings.listingStatusInEscrow to palette.accentAmber
+        "SOLD" -> strings.listingStatusSold to palette.accentRose
+        else -> strings.listingStatusAvailable to palette.accentEmerald
     }
 
     NotchedEditorialPostFrame(
         authorName = post.authorName,
+        authorPhotoBase64 = authorPhotoBase64,
         isDeveloperAuthor = post.authorRole == "DEVELOPER",
         isPinned = post.pinned,
         isTopDiscussed = isTopDiscussed,
+        onAuthorClick = onAuthorClick,
+        authorClickTestTag = "post_author_${post.id}",
         modifier = Modifier.testTag("account_listing_card_${post.id}"),
         headerTrailing = {
-            if (isDeveloper) {
-                IconButton(
-                    onClick = onTogglePin,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("pin_post_${post.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.PushPin,
-                        contentDescription = if (post.pinned) strings.unpinPostLabel else strings.pinPostLabel,
-                        tint = if (post.pinned) SunsetAmber else palette.textSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-            if (isDeveloper || isOwner) {
-                IconButton(
-                    onClick = onDelete,
-                    modifier = Modifier
-                        .size(34.dp)
-                        .testTag("delete_post_${post.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.DeleteOutline,
-                        contentDescription = strings.deletePostLabel,
-                        tint = NeonRose.copy(alpha = 0.88f),
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-            }
             Box {
                 IconButton(
                     onClick = { showOverflowMenu = true },
@@ -821,10 +898,23 @@ fun NotchedAccountListingCard(
                     onDismissRequest = { showOverflowMenu = false },
                     containerColor = palette.surfaceCard
                 ) {
+                    if (isOwner) {
+                        DropdownMenuItem(
+                            text = { Text(strings.quickEditPostLabel, color = palette.textPrimary) },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.Edit, contentDescription = null, tint = palette.accentBlue)
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                onQuickEdit()
+                            },
+                            modifier = Modifier.testTag("quick_edit_post_${post.id}")
+                        )
+                    }
                     DropdownMenuItem(
                         text = { Text(strings.inspectAccountBtn, color = palette.textPrimary) },
                         leadingIcon = {
-                            Icon(Icons.Rounded.Visibility, contentDescription = null, tint = ElectricCyan)
+                            Icon(Icons.Rounded.Visibility, contentDescription = null, tint = palette.accentBlue)
                         },
                         onClick = {
                             showOverflowMenu = false
@@ -840,19 +930,20 @@ fun NotchedAccountListingCard(
                                 )
                             },
                             leadingIcon = {
-                                Icon(Icons.Rounded.PushPin, contentDescription = null, tint = SunsetAmber)
+                                Icon(Icons.Rounded.PushPin, contentDescription = null, tint = palette.accentAmber)
                             },
                             onClick = {
                                 showOverflowMenu = false
                                 onTogglePin()
-                            }
+                            },
+                            modifier = Modifier.testTag("pin_post_${post.id}")
                         )
                     }
                     if (post.gameId.isNotBlank()) {
                         DropdownMenuItem(
                             text = { Text(strings.openGamePageBtn, color = palette.textPrimary) },
                             leadingIcon = {
-                                Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = CyberViolet)
+                                Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = palette.accentViolet)
                             },
                             onClick = {
                                 showOverflowMenu = false
@@ -872,7 +963,7 @@ fun NotchedAccountListingCard(
                                 Icon(
                                     Icons.Rounded.CheckCircle,
                                     contentDescription = null,
-                                    tint = if (post.listingStatus != "SOLD") NeonRose else EmeraldPulse
+                                    tint = if (post.listingStatus != "SOLD") palette.accentRose else palette.accentEmerald
                                 )
                             },
                             onClick = {
@@ -881,14 +972,15 @@ fun NotchedAccountListingCard(
                             }
                         )
                         DropdownMenuItem(
-                            text = { Text(strings.deletePostLabel, color = NeonRose) },
+                            text = { Text(strings.deletePostLabel, color = palette.accentRose) },
                             leadingIcon = {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = NeonRose)
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = palette.accentRose)
                             },
                             onClick = {
                                 showOverflowMenu = false
                                 onDelete()
-                            }
+                            },
+                            modifier = Modifier.testTag("delete_post_${post.id}")
                         )
                     }
                 }
@@ -1176,25 +1268,45 @@ fun NotchedAccountListingCard(
                 }
             }
 
-            // Account Details Caption
+            // Account Details Caption — expands smoothly in-place without overlapping below content
             if (post.body.isNotBlank()) {
                 var hasOverflow by remember(post.id, post.body) { mutableStateOf(false) }
-                Text(
-                    text = post.body,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textPrimary.copy(alpha = 0.88f),
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (it.hasVisualOverflow) hasOverflow = true },
-                    modifier = Modifier.clickable(onClick = onOpenDetail)
-                )
-                if (hasOverflow) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     Text(
-                        text = strings.readMoreLabel,
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                        color = ElectricCyan,
-                        modifier = Modifier.clickable(onClick = onOpenDetail)
+                        text = post.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textPrimary.copy(alpha = 0.88f),
+                        maxLines = if (isBodyExpanded) Int.MAX_VALUE else 3,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { layoutResult ->
+                            if (!isBodyExpanded) {
+                                hasOverflow = layoutResult.hasVisualOverflow
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                if (hasOverflow || isBodyExpanded) {
+                                    isBodyExpanded = !isBodyExpanded
+                                }
+                            }
                     )
+                    if (hasOverflow || isBodyExpanded) {
+                        Text(
+                            text = if (isBodyExpanded) strings.readLessLabel else strings.readMoreLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.accentBlue,
+                            modifier = Modifier
+                                .clickable { isBodyExpanded = !isBodyExpanded }
+                                .padding(vertical = 2.dp)
+                                .testTag("read_more_post_${post.id}")
+                        )
+                    }
                 }
             }
 

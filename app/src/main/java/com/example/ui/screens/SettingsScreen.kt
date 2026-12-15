@@ -10,6 +10,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -21,8 +22,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,10 +35,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AddCircleOutline
-import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Chat
+import androidx.compose.material.icons.rounded.Copyright
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -45,7 +49,6 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
@@ -78,7 +81,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.R
 import com.example.data.model.DeveloperConfig
 import com.example.data.model.GameDossier
@@ -247,6 +253,7 @@ private fun SettingsHubPage(
 
     var devExpanded by remember { mutableStateOf(false) }
     var activeLegalDialog by remember { mutableStateOf<String?>(null) }
+    var showAboutAppDialog by remember { mutableStateOf(false) }
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Minimal centered header matching reference settings mockup
@@ -358,127 +365,7 @@ private fun SettingsHubPage(
                     }
                 }
 
-                // 2. Frameless Official Developer Row ("عبد الله مصطفى" in developer accent color, NO outer box/frame!)
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { devExpanded = !devExpanded }
-                            .padding(horizontal = 6.dp, vertical = 8.dp)
-                            .testTag("official_dev_collapsible_header"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(CircleShape)
-                                .border(
-                                    1.75.dp,
-                                    Brush.linearGradient(listOf(SunsetAmber, ElectricCyan)),
-                                    CircleShape
-                                )
-                        ) {
-                            Image(
-                                painter = painterResource(id = R.drawable.img_developer_avatar),
-                                contentDescription = devName,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .scale(1.08f)
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = devName,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = SunsetAmber,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Icon(
-                                imageVector = Icons.Rounded.Verified,
-                                contentDescription = strings.accountRoleDeveloper,
-                                tint = ElectricCyan,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-
-                        Icon(
-                            imageVector = if (devExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-
-                    AnimatedVisibility(
-                        visible = devExpanded,
-                        enter = expandVertically() + fadeIn(),
-                        exit = shrinkVertically() + fadeOut()
-                    ) {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = 6.dp),
-                            shape = RoundedCornerShape(20.dp),
-                            color = palette.surfaceCard,
-                            border = BorderStroke(0.75.dp, palette.borderDim)
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                if (!isDeveloper) {
-                                    SettingsMenuRow(
-                                        icon = Icons.Rounded.BugReport,
-                                        iconTint = ElectricCyan,
-                                        title = strings.msgDeveloperAction,
-                                        onClick = onOpenNewDeveloperMessage,
-                                        modifier = Modifier.testTag("profile_message_developer_button")
-                                    )
-                                    SettingsRowDivider()
-                                }
-                                SettingsMenuRow(
-                                    icon = Icons.Rounded.Chat,
-                                    iconTint = EmeraldPulse,
-                                    title = strings.chatOnWhatsapp,
-                                    onClick = { DeviceAnalyzer.openWhatsAppChat(context, whatsapp, "") }
-                                )
-                                SettingsRowDivider()
-                                SettingsMenuRow(
-                                    icon = Icons.Rounded.Public,
-                                    iconTint = Color(0xFF4C8DFF),
-                                    title = strings.facebookLabel,
-                                    onClick = { DeviceAnalyzer.openExternalUrl(context, facebookUrl) }
-                                )
-                                SettingsRowDivider()
-                                SettingsMenuRow(
-                                    icon = Icons.Rounded.CameraAlt,
-                                    iconTint = NeonRose,
-                                    title = strings.instagramLabel,
-                                    onClick = { DeviceAnalyzer.openExternalUrl(context, instagramUrl) }
-                                )
-                                SettingsRowDivider()
-                                SettingsMenuRow(
-                                    icon = Icons.Rounded.Favorite,
-                                    iconTint = CyberViolet,
-                                    title = strings.supportViaInstapay,
-                                    badgeText = "InstaPay",
-                                    badgeBg = CyberViolet.copy(alpha = 0.16f),
-                                    badgeTextColor = CyberViolet,
-                                    onClick = { DeviceAnalyzer.openExternalUrl(context, instapayUrl) }
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // 3. Preferences & Direct Chats Group (Dark Mode Switch, Language, My Chats with Developer)
+                // 2. Preferences & Direct Chats Group (Dark Mode Switch, Language, My Chats with Developer)
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(22.dp),
@@ -486,7 +373,7 @@ private fun SettingsHubPage(
                     border = BorderStroke(0.75.dp, palette.borderDim)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
-                        // Dark Mode toggle switch
+                        // Dark Mode toggle switch (high-contrast Light Mode track)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -518,8 +405,8 @@ private fun SettingsHubPage(
                                     checkedThumbColor = Color.White,
                                     checkedTrackColor = EmeraldPulse,
                                     uncheckedThumbColor = Color.White,
-                                    uncheckedTrackColor = palette.surfaceElevated,
-                                    uncheckedBorderColor = palette.borderDim
+                                    uncheckedTrackColor = if (palette.isDark) palette.surfaceElevated else Color(0xFFCBD5E1),
+                                    uncheckedBorderColor = if (palette.isDark) palette.borderDim else Color(0xFF94A3B8)
                                 )
                             )
                         }
@@ -570,7 +457,7 @@ private fun SettingsHubPage(
                             SettingsRowDivider()
                             SettingsMenuRow(
                                 icon = Icons.Rounded.Edit,
-                                iconTint = ElectricCyan,
+                                iconTint = palette.accentBlue,
                                 title = strings.editDeveloperStore,
                                 onClick = onOpenDeveloperSettings,
                                 modifier = Modifier.testTag("open_edit_developer_button")
@@ -578,7 +465,7 @@ private fun SettingsHubPage(
                         } else {
                             SettingsMenuRow(
                                 icon = Icons.Rounded.Forum,
-                                iconTint = ElectricCyan,
+                                iconTint = palette.accentBlue,
                                 title = strings.supportTicketsTitle,
                                 onClick = onOpenSupportChats,
                                 modifier = Modifier.testTag("settings_my_chats_row")
@@ -587,14 +474,324 @@ private fun SettingsHubPage(
                     }
                 }
 
-                // 4. Legal & Info Group (Terms of Service, Privacy Policy)
+                // 3. Official Developer Profile (moved DOWN below Preferences, frameless header + redesigned popup card)
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { devExpanded = !devExpanded }
+                            .padding(horizontal = 6.dp, vertical = 8.dp)
+                            .testTag("official_dev_collapsible_header"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(CircleShape)
+                                .border(
+                                    1.75.dp,
+                                    Brush.linearGradient(listOf(SunsetAmber, ElectricCyan)),
+                                    CircleShape
+                                )
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.img_developer_avatar),
+                                contentDescription = devName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .scale(1.08f)
+                            )
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = devName,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = SunsetAmber,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.Verified,
+                                    contentDescription = strings.accountRoleDeveloper,
+                                    tint = palette.accentBlue,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                            Text(
+                                text = strings.accountRoleDeveloper,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Icon(
+                            imageVector = if (devExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = palette.textSecondary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = devExpanded,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 6.dp)
+                                .testTag("official_dev_expanded_card"),
+                            shape = RoundedCornerShape(22.dp),
+                            color = palette.surfaceCard,
+                            border = BorderStroke(0.75.dp, palette.borderDim)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(14.dp)
+                            ) {
+                                // Distinctive horizontal social icons directly under developer name
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    DeveloperSocialIconTile(
+                                        label = if (strings.isArabic) "واتساب" else "WhatsApp",
+                                        accent = Color(0xFF25D366),
+                                        onClick = { DeviceAnalyzer.openWhatsAppChat(context, whatsapp, "") },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("dev_social_whatsapp_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Chat,
+                                            contentDescription = strings.chatOnWhatsapp,
+                                            tint = Color(0xFF25D366),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+
+                                    DeveloperSocialIconTile(
+                                        label = strings.facebookLabel,
+                                        accent = Color(0xFF1877F2),
+                                        onClick = { DeviceAnalyzer.openExternalUrl(context, facebookUrl) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("dev_social_facebook_btn")
+                                    ) {
+                                        Text(
+                                            text = "f",
+                                            style = MaterialTheme.typography.titleLarge.copy(
+                                                fontWeight = FontWeight.Black,
+                                                fontSize = 23.sp
+                                            ),
+                                            color = Color(0xFF1877F2)
+                                        )
+                                    }
+
+                                    DeveloperSocialIconTile(
+                                        label = strings.instagramLabel,
+                                        accent = Color(0xFFE1306C),
+                                        onClick = { DeviceAnalyzer.openExternalUrl(context, instagramUrl) },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .testTag("dev_social_instagram_btn")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CameraAlt,
+                                            contentDescription = strings.instagramLabel,
+                                            tint = Color(0xFFE1306C),
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                    }
+                                }
+
+                                HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
+
+                                // Support Developer (custom Heart + $ icon) & Message Developer actions
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = NeonRose.copy(alpha = if (palette.isDark) 0.16f else 0.11f),
+                                        border = BorderStroke(0.9.dp, NeonRose.copy(alpha = 0.38f)),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(16.dp))
+                                            .clickable { DeviceAnalyzer.openExternalUrl(context, instapayUrl) }
+                                            .testTag("dev_support_heart_dollar_btn")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.Center
+                                        ) {
+                                            SupportHeartDollarIcon(
+                                                heartColor = NeonRose,
+                                                dollarColor = Color.White,
+                                                size = 24.dp
+                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(
+                                                text = strings.supportDeveloperLabel,
+                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+
+                                    if (!isDeveloper) {
+                                        Surface(
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = palette.accentBlue.copy(alpha = if (palette.isDark) 0.16f else 0.11f),
+                                            border = BorderStroke(0.9.dp, palette.accentBlue.copy(alpha = 0.38f)),
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .minimumInteractiveComponentSize()
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .clickable(onClick = onOpenNewDeveloperMessage)
+                                                .testTag("profile_message_developer_button")
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.Center
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                                    contentDescription = strings.msgDeveloperAction,
+                                                    tint = palette.accentBlue,
+                                                    modifier = Modifier.size(18.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = strings.msgDeveloperAction,
+                                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = palette.textPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. App Info, Dynamic Version, IP Rights & About "i" Card + Legal Links
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("app_info_card"),
                     shape = RoundedCornerShape(22.dp),
                     color = palette.surfaceCard,
                     border = BorderStroke(0.75.dp, palette.borderDim)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        // App Version + About ("i") Info Icon Button
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 18.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = strings.appInfoSectionTitle,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.textPrimary
+                                    )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = palette.accentBlue.copy(alpha = 0.13f),
+                                        border = BorderStroke(0.75.dp, palette.accentBlue.copy(alpha = 0.30f))
+                                    ) {
+                                        Text(
+                                            text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.accentBlue,
+                                            modifier = Modifier
+                                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                                .testTag("app_version_badge")
+                                        )
+                                    }
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Copyright,
+                                        contentDescription = null,
+                                        tint = palette.textSecondary,
+                                        modifier = Modifier
+                                            .padding(top = 2.dp)
+                                            .size(14.dp)
+                                    )
+                                    Text(
+                                        text = strings.copyrightNotice,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.surfaceElevated,
+                                border = BorderStroke(0.75.dp, palette.borderDim),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("about_app_info_btn")
+                            ) {
+                                IconButton(onClick = { showAboutAppDialog = true }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Info,
+                                        contentDescription = strings.aboutAppTitle,
+                                        tint = palette.accentBlue,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            thickness = 0.5.dp,
+                            color = palette.borderDim
+                        )
+
                         SettingsMenuRow(
                             icon = Icons.Rounded.Info,
                             iconTint = palette.textSecondary,
@@ -613,7 +810,7 @@ private fun SettingsHubPage(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                // 5. High-Contrast Bottom Sign Out Pill Button (matching reference mockup)
+                // 5. High-Contrast Bottom Sign Out Pill Button
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -649,6 +846,81 @@ private fun SettingsHubPage(
         }
     }
 
+    if (showAboutAppDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutAppDialog = false },
+            containerColor = palette.surfaceCard,
+            title = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        tint = palette.accentBlue,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = strings.aboutAppTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textPrimary
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, palette.borderDim)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = strings.appVersionLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = palette.textSecondary
+                            )
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.accentBlue
+                            )
+                        }
+                    }
+                    Text(
+                        text = strings.aboutAppSummary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textPrimary
+                    )
+                    Text(
+                        text = strings.copyrightNotice,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.textSecondary
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { showAboutAppDialog = false },
+                    modifier = Modifier.testTag("about_app_dialog_close_btn")
+                ) {
+                    Text(
+                        text = strings.closeLabel,
+                        color = palette.accentBlue,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        )
+    }
+
     if (activeLegalDialog != null) {
         val isTerms = activeLegalDialog == "terms"
         AlertDialog(
@@ -672,11 +944,85 @@ private fun SettingsHubPage(
                 TextButton(onClick = { activeLegalDialog = null }) {
                     Text(
                         text = strings.closeLabel,
-                        color = ElectricCyan,
+                        color = palette.accentBlue,
                         fontWeight = FontWeight.Bold
                     )
                 }
             }
+        )
+    }
+}
+
+@Composable
+private fun DeveloperSocialIconTile(
+    label: String,
+    accent: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    iconContent: @Composable () -> Unit
+) {
+    val palette = ZavioTheme.colors
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = accent.copy(alpha = if (palette.isDark) 0.14f else 0.10f),
+        border = BorderStroke(0.85.dp, accent.copy(alpha = if (palette.isDark) 0.34f else 0.28f)),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 11.dp, horizontal = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(accent.copy(alpha = if (palette.isDark) 0.22f else 0.16f)),
+                contentAlignment = Alignment.Center
+            ) {
+                iconContent()
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Custom Heart-with-Dollar icon for Support Developer action.
+ */
+@Composable
+private fun SupportHeartDollarIcon(
+    heartColor: Color,
+    dollarColor: Color,
+    size: Dp = 24.dp
+) {
+    Box(
+        modifier = Modifier.size(size),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Favorite,
+            contentDescription = null,
+            tint = heartColor,
+            modifier = Modifier.fillMaxSize()
+        )
+        Text(
+            text = "$",
+            color = dollarColor,
+            fontSize = (size.value * 0.48f).sp,
+            fontWeight = FontWeight.Black,
+            modifier = Modifier.offset(y = (-0.8).dp)
         )
     }
 }

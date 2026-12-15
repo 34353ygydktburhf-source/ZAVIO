@@ -145,7 +145,10 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
 
     await assertSucceeds(aliceDb.doc(`users/${ALICE_UID}`).set(userProfilePayload(ALICE_UID)));
     await assertFails(aliceDb.doc(`users/${BOB_UID}`).set(userProfilePayload(BOB_UID)));
-    await assertFails(bobDb.doc(`users/${ALICE_UID}`).get());
+    // Signed-in players can view another player's public gaming profile showcase by UID,
+    // but cannot list all users or edit someone else's profile or inspect their private saved_games.
+    await assertSucceeds(bobDb.doc(`users/${ALICE_UID}`).get());
+    await assertFails(bobDb.doc(`users/${ALICE_UID}`).update({ displayName: 'Hijacked', updatedAt: nowTs() }));
     await assertFails(aliceDb.collection('users').get());
 
     const gamePayload = {
@@ -608,6 +611,22 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
       bobDb.doc('community_posts/p_rank').update({
         commentsCount: 2,
         pinned: true,
+        updatedAt: nowTs()
+      })
+    );
+
+    // 4. Post author CAN attach authorPhotoBase64 and quick-edit their own post, while Bob cannot
+    await assertSucceeds(
+      aliceDb.doc('community_posts/p_rank').update({
+        title: 'Best loadout (Updated)',
+        body: 'M416 + Kar98k after patch',
+        authorPhotoBase64: '/9j/4AAQSkZJRg==',
+        updatedAt: nowTs()
+      })
+    );
+    await assertFails(
+      bobDb.doc('community_posts/p_rank').update({
+        body: 'Unauthorized edit by Bob',
         updatedAt: nowTs()
       })
     );

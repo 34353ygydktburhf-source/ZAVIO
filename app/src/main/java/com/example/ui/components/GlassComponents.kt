@@ -44,16 +44,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -104,22 +107,20 @@ fun GlassCard(
 ) {
     val palette = ZavioTheme.colors
     val resolvedFill = tintColor ?: palette.surfaceCard
-    val resolvedBorder = borderHighlight?.copy(alpha = 0.38f) ?: palette.borderDim
-    val elevationModifier = if (!palette.isDark && tintColor == null) {
-        Modifier.shadow(2.dp, shape, ambientColor = Color.Black.copy(alpha = 0.06f), spotColor = Color.Black.copy(alpha = 0.06f))
-    } else {
-        Modifier
-    }
-    val baseModifier = modifier
-        .then(elevationModifier)
-        .clip(shape)
-        .background(resolvedFill)
-        .border(width = 0.75.dp, color = resolvedBorder, shape = shape)
-        .then(
-            if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-        )
+    val resolvedBorder = borderHighlight?.copy(alpha = if (palette.isDark) 0.42f else 0.34f) ?: palette.borderDim
+    val elevation = if (!palette.isDark && tintColor == null) 2.dp else 0.dp
 
-    Box(modifier = baseModifier.padding(contentPadding), content = content)
+    Surface(
+        modifier = modifier
+            .clip(shape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        shape = shape,
+        color = resolvedFill,
+        shadowElevation = elevation,
+        border = BorderStroke(0.75.dp, resolvedBorder)
+    ) {
+        Box(modifier = Modifier.padding(contentPadding), content = content)
+    }
 }
 
 @Composable
@@ -356,49 +357,44 @@ fun FloatingGlassNavBar(
     val tabs = MainNavTab.entries
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }
 
+    // Keep last valid tab index so the sliding pill never resets or jumps when switching to/from Store.
+    var lastValidIndex by remember { mutableIntStateOf(if (selectedIndex >= 0) selectedIndex else 0) }
+    LaunchedEffect(selectedIndex) {
+        if (selectedIndex >= 0) {
+            lastValidIndex = selectedIndex
+        }
+    }
+
+    val indicatorAlpha by animateFloatAsState(
+        targetValue = if (selectedIndex >= 0) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+        label = "sliding_tab_alpha"
+    )
+
     val pillShape = RoundedCornerShape(30.dp)
-    val liquidPillBg = if (palette.isDark) {
-        Brush.verticalGradient(
-            0.0f to Color(0x66FFFFFF).copy(alpha = 0.16f),
-            0.22f to Color(0x4D182032),
-            0.78f to Color(0x660E1320),
-            1.0f to Color(0x552E3A54)
-        )
-    } else {
-        Brush.verticalGradient(
-            0.0f to Color(0xCCFFFFFF),
-            0.28f to Color(0x99F4F7FC),
-            0.78f to Color(0x8CEAEFF8),
-            1.0f to Color(0xCCFFFFFF)
-        )
-    }
-    val liquidRimBorder = if (palette.isDark) {
-        Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = 0.56f),
-            0.45f to Color.White.copy(alpha = 0.14f),
-            1.0f to Color.White.copy(alpha = 0.34f)
-        )
-    } else {
-        Brush.verticalGradient(
-            0.0f to Color.White.copy(alpha = 0.92f),
-            0.50f to Color(0xFF94A3B8).copy(alpha = 0.25f),
-            1.0f to Color.White.copy(alpha = 0.78f)
-        )
-    }
-    val liquidIndicatorBg = if (palette.isDark) {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.22f),
-                Color.White.copy(alpha = 0.10f)
+    val capsuleColor = if (palette.isDark) Color(0xE8141824) else Color(0xFCFFFFFF)
+    val capsuleBorder = if (palette.isDark) {
+        BorderStroke(
+            width = 1.dp,
+            brush = Brush.verticalGradient(
+                0.0f to Color.White.copy(alpha = 0.42f),
+                0.5f to Color.White.copy(alpha = 0.14f),
+                1.0f to Color.White.copy(alpha = 0.26f)
             )
         )
     } else {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFF0F172A).copy(alpha = 0.11f),
-                Color(0xFF0F172A).copy(alpha = 0.06f)
-            )
-        )
+        BorderStroke(width = 1.dp, color = Color(0x1E0F172A))
+    }
+
+    val indicatorColor = if (palette.isDark) {
+        Color.White.copy(alpha = 0.15f)
+    } else {
+        palette.accentBlue.copy(alpha = 0.13f)
+    }
+    val indicatorBorderColor = if (palette.isDark) {
+        Color.White.copy(alpha = 0.28f)
+    } else {
+        palette.accentBlue.copy(alpha = 0.24f)
     }
 
     Row(
@@ -409,160 +405,168 @@ fun FloatingGlassNavBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Liquid Glass capsule bottom bar with refractive specular rims & frosted sliding lens
-        BoxWithConstraints(
-            modifier = Modifier
-                .weight(1f)
-                .shadow(
-                    elevation = if (palette.isDark) 10.dp else 8.dp,
-                    shape = pillShape,
-                    ambientColor = Color.Black.copy(alpha = 0.28f),
-                    spotColor = Color.Black.copy(alpha = 0.28f)
-                )
-                .clip(pillShape)
-                .background(liquidPillBg)
-                .border(
-                    width = 1.dp,
-                    brush = liquidRimBorder,
-                    shape = pillShape
-                )
-                .padding(horizontal = 6.dp, vertical = 5.dp)
+        // Capsule bottom bar with clean Surface elevation (no translucent shadow bleed in Light Mode)
+        Surface(
+            modifier = Modifier.weight(1f),
+            shape = pillShape,
+            color = capsuleColor,
+            shadowElevation = if (palette.isDark) 10.dp else 6.dp,
+            border = capsuleBorder
         ) {
-            val tabCount = tabs.size
-            val slotWidth = maxWidth / tabCount
-
-            if (selectedIndex >= 0) {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (palette.isDark) {
+                            Modifier.background(
+                                Brush.verticalGradient(
+                                    0.0f to Color.White.copy(alpha = 0.08f),
+                                    0.45f to Color.Transparent,
+                                    1.0f to Color.White.copy(alpha = 0.04f)
+                                )
+                            )
+                        } else {
+                            Modifier
+                        }
+                    )
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
+            ) {
+                val tabCount = tabs.size.coerceAtLeast(1)
+                val slotWidth = maxWidth / tabCount
+                val targetIndex = if (selectedIndex >= 0) selectedIndex else lastValidIndex
                 val indicatorOffset by animateDpAsState(
-                    targetValue = slotWidth * selectedIndex,
+                    targetValue = slotWidth * targetIndex,
                     animationSpec = spring(
-                        dampingRatio = 0.80f,
+                        dampingRatio = 0.84f,
                         stiffness = 430f
                     ),
                     label = "sliding_tab_offset"
                 )
+
+                // Always mounted sliding pill (RTL-aware offset + smooth alpha fade when Store is active)
                 Box(
                     modifier = Modifier
                         .offset(x = indicatorOffset)
                         .width(slotWidth)
                         .height(50.dp)
+                        .graphicsLayer { alpha = indicatorAlpha }
                         .clip(RoundedCornerShape(25.dp))
-                        .background(liquidIndicatorBg)
+                        .background(indicatorColor)
                         .border(
                             width = 0.75.dp,
-                            color = if (palette.isDark) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.85f),
+                            color = indicatorBorderColor,
                             shape = RoundedCornerShape(25.dp)
                         )
                 )
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                tabs.forEach { tab ->
-                    val selected = currentRoute == tab.route
-                    val tint by animateColorAsState(
-                        targetValue = if (selected) palette.textPrimary else palette.textSecondary,
-                        animationSpec = spring(stiffness = 430f),
-                        label = "tab_tint"
-                    )
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.07f else 0.96f,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
-                        label = "tab_scale"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(50.dp)
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(25.dp))
-                            .clickable { onTabSelected(tab) }
-                            .testTag("nav_${tab.route}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    tabs.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        val activeColor = if (palette.isDark) Color.White else palette.accentBlue
+                        val tint by animateColorAsState(
+                            targetValue = if (selected) activeColor else palette.textSecondary,
+                            animationSpec = spring(stiffness = 430f),
+                            label = "tab_tint"
+                        )
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (selected) 1.08f else 0.96f,
+                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+                            label = "tab_scale"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(50.dp)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(25.dp))
+                                .clickable { onTabSelected(tab) }
+                                .testTag("nav_${tab.route}"),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
-                                contentDescription = tabLabels[tab],
-                                tint = tint,
-                                modifier = Modifier
-                                    .size(21.dp)
-                                    .scale(iconScale)
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = tabLabels[tab].orEmpty(),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = tint,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = tab.icon,
+                                    contentDescription = tabLabels[tab],
+                                    tint = tint,
+                                    modifier = Modifier
+                                        .size(21.dp)
+                                        .scale(iconScale)
+                                )
+                                Spacer(Modifier.height(2.dp))
+                                Text(
+                                    text = tabLabels[tab].orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = tint,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Detached Circular Liquid Glass Store Button on trailing edge
-        val storeRimBrush = if (isStoreSelected) {
-            Brush.verticalGradient(
-                listOf(palette.accentBlue.copy(alpha = 0.90f), palette.accentBlue.copy(alpha = 0.35f))
-            )
+        // Detached Circular Store Button on trailing edge
+        val storeFillColor by animateColorAsState(
+            targetValue = when {
+                isStoreSelected && palette.isDark -> Color(0xFF172844)
+                isStoreSelected && !palette.isDark -> Color(0xFFEAF3FF)
+                else -> capsuleColor
+            },
+            animationSpec = spring(stiffness = 430f),
+            label = "store_btn_fill"
+        )
+        val storeBorder = if (isStoreSelected) {
+            BorderStroke(1.25.dp, palette.accentBlue.copy(alpha = if (palette.isDark) 0.78f else 0.65f))
         } else {
-            liquidRimBorder
+            capsuleBorder
         }
-        val storeFillBrush = if (isStoreSelected) {
-            Brush.verticalGradient(
-                listOf(
-                    palette.accentBlue.copy(alpha = if (palette.isDark) 0.32f else 0.20f),
-                    palette.accentBlue.copy(alpha = if (palette.isDark) 0.16f else 0.10f)
-                )
-            )
-        } else {
-            liquidPillBg
-        }
-        Box(
+        val storeScale by animateFloatAsState(
+            targetValue = if (isStoreSelected) 1.07f else 1f,
+            animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+            label = "store_btn_scale"
+        )
+
+        Surface(
             modifier = Modifier
-                .size(54.dp)
-                .shadow(
-                    elevation = if (palette.isDark) 10.dp else 8.dp,
-                    shape = CircleShape,
-                    ambientColor = Color.Black.copy(alpha = 0.25f),
-                    spotColor = Color.Black.copy(alpha = 0.25f)
-                )
+                .size(56.dp)
                 .clip(CircleShape)
-                .background(storeFillBrush)
-                .border(
-                    width = 1.dp,
-                    brush = storeRimBrush,
-                    shape = CircleShape
-                )
                 .clickable(onClick = onStoreClick)
                 .testTag("floating_store_button"),
-            contentAlignment = Alignment.Center
+            shape = CircleShape,
+            color = storeFillColor,
+            shadowElevation = if (palette.isDark) 10.dp else 6.dp,
+            border = storeBorder
         ) {
-            Box {
-                Icon(
-                    imageVector = Icons.Rounded.Storefront,
-                    contentDescription = storeLabel,
-                    tint = if (isStoreSelected) palette.accentBlue else palette.textPrimary,
-                    modifier = Modifier.size(23.dp)
-                )
-                if (unreadDeveloperCount > 0) {
-                    Box(
+            Box(contentAlignment = Alignment.Center) {
+                Box {
+                    Icon(
+                        imageVector = Icons.Rounded.Storefront,
+                        contentDescription = storeLabel,
+                        tint = if (isStoreSelected) palette.accentBlue else palette.textPrimary,
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(palette.accentAmber)
+                            .size(23.dp)
+                            .scale(storeScale)
                     )
+                    if (unreadDeveloperCount > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(palette.accentAmber)
+                        )
+                    }
                 }
             }
         }
