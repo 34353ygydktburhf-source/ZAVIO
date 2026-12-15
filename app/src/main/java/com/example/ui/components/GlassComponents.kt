@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -35,6 +36,7 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Storefront
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -173,65 +176,110 @@ fun GlassPill(
     }
 }
 
+/**
+ * Edge-to-edge sticky frosted glass header extending behind system status bar icons
+ * (clock, battery, Wi-Fi) with a clean bottom hairline divider.
+ */
+@Composable
+fun FrostedStickyHeader(
+    modifier: Modifier = Modifier,
+    showBottomDivider: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val palette = ZavioTheme.colors
+    val frostedBrush = remember(palette.isDark, palette.surfaceFrosted) {
+        Brush.verticalGradient(
+            colors = if (palette.isDark) {
+                listOf(
+                    palette.surfaceFrosted.copy(alpha = 0.94f),
+                    palette.surfaceFrosted.copy(alpha = 0.85f)
+                )
+            } else {
+                listOf(
+                    palette.surfaceFrosted.copy(alpha = 0.95f),
+                    palette.surfaceFrosted.copy(alpha = 0.88f)
+                )
+            }
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(frostedBrush)
+    ) {
+        Spacer(modifier = Modifier.statusBarsPadding())
+        content()
+        if (showBottomDivider) {
+            HorizontalDivider(
+                thickness = 0.75.dp,
+                color = palette.glassBorder
+            )
+        }
+    }
+}
+
 @Composable
 fun GlassPageHeader(
     title: String,
     subtitle: String? = null,
     onBack: (() -> Unit)? = null,
     backContentDescription: String = "Back",
+    modifier: Modifier = Modifier,
     trailingContent: @Composable (RowScope.() -> Unit)? = null
 ) {
     val palette = ZavioTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .statusBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (onBack != null) {
-            Surface(
-                shape = CircleShape,
-                color = palette.surfaceElevated,
-                border = BorderStroke(0.75.dp, palette.borderDim),
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag("back_button")
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = backContentDescription,
-                        tint = palette.textPrimary
-                    )
+    FrostedStickyHeader(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (onBack != null) {
+                Surface(
+                    shape = CircleShape,
+                    color = palette.surfaceElevated,
+                    border = BorderStroke(0.75.dp, palette.borderDim),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("back_button")
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = backContentDescription,
+                            tint = palette.textPrimary
+                        )
+                    }
                 }
+                Spacer(Modifier.width(12.dp))
             }
-            Spacer(Modifier.width(12.dp))
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                color = palette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            if (!subtitle.isNullOrBlank()) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textSecondary,
+                    text = title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-        }
-        if (trailingContent != null) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                content = trailingContent
-            )
+            if (trailingContent != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    content = trailingContent
+                )
+            }
         }
     }
 }

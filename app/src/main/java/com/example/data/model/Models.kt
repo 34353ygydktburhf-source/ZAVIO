@@ -226,7 +226,7 @@ data class SupportMessage(
 @IgnoreExtraProperties
 data class CommunityPost(
     @DocumentId val id: String = "",
-    val postSection: String = "ADMIN_POST", // ADMIN_POST, ACCOUNT_LISTING
+    val postSection: String = "ADMIN_POST", // ADMIN_POST, PLAYER_POST, ACCOUNT_LISTING
     val userId: String = "",
     val authorName: String = "",
     val authorRole: String = "USER", // USER, DEVELOPER

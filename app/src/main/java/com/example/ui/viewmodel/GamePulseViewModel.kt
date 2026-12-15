@@ -1438,6 +1438,7 @@ class GamePulseViewModel(
         title: String,
         topic: String,
         body: String,
+        imagesBase64: List<String> = emptyList(),
         onCreated: () -> Unit
     ) {
         val isDev = isOfficialDeveloper()
@@ -1445,6 +1446,7 @@ class GamePulseViewModel(
         val authorName = (developerConfigState.value as? DataState.Success)?.data?.developerName
             ?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME
         val matched = findCatalogGameByTitle(gameTitle)
+        val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3)
         viewModelScope.launch {
             val res = repository.createCommunityPost(
                 postSection = "ADMIN_POST",
@@ -1455,12 +1457,59 @@ class GamePulseViewModel(
                 gameIconUrl = matched?.iconUrl.orEmpty(),
                 title = title,
                 topic = topic,
-                body = body
+                body = body,
+                imageBase64 = cleanImages.firstOrNull().orEmpty(),
+                imagesBase64 = cleanImages
             )
             if (res.isSuccess) {
                 onCreated()
             } else {
                 _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to publish admin post"
+            }
+        }
+    }
+
+    fun createPlayerPost(
+        gameId: String,
+        gameTitle: String,
+        title: String,
+        topic: String,
+        body: String,
+        imagesBase64: List<String> = emptyList(),
+        onCreated: () -> Unit
+    ) {
+        val isDev = isOfficialDeveloper()
+        val authorName = if (isDev) {
+            (developerConfigState.value as? DataState.Success)?.data?.developerName
+                ?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME
+        } else {
+            resolvedPlayerDisplayName()
+        }
+        val matched = findCatalogGameByTitle(gameTitle)
+        val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3)
+        viewModelScope.launch {
+            val res = repository.createCommunityPost(
+                postSection = "PLAYER_POST",
+                authorName = authorName,
+                isDeveloper = isDev,
+                gameId = gameId.ifBlank { matched?.id.orEmpty() },
+                gameTitle = gameTitle.ifBlank { "ZAVIO" },
+                gameIconUrl = matched?.iconUrl.orEmpty(),
+                title = title,
+                topic = topic,
+                body = body,
+                imageBase64 = cleanImages.firstOrNull().orEmpty(),
+                imagesBase64 = cleanImages
+            )
+            if (res.isSuccess) {
+                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                    "تم نشر منشورك في المجتمع"
+                } else {
+                    "Your post is live in the community"
+                }
+                onCreated()
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to publish post"
             }
         }
     }

@@ -1121,19 +1121,24 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
             return Result.failure(IllegalArgumentException("Post body cannot be empty"))
         }
         val cleanGameTitle = gameTitle.trim().take(120).ifBlank { "ZAVIO" }
-        val safeSection = if (postSection == "ACCOUNT_LISTING") "ACCOUNT_LISTING" else "ADMIN_POST"
+        val safeSection = when (postSection) {
+            "ACCOUNT_LISTING" -> "ACCOUNT_LISTING"
+            "PLAYER_POST" -> "PLAYER_POST"
+            else -> "ADMIN_POST"
+        }
         val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3).ifEmpty {
             if (imageBase64.isNotBlank()) listOf(imageBase64) else emptyList()
         }
         val primaryImage = cleanImages.firstOrNull().orEmpty()
-        if (safeSection == "ACCOUNT_LISTING" && (cleanImages.any { it.length > 180_000 } || cleanImages.sumOf { it.length } > 500_000)) {
+        if (cleanImages.any { it.length > 180_000 } || cleanImages.sumOf { it.length } > 500_000) {
             return Result.failure(IllegalArgumentException("Image payload too large"))
         }
-        val safeTopic = if (safeSection == "ACCOUNT_LISTING") {
-            "ACCOUNT_SALE"
-        } else if (topic in listOf("ANNOUNCEMENT", "GUIDE", "REVIEW", "TIPS", "SQUAD", "HIGHLIGHT")) {
-            topic
-        } else "ANNOUNCEMENT"
+        val safeTopic = when {
+            safeSection == "ACCOUNT_LISTING" -> "ACCOUNT_SALE"
+            topic in listOf("ANNOUNCEMENT", "GUIDE", "REVIEW", "TIPS", "SQUAD", "HIGHLIGHT", "DISCUSSION") -> topic
+            safeSection == "PLAYER_POST" -> "DISCUSSION"
+            else -> "ANNOUNCEMENT"
+        }
 
         val docRef = db.collection("community_posts").document()
         val path = "community_posts/${docRef.id}"

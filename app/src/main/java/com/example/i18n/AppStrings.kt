@@ -297,13 +297,17 @@ interface AppStrings {
     val termsModalBody: String
     val privacyModalBody: String
     val closeLabel: String
-    // Community 2-Section Marketplace & Mediator Escrow Trade Chat
+    // Community 3-Section Hub & Mediator Escrow Trade Chat
+    val communitySectionPlayers: String
     val communitySectionAdmin: String
     val communitySectionAccounts: String
+    val playerPostsEmptyTitle: String
+    val playerPostsEmptySubtitle: String
     val adminPostsEmptyTitle: String
     val adminPostsEmptySubtitle: String
     val accountListingsEmptyTitle: String
     val accountListingsEmptySubtitle: String
+    val publishPlayerPostBtn: String
     val publishAdminPostBtn: String
     val sellAccountBtn: String
     val accountGameNameLabel: String
@@ -661,12 +665,16 @@ object ArabicStrings : AppStrings {
     override val termsModalBody = "باستخدام تطبيق زافيو (ZAVIO)، فإنك توافق على استخدام بيانات الألعاب والروابط الرسمية للأغراض الشخصية والمجتمعية بشكل قانوني ومسؤول، وعدم مشاركة حسابات مخالفة أو محتوى مسيء داخل المجتمع."
     override val privacyModalBody = "يحترم زافيو خصوصيتك: يتم حفظ تفضيلاتك وألعابك المفضلة بأمان في حسابك، ولا يشارك التطبيق بياناتك الشخصية مع أطراف خارجية. الفحص التقني للجهاز يتم محلياً على هاتفك فقط."
     override val closeLabel = "إغلاق"
-    override val communitySectionAdmin = "منشورات الإدارة"
-    override val communitySectionAccounts = "حسابات اللاعبين"
+    override val communitySectionPlayers = "اللاعبين"
+    override val communitySectionAdmin = "الإدارة"
+    override val communitySectionAccounts = "الحسابات"
+    override val playerPostsEmptyTitle = "لا توجد منشورات بعد"
+    override val playerPostsEmptySubtitle = "شارك لقطاتك أو رأيك أو ابحث عن فريق لعب مع مجتمع زافيو."
     override val adminPostsEmptyTitle = "لا توجد منشورات إدارة حالياً"
     override val adminPostsEmptySubtitle = "تابع أحدث الأخبار والإعلانات الرسمية من مطور التطبيق هنا."
     override val accountListingsEmptyTitle = "لا توجد حسابات معروضة حالياً"
     override val accountListingsEmptySubtitle = "كن أول لاعب يعرض حسابه بأمان مع أيقونة تلقائية ووساطة المطور."
+    override val publishPlayerPostBtn = "منشور جديد"
     override val publishAdminPostBtn = "نشر إعلان إداري"
     override val sellAccountBtn = "بيع حساب"
     override val accountGameNameLabel = "اسم اللعبة (إلزامي)"
@@ -1018,12 +1026,16 @@ object EnglishStrings : AppStrings {
     override val termsModalBody = "By using ZAVIO, you agree to browse official game storefronts, AI intelligence, and community spaces respectfully and responsibly without sharing unauthorized accounts or abusive content."
     override val privacyModalBody = "ZAVIO respects your privacy: your preferences and saved favorites are stored securely with your account, never sold to third parties, and hardware compatibility checks run locally on your device."
     override val closeLabel = "Close"
-    override val communitySectionAdmin = "Admin Posts"
-    override val communitySectionAccounts = "Player Accounts"
+    override val communitySectionPlayers = "Players"
+    override val communitySectionAdmin = "Admin"
+    override val communitySectionAccounts = "Accounts"
+    override val playerPostsEmptyTitle = "No Player Posts Yet"
+    override val playerPostsEmptySubtitle = "Share your gaming moments, tips, or squad invites with the ZAVIO community."
     override val adminPostsEmptyTitle = "No Admin Posts Yet"
     override val adminPostsEmptySubtitle = "Official announcements and guides from the app developer appear here."
     override val accountListingsEmptyTitle = "No Player Accounts Listed"
     override val accountListingsEmptySubtitle = "List your game account safely with AI-matched game icons and official Mediator Escrow."
+    override val publishPlayerPostBtn = "New Post"
     override val publishAdminPostBtn = "Publish Admin Post"
     override val sellAccountBtn = "Sell Account"
     override val accountGameNameLabel = "Game Name (Required)"

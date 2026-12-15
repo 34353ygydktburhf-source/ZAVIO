@@ -77,6 +77,7 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAppStrings
 import com.example.i18n.stringsFor
+import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
@@ -147,14 +148,10 @@ fun AiDiscoveryScreen(
         }
 
         // Modern Pinned Conversational Header (unified ZAVIO / زافيو branding)
-        Surface(
-            color = palette.surfaceFrosted,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        FrostedStickyHeader {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -209,8 +206,6 @@ fun AiDiscoveryScreen(
                 )
             }
         }
-
-        HorizontalDivider(color = palette.borderDim.copy(alpha = 0.6f))
 
         // Conversational Stream
         val reversed = remember(messages) { messages.asReversed() }

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -40,13 +39,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -58,6 +62,7 @@ import com.example.data.model.GameDossier
 import com.example.data.model.GamePlatform
 import com.example.data.model.ReleaseStatus
 import com.example.i18n.LocalAppStrings
+import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GameBannerImage
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.GlassCard
@@ -393,63 +398,26 @@ internal fun AppleGamesSearchScreen(
         )
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 112.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (strings.isArabic) "بحث" else "Search",
-                    style = MaterialTheme.typography.displayLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = palette.textPrimary
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = palette.surfaceElevated,
-                        border = BorderStroke(0.75.dp, palette.glassBorder),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        IconButton(onClick = onOpenSettings) {
-                            Icon(
-                                imageVector = if (isDeveloper) Icons.Rounded.Verified else Icons.Rounded.Person,
-                                contentDescription = strings.settingsTitle,
-                                tint = if (isDeveloper) SunsetAmber else palette.textPrimary
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = CircleShape,
-                        color = palette.surfaceElevated,
-                        border = BorderStroke(0.75.dp, palette.glassBorder),
-                        modifier = Modifier
-                            .size(48.dp)
-                            .testTag("close_search_button")
-                    ) {
-                        IconButton(onClick = onCloseSearch) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = strings.backLabel,
-                                tint = palette.textPrimary
-                            )
-                        }
-                    }
-                }
-            }
-        }
+    val density = LocalDensity.current
+    var stickyHeaderHeightPx by remember { mutableIntStateOf(0) }
+    val topContentPadding = if (stickyHeaderHeightPx > 0) {
+        with(density) { stickyHeaderHeightPx.toDp() }
+    } else {
+        92.dp
+    }
 
-        item {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topContentPadding + 12.dp,
+                bottom = 112.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            item {
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onQueryChange,
@@ -578,6 +546,62 @@ internal fun AppleGamesSearchScreen(
                         installedBadgeText = strings.installedBadge,
                         onClick = { onOpenGameDetail(game.id) }
                     )
+                }
+            }
+        }
+        }
+
+        FrostedStickyHeader(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .onSizeChanged { stickyHeaderHeightPx = it.height }
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (strings.isArabic) "بحث" else "Search",
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.textPrimary
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, palette.glassBorder),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        IconButton(onClick = onOpenSettings) {
+                            Icon(
+                                imageVector = if (isDeveloper) Icons.Rounded.Verified else Icons.Rounded.Person,
+                                contentDescription = strings.settingsTitle,
+                                tint = if (isDeveloper) SunsetAmber else palette.textPrimary
+                            )
+                        }
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, palette.glassBorder),
+                        modifier = Modifier
+                            .size(48.dp)
+                            .testTag("close_search_button")
+                    ) {
+                        IconButton(onClick = onCloseSearch) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = strings.backLabel,
+                                tint = palette.textPrimary
+                            )
+                        }
+                    }
                 }
             }
         }

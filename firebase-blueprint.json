@@ -86,11 +86,11 @@
     },
     "CommunityPost": {
       "title": "CommunityPost",
-      "description": "Two-section community hub item: ADMIN_POST (official developer posts) or ACCOUNT_LISTING (player game account marketplace).",
+      "description": "Three-section community hub item: PLAYER_POST (regular player posts), ADMIN_POST (official developer posts), or ACCOUNT_LISTING (player game account marketplace).",
       "type": "object",
       "properties": {
         "id": { "type": "string" },
-        "postSection": { "type": "string", "enum": ["ADMIN_POST", "ACCOUNT_LISTING"] },
+        "postSection": { "type": "string", "enum": ["ADMIN_POST", "PLAYER_POST", "ACCOUNT_LISTING"] },
         "authorUid": { "type": "string" },
         "authorName": { "type": "string" },
         "authorPhotoUrl": { "type": "string" },

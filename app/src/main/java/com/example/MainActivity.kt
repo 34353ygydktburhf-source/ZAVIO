@@ -2,8 +2,11 @@ package com.example
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,6 +20,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -48,6 +52,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.example.data.firebase.configureAppCheck
+import com.example.data.firebase.findActivity
 import com.example.data.firebase.signOutUser
 import com.example.data.repository.AiGameRepository
 import com.example.data.repository.GamePulseRepository
@@ -107,7 +112,12 @@ class MainActivity : ComponentActivity() {
         // Configure Firebase App Check with launch Intent before UI or ViewModels
         configureAppCheck(this, intent)
 
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
+        WindowCompat.getInsetsController(window, window.decorView)
+            .show(WindowInsetsCompat.Type.statusBars())
         setContent {
             GamePulseRootApp()
         }
@@ -158,6 +168,30 @@ fun GamePulseRootApp() {
 
     val auth = remember { Firebase.auth }
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+
+    val hostActivity = remember(context) { context.findActivity() as? ComponentActivity }
+    DisposableEffect(hostActivity, isDarkTheme) {
+        if (hostActivity != null) {
+            val barStyle = if (isDarkTheme) {
+                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+            } else {
+                SystemBarStyle.light(
+                    android.graphics.Color.TRANSPARENT,
+                    android.graphics.Color.TRANSPARENT
+                )
+            }
+            hostActivity.enableEdgeToEdge(
+                statusBarStyle = barStyle,
+                navigationBarStyle = barStyle
+            )
+            WindowCompat.getInsetsController(hostActivity.window, hostActivity.window.decorView).apply {
+                show(WindowInsetsCompat.Type.statusBars())
+                isAppearanceLightStatusBars = !isDarkTheme
+                isAppearanceLightNavigationBars = !isDarkTheme
+            }
+        }
+        onDispose {}
+    }
 
     GamePulseTheme(
         isArabic = pendingLanguage == AppLanguage.ARABIC,
@@ -484,8 +518,11 @@ private fun AuthenticatedGamePulseShell(
                                     isDeveloper = isDeveloper,
                                     tradeBadgeCount = tradeBadgeCount,
                                     onOpenTradeChatsInbox = { navController.navigate("trade_chats") },
-                                    onCreateAdminPost = { gameId, gameTitle, title, topic, body, onDone ->
-                                        viewModel.createAdminPost(gameId, gameTitle, title, topic, body, onDone)
+                                    onCreatePlayerPost = { gameId, gameTitle, title, topic, body, imagesB64, onDone ->
+                                        viewModel.createPlayerPost(gameId, gameTitle, title, topic, body, imagesB64, onDone)
+                                    },
+                                    onCreateAdminPost = { gameId, gameTitle, title, topic, body, imagesB64, onDone ->
+                                        viewModel.createAdminPost(gameId, gameTitle, title, topic, body, imagesB64, onDone)
                                     },
                                     onCreateAccountListing = { rawGame, price, details, imagesB64, wa, fb, other, onDone ->
                                         viewModel.createAccountListing(

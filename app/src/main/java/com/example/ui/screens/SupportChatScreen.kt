@@ -98,6 +98,7 @@ import com.example.data.model.GameDossier
 import com.example.data.model.SupportMessage
 import com.example.data.model.SupportThread
 import com.example.i18n.LocalAppStrings
+import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.GlassPageHeader
 import com.example.ui.components.GlassPill
@@ -575,14 +576,10 @@ fun SupportThreadChatScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Modern Conversational Header
-        Surface(
-            color = palette.surfaceFrosted,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        FrostedStickyHeader {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -651,8 +648,6 @@ fun SupportThreadChatScreen(
                 }
             }
         }
-
-        HorizontalDivider(color = palette.borderDim.copy(alpha = 0.6f))
 
         Box(
             modifier = Modifier

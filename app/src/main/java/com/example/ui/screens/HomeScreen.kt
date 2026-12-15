@@ -55,7 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -74,6 +76,7 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.LocalAppLanguage
 import com.example.i18n.LocalAppStrings
 import com.example.i18n.stringsFor
+import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPill
@@ -258,161 +261,21 @@ fun HomeScreen(
                 onOpenSettings = onOpenSettings
             )
         } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 114.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                item(key = "home_header") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(start = 16.dp, end = 16.dp, top = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        val homeMood = when (selectedSection) {
-                            TapTapTopSection.DISCOVER -> ZavioMood.WANDERER
-                            TapTapTopSection.CHARTS -> ZavioMood.SUNBEAM
-                            TapTapTopSection.ON_DEVICE -> ZavioMood.ANCHOR
-                            TapTapTopSection.IN_DEV -> ZavioMood.STORYWEAVER
-                            TapTapTopSection.GAMELIST -> ZavioMood.WILDCARD
-                        }
-                        Row(
-                            modifier = Modifier.weight(1f),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            ZavioMoodMascot(mood = homeMood, size = 36.dp)
-                            Text(
-                                text = strings.homeTitle,
-                                style = MaterialTheme.typography.headlineMedium.copy(
-                                    fontWeight = FontWeight.ExtraBold,
-                                    letterSpacing = 0.8.sp
-                                ),
-                                color = palette.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (isDeveloper) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = SunsetAmber.copy(alpha = 0.16f),
-                                    border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.45f))
-                                ) {
-                                    Text(
-                                        text = "DEV",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = SunsetAmber,
-                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                        }
+            val density = LocalDensity.current
+            var stickyHeaderHeightPx by remember { mutableIntStateOf(0) }
+            val topFeedPadding = if (stickyHeaderHeightPx > 0) {
+                with(density) { stickyHeaderHeightPx.toDp() } + 8.dp
+            } else {
+                132.dp
+            }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = palette.glassFill,
-                                border = BorderStroke(0.75.dp, palette.glassBorder),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("home_top_search_button")
-                            ) {
-                                IconButton(onClick = { isSearchExpanded = true }) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Search,
-                                        contentDescription = strings.searchPlaceholder,
-                                        tint = palette.textPrimary
-                                    )
-                                }
-                            }
-
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isDeveloper) SunsetAmber.copy(alpha = 0.16f) else palette.glassFill,
-                                border = BorderStroke(
-                                    0.75.dp,
-                                    if (isDeveloper) SunsetAmber.copy(alpha = 0.45f) else palette.glassBorder
-                                ),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("open_settings_button")
-                            ) {
-                                IconButton(onClick = onOpenSettings) {
-                                    Icon(
-                                        imageVector = if (isDeveloper) Icons.Rounded.Verified else Icons.Rounded.Person,
-                                        contentDescription = strings.settingsTitle,
-                                        tint = if (isDeveloper) SunsetAmber else palette.textPrimary
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                item(key = "home_section_tabs") {
-                    val sectionTabs = listOf(
-                        TapTapTopSection.DISCOVER to strings.discoverTab,
-                        TapTapTopSection.CHARTS to strings.tabCharts,
-                        TapTapTopSection.ON_DEVICE to strings.filterOnDevice,
-                        TapTapTopSection.IN_DEV to strings.calendarTab,
-                        TapTapTopSection.GAMELIST to strings.gamelistTab
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(22.dp)
-                    ) {
-                        items(sectionTabs, key = { it.first.name }) { (section, label) ->
-                            val isSelected = selectedSection == section
-                            Column(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clickable {
-                                        selectedSection = section
-                                        activeSearchFilter = null
-                                    }
-                                    .padding(vertical = 4.dp)
-                                    .testTag("home_section_${section.name.lowercase()}"),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    if (section == TapTapTopSection.ON_DEVICE) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PhoneAndroid,
-                                            contentDescription = null,
-                                            tint = if (isSelected) EmeraldPulse else palette.textSecondary,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = if (isSelected) palette.textPrimary else palette.textSecondary
-                                    )
-                                }
-                                Spacer(Modifier.height(5.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .width(if (isSelected) 34.dp else 0.dp)
-                                        .height(3.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSelected) EmeraldPulse else Color.Transparent)
-                                )
-                            }
-                        }
-                    }
-                }
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(top = topFeedPadding, bottom = 114.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
 
                 val currentFilter = activeSearchFilter
                 if (currentFilter != null) {
@@ -729,6 +592,160 @@ fun HomeScreen(
                             },
                             onClick = { onOpenGameDetail(game.id) }
                         )
+                    }
+                }
+            }
+
+                // Sticky Frosted Glass Header extending seamlessly behind system status bar icons
+                FrostedStickyHeader(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .onSizeChanged { stickyHeaderHeightPx = it.height }
+                ) {
+                    val homeMood = when (selectedSection) {
+                        TapTapTopSection.DISCOVER -> ZavioMood.WANDERER
+                        TapTapTopSection.CHARTS -> ZavioMood.SUNBEAM
+                        TapTapTopSection.ON_DEVICE -> ZavioMood.ANCHOR
+                        TapTapTopSection.IN_DEV -> ZavioMood.STORYWEAVER
+                        TapTapTopSection.GAMELIST -> ZavioMood.WILDCARD
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            ZavioMoodMascot(mood = homeMood, size = 36.dp)
+                            Text(
+                                text = strings.homeTitle,
+                                style = MaterialTheme.typography.headlineMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold,
+                                    letterSpacing = 0.8.sp
+                                ),
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isDeveloper) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = SunsetAmber.copy(alpha = 0.16f),
+                                    border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.45f))
+                                ) {
+                                    Text(
+                                        text = "DEV",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = SunsetAmber,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.glassFill,
+                                border = BorderStroke(0.75.dp, palette.glassBorder),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("home_top_search_button")
+                            ) {
+                                IconButton(onClick = { isSearchExpanded = true }) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = strings.searchPlaceholder,
+                                        tint = palette.textPrimary
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = if (isDeveloper) SunsetAmber.copy(alpha = 0.16f) else palette.glassFill,
+                                border = BorderStroke(
+                                    0.75.dp,
+                                    if (isDeveloper) SunsetAmber.copy(alpha = 0.45f) else palette.glassBorder
+                                ),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("open_settings_button")
+                            ) {
+                                IconButton(onClick = onOpenSettings) {
+                                    Icon(
+                                        imageVector = if (isDeveloper) Icons.Rounded.Verified else Icons.Rounded.Person,
+                                        contentDescription = strings.settingsTitle,
+                                        tint = if (isDeveloper) SunsetAmber else palette.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val sectionTabs = listOf(
+                        TapTapTopSection.DISCOVER to strings.discoverTab,
+                        TapTapTopSection.CHARTS to strings.tabCharts,
+                        TapTapTopSection.ON_DEVICE to strings.filterOnDevice,
+                        TapTapTopSection.IN_DEV to strings.calendarTab,
+                        TapTapTopSection.GAMELIST to strings.gamelistTab
+                    )
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(22.dp),
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    ) {
+                        items(sectionTabs, key = { it.first.name }) { (section, label) ->
+                            val isSelected = selectedSection == section
+                            Column(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clickable {
+                                        selectedSection = section
+                                        activeSearchFilter = null
+                                    }
+                                    .padding(vertical = 2.dp)
+                                    .testTag("home_section_${section.name.lowercase()}"),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    if (section == TapTapTopSection.ON_DEVICE) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.PhoneAndroid,
+                                            contentDescription = null,
+                                            tint = if (isSelected) EmeraldPulse else palette.textSecondary,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.titleMedium.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (isSelected) palette.textPrimary else palette.textSecondary
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .width(if (isSelected) 34.dp else 0.dp)
+                                        .height(3.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isSelected) EmeraldPulse else Color.Transparent)
+                                )
+                            }
+                        }
                     }
                 }
             }

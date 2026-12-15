@@ -143,8 +143,8 @@ service cloud.firestore {
         && incoming().userId == request.auth.uid
         && incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 80
         && (!('authorRole' in incoming()) || incoming().authorRole in ['USER', 'DEVELOPER'])
-        && (!('postSection' in incoming()) || incoming().postSection in ['ADMIN_POST', 'ACCOUNT_LISTING'])
-        && (!('topic' in incoming()) || incoming().topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT', 'ANNOUNCEMENT', 'ACCOUNT_SALE'])
+        && (!('postSection' in incoming()) || incoming().postSection in ['ADMIN_POST', 'PLAYER_POST', 'ACCOUNT_LISTING'])
+        && (!('topic' in incoming()) || incoming().topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT', 'ANNOUNCEMENT', 'GUIDE', 'DISCUSSION', 'ACCOUNT_SALE'])
         && (!('gameId' in incoming()) || (incoming().gameId is string && incoming().gameId.size() <= 120))
         && incoming().gameTitle is string && incoming().gameTitle.size() >= 1 && incoming().gameTitle.size() <= 120
         && (!('gameIconUrl' in incoming()) || (incoming().gameIconUrl is string && incoming().gameIconUrl.size() <= 250000))

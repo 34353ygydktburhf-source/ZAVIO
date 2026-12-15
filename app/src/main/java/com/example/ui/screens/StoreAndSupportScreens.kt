@@ -1,7 +1,13 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -29,6 +35,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -71,7 +78,9 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -84,7 +93,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -109,6 +120,7 @@ import com.example.data.model.resolvedStoreUrl
 import com.example.data.model.resolvedWhatsappNumber
 import com.example.data.repository.ResolvedGameIcon
 import com.example.i18n.LocalAppStrings
+import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GameBannerImage
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.GameIconUrlAvatar
@@ -231,80 +243,19 @@ fun StoreAndSupportScreen(
     Box(modifier = Modifier.fillMaxSize()) {
         if (activeGameTitle == null) {
             // STORE LANDING: Brand Trust Card + Clean 3-Column Game Icons Grid + Developer Console
+            val density = LocalDensity.current
+            var landingHeaderHeightPx by remember { mutableIntStateOf(0) }
+            val landingTopPadding = if (landingHeaderHeightPx > 0) {
+                with(density) { landingHeaderHeightPx.toDp() }
+            } else {
+                104.dp
+            }
+
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(bottom = 140.dp),
+                contentPadding = PaddingValues(top = landingTopPadding + 14.dp, bottom = 140.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                item {
-                    GlassPageHeader(
-                        title = strings.inAppStoreTitle,
-                        subtitle = storeBrandTitle.ifBlank { strings.inAppStoreSubtitle },
-                        trailingContent = {
-                            if (isDeveloper) {
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = CyberViolet.copy(alpha = 0.16f),
-                                        border = BorderStroke(0.75.dp, CyberViolet.copy(alpha = 0.45f)),
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("store_header_add_game_button")
-                                    ) {
-                                        IconButton(onClick = onOpenAddDeveloperGame) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.AddCircleOutline,
-                                                contentDescription = strings.addGameBtn,
-                                                tint = CyberViolet
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = SunsetAmber.copy(alpha = 0.14f),
-                                        border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.45f)),
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("store_header_dev_inbox_button")
-                                    ) {
-                                        IconButton(onClick = onOpenDeveloperInbox) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Inbox,
-                                                contentDescription = strings.openDeveloperInbox,
-                                                tint = SunsetAmber
-                                            )
-                                        }
-                                    }
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = EmeraldPulse.copy(alpha = 0.16f),
-                                        border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .testTag("add_store_offer_button")
-                                    ) {
-                                        IconButton(
-                                            onClick = {
-                                                editingOffer = null
-                                                showAddOfferSheet = true
-                                            }
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Add,
-                                                contentDescription = strings.addStoreOffer,
-                                                tint = EmeraldPulse
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    )
-                }
-
                 // Storefront Trust & Direct Links Card
                 item {
                     Surface(
@@ -573,6 +524,76 @@ fun StoreAndSupportScreen(
                     }
                 }
             }
+
+            GlassPageHeader(
+                title = strings.inAppStoreTitle,
+                subtitle = storeBrandTitle.ifBlank { strings.inAppStoreSubtitle },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .onSizeChanged { landingHeaderHeightPx = it.height },
+                trailingContent = {
+                    if (isDeveloper) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = CyberViolet.copy(alpha = 0.16f),
+                                border = BorderStroke(0.75.dp, CyberViolet.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("store_header_add_game_button")
+                            ) {
+                                IconButton(onClick = onOpenAddDeveloperGame) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddCircleOutline,
+                                        contentDescription = strings.addGameBtn,
+                                        tint = CyberViolet
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = SunsetAmber.copy(alpha = 0.14f),
+                                border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("store_header_dev_inbox_button")
+                            ) {
+                                IconButton(onClick = onOpenDeveloperInbox) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Inbox,
+                                        contentDescription = strings.openDeveloperInbox,
+                                        tint = SunsetAmber
+                                    )
+                                }
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = EmeraldPulse.copy(alpha = 0.16f),
+                                border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("add_store_offer_button")
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        editingOffer = null
+                                        showAddOfferSheet = true
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = strings.addStoreOffer,
+                                        tint = EmeraldPulse
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            )
         } else {
             // DEDICATED GAME STORE SUB-PAGE: Banner + Icon + Title ONLY + Store Sections + Game Packages
             val activeEntry = remember(activeGameTitle, rechargeGameEntries) {
@@ -593,8 +614,15 @@ fun StoreAndSupportScreen(
             val filteredItems = remember(gameItems, selectedCategory) {
                 if (selectedCategory == null) gameItems else gameItems.filter { it.category == selectedCategory }
             }
+            val gameStoreListState = rememberLazyListState()
+            val showGameStoreStickyHeader by remember {
+                derivedStateOf {
+                    gameStoreListState.firstVisibleItemIndex > 0 || gameStoreListState.firstVisibleItemScrollOffset > 130
+                }
+            }
 
             LazyColumn(
+                state = gameStoreListState,
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("dedicated_game_store_page"),
@@ -906,6 +934,92 @@ fun StoreAndSupportScreen(
                                         .padding(horizontal = 16.dp)
                                         .animateItem()
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+
+            AnimatedVisibility(
+                visible = showGameStoreStickyHeader,
+                enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { -it },
+                exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it },
+                modifier = Modifier.align(Alignment.TopCenter)
+            ) {
+                FrostedStickyHeader {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(0.75.dp, palette.borderDim),
+                            modifier = Modifier.size(44.dp)
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    selectedGameTitle = null
+                                    selectedCategory = null
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = strings.backLabel,
+                                    tint = palette.textPrimary
+                                )
+                            }
+                        }
+
+                        when {
+                            matchedGame != null -> {
+                                GameIconImage(
+                                    game = matchedGame,
+                                    size = 36.dp,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                            fallbackIconUrl.isNotBlank() -> {
+                                GameIconUrlAvatar(
+                                    gameTitle = displayGameTitle,
+                                    iconUrl = fallbackIconUrl,
+                                    size = 36.dp,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = displayGameTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        if (isDeveloper) {
+                            Surface(
+                                shape = CircleShape,
+                                color = EmeraldPulse.copy(alpha = 0.2f),
+                                border = BorderStroke(0.75.dp, EmeraldPulse),
+                                modifier = Modifier.size(44.dp)
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        editingOffer = null
+                                        showAddOfferSheet = true
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = strings.storeAddPackageForGameBtn,
+                                        tint = EmeraldPulse
+                                    )
+                                }
                             }
                         }
                     }

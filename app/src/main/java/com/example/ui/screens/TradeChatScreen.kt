@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,7 +56,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -68,7 +70,9 @@ import com.example.data.model.HeldPiiRecord
 import com.example.data.model.TradeChat
 import com.example.data.model.TradeMessage
 import com.example.i18n.LocalAppStrings
+import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassPageHeader
 import com.example.ui.components.GlassPill
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.ZavioMood
@@ -96,54 +100,28 @@ fun TradeChatsInboxScreen(
     val context = LocalContext.current
     val dateFmt = remember { SimpleDateFormat("dd MMM • HH:mm", Locale.getDefault()) }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 36.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = palette.glassFill,
-                    border = BorderStroke(0.75.dp, palette.glassBorder),
-                    modifier = Modifier
-                        .size(48.dp)
-                        .testTag("trade_inbox_back_btn")
-                ) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = strings.backLabel,
-                            tint = palette.textPrimary
-                        )
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = strings.tradeChatsTitle,
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = palette.textPrimary
-                    )
-                    Text(
-                        text = strings.tradeChatsSubtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
+    val density = LocalDensity.current
+    var stickyHeaderHeightPx by remember { mutableIntStateOf(0) }
+    val topContentPadding = if (stickyHeaderHeightPx > 0) {
+        with(density) { stickyHeaderHeightPx.toDp() }
+    } else {
+        104.dp
+    }
 
-        when (chatsState) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = topContentPadding + 12.dp,
+                bottom = 36.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            when (chatsState) {
             is DataState.Loading -> {
                 item {
                     Box(
@@ -360,6 +338,17 @@ fun TradeChatsInboxScreen(
                 }
             }
         }
+        }
+
+        GlassPageHeader(
+            title = strings.tradeChatsTitle,
+            subtitle = strings.tradeChatsSubtitle,
+            onBack = onBack,
+            backContentDescription = strings.backLabel,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .onSizeChanged { stickyHeaderHeightPx = it.height }
+        )
     }
 }
 
@@ -393,14 +382,10 @@ fun TradeChatRoomScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Frosted Top Header
-        Surface(
-            color = palette.surfaceFrosted,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        FrostedStickyHeader {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -547,8 +532,6 @@ fun TradeChatRoomScreen(
                 }
             }
         }
-
-        HorizontalDivider(color = palette.borderDim.copy(alpha = 0.6f))
 
         // Anti-bypass safety notice
         Surface(

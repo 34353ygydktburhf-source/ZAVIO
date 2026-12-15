@@ -956,15 +956,59 @@ fun AccountListingCard(
 fun CreateAdminPostSheet(
     catalogGames: List<GameDossier>,
     onDismiss: () -> Unit,
-    onPublish: (gameId: String, gameTitle: String, title: String, topic: String, body: String, onDone: () -> Unit) -> Unit
+    onPublish: (
+        gameId: String,
+        gameTitle: String,
+        title: String,
+        topic: String,
+        body: String,
+        imagesBase64: List<String>,
+        onDone: () -> Unit
+    ) -> Unit
 ) {
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var chosenTopic by remember { mutableStateOf("ANNOUNCEMENT") }
     var chosenGame by remember { mutableStateOf<GameDossier?>(null) }
     var headline by remember { mutableStateOf("") }
     var postBody by remember { mutableStateOf("") }
+    val selectedImagesBase64 = remember { mutableStateListOf<String>() }
+    var isEncodingImages by remember { mutableStateOf(false) }
+    var isSubmitting by remember { mutableStateOf(false) }
+
+    suspend fun appendEncodedUris(uris: List<android.net.Uri>) {
+        if (uris.isEmpty()) return
+        isEncodingImages = true
+        for (uri in uris) {
+            if (selectedImagesBase64.size >= 3) break
+            ImageUtils.encodeUriToJpegBase64(
+                context = context,
+                uri = uri,
+                maxDimPx = 640,
+                maxBase64Chars = 140_000
+            ).onSuccess { encoded ->
+                if (selectedImagesBase64.size < 3) selectedImagesBase64.add(encoded)
+            }
+        }
+        isEncodingImages = false
+    }
+
+    val multiPhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(3)
+    ) { uris ->
+        if (uris.isNotEmpty()) scope.launch { appendEncodedUris(uris) }
+    }
+    val singlePhotoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) scope.launch { appendEncodedUris(listOf(uri)) }
+    }
+    val decodedPreviews = remember(selectedImagesBase64.size, selectedImagesBase64.toList()) {
+        selectedImagesBase64.mapNotNull { ImageUtils.decodeBase64ToImageBitmap(it) }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -990,7 +1034,7 @@ fun CreateAdminPostSheet(
                 val adminTopics = listOf("ANNOUNCEMENT", "GUIDE", "REVIEW")
                 items(adminTopics, key = { it }) { t ->
                     GlassPill(
-                        text = t,
+                        text = localizedCommunityTopic(t, strings.isArabic),
                         accentColor = SunsetAmber,
                         selected = chosenTopic == t,
                         onClick = { chosenTopic = t }
@@ -1052,15 +1096,90 @@ fun CreateAdminPostSheet(
                     .testTag("admin_post_body_input")
             )
 
+            if (decodedPreviews.isNotEmpty()) {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    itemsIndexed(decodedPreviews, key = { idx, _ -> "admin_photo_$idx" }) { idx, bmp ->
+                        Box(
+                            modifier = Modifier
+                                .size(width = 148.dp, height = 98.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                        ) {
+                            Image(
+                                bitmap = bmp,
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.65f),
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(6.dp)
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .clickable {
+                                        if (idx in selectedImagesBase64.indices) {
+                                            selectedImagesBase64.removeAt(idx)
+                                        }
+                                    }
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = strings.removeFromFavorites,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (selectedImagesBase64.size < 3) {
+                GlassPill(
+                    text = if (isEncodingImages) {
+                        if (strings.isArabic) "جارٍ تجهيز الصور..." else "Processing photos..."
+                    } else {
+                        val label = if (strings.isArabic) "إرفاق صور (اختياري)" else "Add Photos (Optional)"
+                        "$label (${selectedImagesBase64.size}/3)"
+                    },
+                    icon = Icons.Rounded.AddPhotoAlternate,
+                    accentColor = SunsetAmber,
+                    selected = selectedImagesBase64.isNotEmpty(),
+                    onClick = {
+                        if (!isEncodingImages) {
+                            if (selectedImagesBase64.size <= 1) {
+                                multiPhotoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            } else {
+                                singlePhotoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                )
+                            }
+                        }
+                    }
+                )
+            }
+
             GlassPrimaryButton(
                 text = strings.publishAdminPostBtn,
                 icon = Icons.AutoMirrored.Rounded.Send,
                 accentGradient = listOf(SunsetAmber, ElectricCyan),
-                enabled = postBody.isNotBlank(),
+                enabled = postBody.isNotBlank() && !isEncodingImages && !isSubmitting,
                 onClick = {
+                    isSubmitting = true
                     val gId = chosenGame?.id.orEmpty()
                     val gTitle = chosenGame?.let { if (strings.isArabic) it.titleAr else it.title }.orEmpty()
-                    onPublish(gId, gTitle, headline, chosenTopic, postBody) { onDismiss() }
+                    onPublish(gId, gTitle, headline, chosenTopic, postBody, selectedImagesBase64.toList()) {
+                        isSubmitting = false
+                        onDismiss()
+                    }
                 },
                 modifier = Modifier
                     .fillMaxWidth()

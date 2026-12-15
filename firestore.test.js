@@ -2,8 +2,8 @@ const { initializeTestEnvironment, assertFails, assertSucceeds } = require('@fir
 const { readFileSync } = require('fs');
 const { describe, it, before, after, beforeEach } = require('node:test');
 
-const PROJECT_ID = 'zavio-rules-test';
-const DB_ID = 'ai-studio-android-zavio-93261440-4e8a-4288-b1d9-97a323196e70';
+const PROJECT_ID = 'demo-no-project';
+const DB_ID = 'ai-studio-android-zavio-913724f8-a5e0-4f88-af98-ca13e13ea46a';
 const FIRST_DEV_UID = 'dev_first_primary_uid';
 const SECOND_DEV_UID = 'dev_email_uid';
 const DEV_EMAIL = '34353ygydk@gmail.com';
@@ -248,6 +248,31 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
     // 4. Seller Alice AND Official Developer CAN read Alice's private seller contact!
     await assertSucceeds(aliceDb.doc('community_posts/acc1/seller_contact/private').get());
     await assertSucceeds(devDb.doc('community_posts/acc1/seller_contact/private').get());
+
+    // 5. Regular player Alice CAN publish PLAYER_POST with DISCUSSION/HIGHLIGHT topic
+    await assertSucceeds(
+      aliceDb.doc('community_posts/player1').set({
+        userId: ALICE_UID,
+        postSection: 'PLAYER_POST',
+        authorName: 'Alice',
+        authorRole: 'USER',
+        topic: 'DISCUSSION',
+        gameTitle: 'PUBG Mobile',
+        title: 'Best drop spot this season?',
+        body: 'Loving Pochinki lately with the new loot table.',
+        listingStatus: 'AVAILABLE',
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    // 6. Another regular player Bob CANNOT delete Alice's player post or account listing
+    await assertFails(bobDb.doc('community_posts/player1').delete());
+    await assertFails(bobDb.doc('community_posts/acc1').delete());
+
+    // 7. Official Developer CAN delete ANY post (player post or account listing) for moderation
+    await assertSucceeds(devDb.doc('community_posts/player1').delete());
+    await assertSucceeds(devDb.doc('community_posts/acc1').delete());
   });
 
   it('enforces Trade Chat membership, Mediator Escrow permissions, and Held PII isolation', async () => {

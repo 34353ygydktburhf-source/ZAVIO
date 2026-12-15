@@ -95,6 +95,7 @@ import com.example.data.model.GamePlatform
 import com.example.data.model.ReleaseStatus
 import com.example.i18n.CreatorRegion
 import com.example.i18n.LocalAppStrings
+import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GameBannerImage
 import com.example.ui.components.GameDetailSkeletonScreen
 import com.example.ui.components.GameIconImage
@@ -1034,17 +1035,11 @@ fun GameDetailScreen(
             exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it },
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
-            Surface(
-                color = palette.surfaceFrosted,
-                border = BorderStroke(0.75.dp, palette.glassBorder),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Spacer(modifier = Modifier.statusBarsPadding())
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+            FrostedStickyHeader {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -1052,7 +1047,7 @@ fun GameDetailScreen(
                         shape = CircleShape,
                         color = palette.surfaceElevated,
                         border = BorderStroke(0.75.dp, palette.borderDim),
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         IconButton(onClick = onBack) {
                             Icon(
@@ -1082,7 +1077,7 @@ fun GameDetailScreen(
                         shape = CircleShape,
                         color = if (isSaved) EmeraldPulse.copy(alpha = 0.2f) else palette.surfaceElevated,
                         border = BorderStroke(0.75.dp, if (isSaved) EmeraldPulse else palette.borderDim),
-                        modifier = Modifier.size(42.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         IconButton(onClick = onSaveGame) {
                             Icon(
@@ -1091,7 +1086,6 @@ fun GameDetailScreen(
                                 tint = if (isSaved) EmeraldPulse else palette.textPrimary
                             )
                         }
-                    }
                     }
                 }
             }
