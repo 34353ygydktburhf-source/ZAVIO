@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
 import android.net.Uri
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -27,6 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -60,6 +67,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,6 +96,7 @@ import com.example.data.model.ReleaseStatus
 import com.example.i18n.CreatorRegion
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.GameBannerImage
+import com.example.ui.components.GameDetailSkeletonScreen
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPill
@@ -100,6 +110,7 @@ import com.example.ui.theme.SunsetAmber
 import com.example.ui.theme.ZavioTheme
 import com.example.util.DeviceAnalyzer
 import com.example.util.ImageUtils
+import kotlinx.coroutines.delay
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -115,6 +126,17 @@ fun GameDetailScreen(
     onOpenInstallHub: () -> Unit,
     onBack: () -> Unit
 ) {
+    var isLoading by remember(game.id) { mutableStateOf(true) }
+    LaunchedEffect(game.id) {
+        delay(280L)
+        isLoading = false
+    }
+
+    if (isLoading) {
+        GameDetailSkeletonScreen(onBack = onBack)
+        return
+    }
+
     val context = LocalContext.current
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
@@ -140,13 +162,20 @@ fun GameDetailScreen(
         }
     }
 
-    LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .navigationBarsPadding(),
-        contentPadding = PaddingValues(bottom = 44.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
-    ) {
+    val listState = rememberLazyListState()
+    val showStickyHeader = remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 130 }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .navigationBarsPadding(),
+            contentPadding = PaddingValues(bottom = 44.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp)
+        ) {
         // 1. Curved-Cutout 16:9 Real Artwork Hero + Floating Top Controls
         item {
             val canvasBg = palette.background
@@ -995,6 +1024,75 @@ fun GameDetailScreen(
                     )
                 }
                 Spacer(Modifier.height(10.dp))
+            }
+        }
+    }
+
+        AnimatedVisibility(
+            visible = showStickyHeader.value,
+            enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { -it },
+            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it },
+            modifier = Modifier.align(Alignment.TopCenter)
+        ) {
+            Surface(
+                color = palette.surfaceFrosted,
+                border = BorderStroke(0.75.dp, palette.glassBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, palette.borderDim),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = strings.backLabel,
+                                tint = palette.textPrimary
+                            )
+                        }
+                    }
+
+                    GameIconImage(
+                        game = game,
+                        size = 36.dp,
+                        shape = RoundedCornerShape(10.dp)
+                    )
+
+                    Text(
+                        text = displayTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    Surface(
+                        shape = CircleShape,
+                        color = if (isSaved) EmeraldPulse.copy(alpha = 0.2f) else palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, if (isSaved) EmeraldPulse else palette.borderDim),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        IconButton(onClick = onSaveGame) {
+                            Icon(
+                                imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                contentDescription = strings.saveToLibrary,
+                                tint = if (isSaved) EmeraldPulse else palette.textPrimary
+                            )
+                        }
+                    }
+                }
             }
         }
     }

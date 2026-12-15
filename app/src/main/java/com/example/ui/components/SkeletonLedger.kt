@@ -469,3 +469,98 @@ private fun SkeletonBone(
             .background(brush)
     )
 }
+
+@Composable
+fun GameDetailSkeletonScreen(
+    onBack: () -> Unit = {},
+    modifier: Modifier = Modifier
+) {
+    val palette = ZavioTheme.colors
+
+    val shimmerTransition = rememberInfiniteTransition(label = "game_detail_shimmer")
+    val shimmerProgress by shimmerTransition.animateFloat(
+        initialValue = -0.5f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "shimmer_sweep_detail"
+    )
+
+    val baseBoneColor = if (palette.isDark) Color(0xFF1A2134) else Color(0xFFE3E9F3)
+    val highlightColor = if (palette.isDark) ElectricCyan.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.85f)
+    val shimmerBrush = Brush.linearGradient(
+        colors = listOf(baseBoneColor, highlightColor, baseBoneColor),
+        start = Offset(shimmerProgress * 700f - 240f, 0f),
+        end = Offset(shimmerProgress * 700f + 240f, 220f)
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(palette.background)
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(16.dp)
+            .testTag("game_detail_skeleton"),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        SkeletonBone(
+            brush = shimmerBrush,
+            shape = RoundedCornerShape(22.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SkeletonBone(
+                brush = shimmerBrush,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.size(54.dp)
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                SkeletonBone(brush = shimmerBrush, modifier = Modifier.fillMaxWidth(0.65f).height(18.dp))
+                SkeletonBone(brush = shimmerBrush, modifier = Modifier.fillMaxWidth(0.40f).height(13.dp))
+            }
+        }
+        Spacer(Modifier.height(4.dp))
+        SkeletonBone(brush = shimmerBrush, modifier = Modifier.fillMaxWidth().height(13.dp))
+        SkeletonBone(brush = shimmerBrush, modifier = Modifier.fillMaxWidth(0.92f).height(13.dp))
+        SkeletonBone(brush = shimmerBrush, modifier = Modifier.fillMaxWidth(0.78f).height(13.dp))
+        Spacer(Modifier.height(4.dp))
+        SkeletonBone(
+            brush = shimmerBrush,
+            shape = RoundedCornerShape(24.dp),
+            modifier = Modifier.fillMaxWidth().height(52.dp)
+        )
+        Spacer(Modifier.height(4.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            SkeletonBone(
+                brush = shimmerBrush,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .weight(1.2f)
+                    .height(160.dp)
+            )
+            SkeletonBone(
+                brush = shimmerBrush,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier
+                    .weight(0.8f)
+                    .height(160.dp)
+            )
+        }
+    }
+}
+
