@@ -119,10 +119,53 @@ object ImageUtils {
         return Bitmap.createScaledBitmap(bitmap, targetW, targetH, true)
     }
 
+    suspend fun encodeBitmapToJpegDataUri(
+        bitmap: Bitmap,
+        maxDimPx: Int = 440,
+        maxBase64Chars: Int = 160_000
+    ): String = withContext(Dispatchers.Default) {
+        var current = scaleDownIfNeeded(bitmap, maxDimPx)
+        val shouldRecycleCurrent = current !== bitmap
+        var base64 = ""
+        var attemptDim = maxDimPx
+        while (base64.isBlank() && attemptDim >= 192) {
+            var quality = 78
+            while (quality >= 24) {
+                val out = ByteArrayOutputStream()
+                current.compress(Bitmap.CompressFormat.JPEG, quality, out)
+                val candidate = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+                if (candidate.length <= maxBase64Chars) {
+                    base64 = candidate
+                    break
+                }
+                quality -= 14
+            }
+            if (base64.isBlank()) {
+                attemptDim = (attemptDim * 3) / 4
+                val smaller = scaleDownIfNeeded(current, attemptDim)
+                if (smaller !== current) {
+                    if (current !== bitmap) current.recycle()
+                    current = smaller
+                } else {
+                    break
+                }
+            }
+        }
+        if (current !== bitmap || shouldRecycleCurrent) {
+            runCatching { if (!current.isRecycled) current.recycle() }
+        }
+        if (base64.isBlank()) "" else "data:image/jpeg;base64,$base64"
+    }
+
     fun decodeBase64ToImageBitmap(base64: String): ImageBitmap? {
         if (base64.isBlank()) return null
         return try {
-            val bytes = Base64.decode(base64, Base64.DEFAULT)
+            val clean = if (base64.startsWith("data:image", ignoreCase = true)) {
+                base64.substringAfter("base64,", base64)
+            } else {
+                base64
+            }
+            val bytes = Base64.decode(clean, Base64.DEFAULT)
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
             bmp.asImageBitmap()
         } catch (_: Exception) {

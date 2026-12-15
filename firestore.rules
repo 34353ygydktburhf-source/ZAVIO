@@ -100,6 +100,8 @@ service cloud.firestore {
         && incoming().storeUrl is string && incoming().storeUrl.size() <= 500
         && (!('storeTitle' in incoming()) || (incoming().storeTitle is string && incoming().storeTitle.size() <= 100))
         && (!('storeSubtitle' in incoming()) || (incoming().storeSubtitle is string && incoming().storeSubtitle.size() <= 240))
+        && (!('storeCategories' in incoming()) || (incoming().storeCategories is list && incoming().storeCategories.size() <= 20))
+        && (!('claimEpoch' in incoming()) || (incoming().claimEpoch is int && incoming().claimEpoch >= 1 && incoming().claimEpoch <= 10))
         && isTimestampValid(incoming().updatedAt);
     }
 
@@ -108,11 +110,30 @@ service cloud.firestore {
         && incoming().developerUid is string && incoming().developerUid.size() >= 1 && incoming().developerUid.size() <= 128
         && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 120
         && incoming().gameTitle is string && incoming().gameTitle.size() >= 1 && incoming().gameTitle.size() <= 120
-        && incoming().category in ['TOP_UP', 'GAME_ACCOUNT', 'GIFT_CARD', 'CLUB', 'SERVICE']
+        && (!('gameIconUrl' in incoming()) || (incoming().gameIconUrl is string && incoming().gameIconUrl.size() <= 250000))
+        && incoming().category is string && incoming().category.size() >= 1 && incoming().category.size() <= 60
         && incoming().priceText is string && incoming().priceText.size() >= 1 && incoming().priceText.size() <= 60
         && (!('description' in incoming()) || (incoming().description is string && incoming().description.size() <= 1000))
         && (!('accountProvider' in incoming()) || (incoming().accountProvider is string && incoming().accountProvider.size() <= 60))
         && incoming().inStock is bool
+        && (!('createdAt' in incoming()) || isTimestampValid(incoming().createdAt))
+        && isTimestampValid(incoming().updatedAt);
+    }
+
+    function isValidCatalogGame() {
+      return incoming().keys().hasAll(['title', 'genre', 'updatedAt'])
+        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160
+        && (!('subtitle' in incoming()) || (incoming().subtitle is string && incoming().subtitle.size() <= 300))
+        && (!('developer' in incoming()) || (incoming().developer is string && incoming().developer.size() <= 160))
+        && incoming().genre is string && incoming().genre.size() >= 1 && incoming().genre.size() <= 80
+        && (!('iconUrl' in incoming()) || (incoming().iconUrl is string && incoming().iconUrl.size() <= 250000))
+        && (!('bannerUrl' in incoming()) || (incoming().bannerUrl is string && incoming().bannerUrl.size() <= 350000))
+        && (!('summary' in incoming()) || (incoming().summary is string && incoming().summary.size() <= 3500))
+        && (!('strategies' in incoming()) || (incoming().strategies is list && incoming().strategies.size() <= 25))
+        && (!('creatorsArab' in incoming()) || (incoming().creatorsArab is list && incoming().creatorsArab.size() <= 20))
+        && (!('creatorsGlobal' in incoming()) || (incoming().creatorsGlobal is list && incoming().creatorsGlobal.size() <= 20))
+        && (!('releaseYear' in incoming()) || (incoming().releaseYear is int && incoming().releaseYear >= 1970 && incoming().releaseYear <= 2100))
+        && (!('rating' in incoming()) || (incoming().rating is number && incoming().rating >= 0 && incoming().rating <= 5.0))
         && (!('createdAt' in incoming()) || isTimestampValid(incoming().createdAt))
         && isTimestampValid(incoming().updatedAt);
     }
@@ -126,7 +147,7 @@ service cloud.firestore {
         && (!('topic' in incoming()) || incoming().topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT', 'ANNOUNCEMENT', 'ACCOUNT_SALE'])
         && (!('gameId' in incoming()) || (incoming().gameId is string && incoming().gameId.size() <= 120))
         && incoming().gameTitle is string && incoming().gameTitle.size() >= 1 && incoming().gameTitle.size() <= 120
-        && (!('gameIconUrl' in incoming()) || (incoming().gameIconUrl is string && incoming().gameIconUrl.size() <= 500))
+        && (!('gameIconUrl' in incoming()) || (incoming().gameIconUrl is string && incoming().gameIconUrl.size() <= 250000))
         && (!('title' in incoming()) || (incoming().title is string && incoming().title.size() <= 160))
         && incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000
         && (!('priceText' in incoming()) || (incoming().priceText is string && incoming().priceText.size() <= 60))
@@ -157,7 +178,7 @@ service cloud.firestore {
       return incoming().keys().hasAll(['listingPostId', 'gameTitle', 'sellerUid', 'buyerUid', 'mediatorStatus', 'createdAt', 'updatedAt'])
         && incoming().listingPostId is string && incoming().listingPostId.size() >= 1 && incoming().listingPostId.size() <= 100
         && incoming().gameTitle is string && incoming().gameTitle.size() >= 1 && incoming().gameTitle.size() <= 120
-        && (!('gameIconUrl' in incoming()) || (incoming().gameIconUrl is string && incoming().gameIconUrl.size() <= 500))
+        && (!('gameIconUrl' in incoming()) || (incoming().gameIconUrl is string && incoming().gameIconUrl.size() <= 250000))
         && (!('priceText' in incoming()) || (incoming().priceText is string && incoming().priceText.size() <= 60))
         && incoming().sellerUid is string && incoming().sellerUid.size() >= 1 && incoming().sellerUid.size() <= 128
         && incoming().buyerUid == request.auth.uid
@@ -246,17 +267,28 @@ service cloud.firestore {
         && incoming().developerUid == request.auth.uid
         && (!('originalDeveloperUid' in incoming()) || incoming().originalDeveloperUid == request.auth.uid)
         && (!('authorizedUids' in incoming()) || request.auth.uid in incoming().authorizedUids);
-      allow update: if isDeveloperIdentity()
-        && isValidDeveloperConfigShape()
-        && (
-          !('originalDeveloperUid' in existing()) ||
-          (('originalDeveloperUid' in incoming()) && incoming().originalDeveloperUid == existing().originalDeveloperUid)
+      allow update: if isValidDeveloperConfigShape() && (
+        (
+          // One-time claim for the very first sign-in after this update if claimEpoch < 2.
+          isSignedIn()
+          && (!('claimEpoch' in existing()) || existing().claimEpoch < 2)
+          && ('claimEpoch' in incoming()) && incoming().claimEpoch == 2
+          && incoming().developerUid == request.auth.uid
+          && (!('originalDeveloperUid' in incoming()) || incoming().originalDeveloperUid == request.auth.uid)
+          && (!('authorizedUids' in incoming()) || request.auth.uid in incoming().authorizedUids)
+        ) || (
+          isDeveloperIdentity()
+          && (
+            !('originalDeveloperUid' in existing()) ||
+            (('originalDeveloperUid' in incoming()) && incoming().originalDeveloperUid == existing().originalDeveloperUid)
+          )
+          && (
+            !('originalDeveloperUid' in existing()) ||
+            !('authorizedUids' in incoming()) ||
+            existing().originalDeveloperUid in incoming().authorizedUids
+          )
         )
-        && (
-          !('originalDeveloperUid' in existing()) ||
-          !('authorizedUids' in incoming()) ||
-          existing().originalDeveloperUid in incoming().authorizedUids
-        );
+      );
       allow delete: if false;
     }
 
@@ -268,6 +300,12 @@ service cloud.firestore {
       allow update: if isDeveloperIdentity()
         && isValidStoreItem()
         && incoming().developerUid == existing().developerUid;
+      allow delete: if isDeveloperIdentity();
+    }
+
+    match /catalog_games/{gameId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isDeveloperIdentity() && isValidCatalogGame();
       allow delete: if isDeveloperIdentity();
     }
 

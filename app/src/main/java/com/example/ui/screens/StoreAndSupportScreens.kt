@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,12 +34,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CardGiftcard
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
@@ -44,6 +49,7 @@ import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Inbox
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Loyalty
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Verified
@@ -60,10 +66,13 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,6 +84,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -85,17 +95,23 @@ import com.example.R
 import com.example.data.catalog.GlobalGamesCatalog
 import com.example.data.model.DeveloperConfig
 import com.example.data.model.GameDossier
+import com.example.data.model.StoreCategorySpec
 import com.example.data.model.StoreItem
+import com.example.data.model.defaultStoreCategorySpecs
 import com.example.data.model.resolvedDeveloperName
 import com.example.data.model.resolvedFacebookUrl
 import com.example.data.model.resolvedInstagramUrl
 import com.example.data.model.resolvedInstapayUrl
+import com.example.data.model.resolvedStoreCategories
 import com.example.data.model.resolvedStoreSubtitle
 import com.example.data.model.resolvedStoreTitle
 import com.example.data.model.resolvedStoreUrl
 import com.example.data.model.resolvedWhatsappNumber
+import com.example.data.repository.ResolvedGameIcon
 import com.example.i18n.LocalAppStrings
+import com.example.ui.components.GameBannerImage
 import com.example.ui.components.GameIconImage
+import com.example.ui.components.GameIconUrlAvatar
 import com.example.ui.components.GlassPageHeader
 import com.example.ui.components.GlassPill
 import com.example.ui.components.GlassPrimaryButton
@@ -108,11 +124,13 @@ import com.example.ui.theme.NeonRose
 import com.example.ui.theme.SunsetAmber
 import com.example.ui.theme.ZavioTheme
 import com.example.ui.viewmodel.DataState
+import com.example.util.DeviceAnalyzer
+import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun StoreAndSupportScreen(
-    @Suppress("UNUSED_PARAMETER") developerConfig: DeveloperConfig?,
+    developerConfig: DeveloperConfig?,
     storeItemsState: DataState<List<StoreItem>>,
     allGames: List<GameDossier> = GlobalGamesCatalog.games,
     isDeveloper: Boolean,
@@ -121,6 +139,7 @@ fun StoreAndSupportScreen(
         itemId: String?,
         title: String,
         gameTitle: String,
+        gameIconUrl: String,
         category: String,
         priceText: String,
         description: String,
@@ -128,9 +147,15 @@ fun StoreAndSupportScreen(
         inStock: Boolean,
         onDone: () -> Unit
     ) -> Unit,
+    onSaveStoreCategories: (List<StoreCategorySpec>, () -> Unit) -> Unit = { _, done -> done() },
+    onToggleStoreItemStock: (StoreItem) -> Unit = {},
     onDeleteStoreItem: (String) -> Unit,
     onPlaceOrder: (StoreItem, String) -> Unit,
     onGetSavedRechargeData: (String) -> String = { "" },
+    onResolveGameIcon: (String, (ResolvedGameIcon) -> Unit) -> Unit = { _, cb ->
+        cb(ResolvedGameIcon("", "", ""))
+    },
+    onOpenAddDeveloperGame: () -> Unit = {},
     onOpenMySupportChats: () -> Unit,
     @Suppress("UNUSED_PARAMETER") onOpenNewTicket: () -> Unit,
     onOpenDeveloperInbox: () -> Unit,
@@ -143,9 +168,22 @@ fun StoreAndSupportScreen(
     var selectedGameTitle by remember { mutableStateOf<String?>(null) }
     var editingOffer by remember { mutableStateOf<StoreItem?>(null) }
     var showAddOfferSheet by remember { mutableStateOf(false) }
+    var showManageSectionsSheet by remember { mutableStateOf(false) }
     var orderingItem by remember { mutableStateOf<StoreItem?>(null) }
 
+    BackHandler(enabled = selectedGameTitle != null) {
+        selectedGameTitle = null
+        selectedCategory = null
+    }
+
+    val context = LocalContext.current
     val storeItems = (storeItemsState as? DataState.Success)?.data.orEmpty()
+    val categorySpecs = remember(developerConfig) { developerConfig.resolvedStoreCategories() }
+    val storeBrandTitle = developerConfig.resolvedStoreTitle()
+    val storeBrandSubtitle = developerConfig.resolvedStoreSubtitle()
+    val storeUrl = developerConfig.resolvedStoreUrl()
+    val whatsappNumber = developerConfig.resolvedWhatsappNumber()
+
     val rechargeGameEntries = remember(storeItems, allGames) {
         val defaultTopUpTitles = listOf(
             "PUBG Mobile",
@@ -158,63 +196,504 @@ fun StoreAndSupportScreen(
             "Roblox"
         )
         val seenNorm = mutableSetOf<String>()
-        val entries = mutableListOf<Pair<String, GameDossier?>>()
-        storeItems.map { it.gameTitle.trim() }.filter { it.isNotBlank() }.forEach { title ->
+        val entries = mutableListOf<Triple<String, GameDossier?, String>>()
+        // First add games referenced in active store offers
+        storeItems.filter { it.gameTitle.isNotBlank() }.forEach { item ->
+            val title = item.gameTitle.trim()
             val key = title.lowercase()
             if (seenNorm.add(key)) {
-                entries += title to matchGameForStoreItem(title, allGames)
+                val matched = matchGameForStoreItem(title, allGames)
+                val iconUrl = matched?.iconUrl?.ifBlank { item.gameIconUrl } ?: item.gameIconUrl
+                entries += Triple(title, matched, iconUrl)
+            }
+        }
+        // Then add developer-added custom games & catalog icons
+        allGames.take(18).forEach { game ->
+            val key = game.title.trim().lowercase()
+            val alreadyCovered = seenNorm.any { it.contains(key) || key.contains(it) }
+            if (game.iconUrl.isNotBlank() && !alreadyCovered && seenNorm.add(key)) {
+                entries += Triple(game.title, game, game.iconUrl)
             }
         }
         defaultTopUpTitles.forEach { title ->
             val key = title.lowercase()
             val alreadyCovered = seenNorm.any { it.contains(key) || key.contains(it) }
             if (!alreadyCovered && seenNorm.add(key)) {
-                entries += title to matchGameForStoreItem(title, allGames)
+                val matched = matchGameForStoreItem(title, allGames)
+                entries += Triple(title, matched, matched?.iconUrl.orEmpty())
             }
         }
         entries
     }
 
+    val activeGameTitle = selectedGameTitle
+
     Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(bottom = 140.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            // 1. Clean Store Header ("المتجر" / "Store" only — no Alord Store banner)
-            item {
-                GlassPageHeader(
-                    title = strings.inAppStoreTitle,
-                    subtitle = strings.inAppStoreSubtitle,
-                    trailingContent = {
-                        if (isDeveloper) {
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = SunsetAmber.copy(alpha = 0.14f),
-                                    border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.45f)),
-                                    modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("store_header_dev_inbox_button")
+        if (activeGameTitle == null) {
+            // STORE LANDING: Brand Trust Card + Clean 3-Column Game Icons Grid + Developer Console
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 140.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                item {
+                    GlassPageHeader(
+                        title = strings.inAppStoreTitle,
+                        subtitle = storeBrandTitle.ifBlank { strings.inAppStoreSubtitle },
+                        trailingContent = {
+                            if (isDeveloper) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    IconButton(onClick = onOpenDeveloperInbox) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Inbox,
-                                            contentDescription = strings.openDeveloperInbox,
-                                            tint = SunsetAmber
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = CyberViolet.copy(alpha = 0.16f),
+                                        border = BorderStroke(0.75.dp, CyberViolet.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("store_header_add_game_button")
+                                    ) {
+                                        IconButton(onClick = onOpenAddDeveloperGame) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AddCircleOutline,
+                                                contentDescription = strings.addGameBtn,
+                                                tint = CyberViolet
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = SunsetAmber.copy(alpha = 0.14f),
+                                        border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("store_header_dev_inbox_button")
+                                    ) {
+                                        IconButton(onClick = onOpenDeveloperInbox) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Inbox,
+                                                contentDescription = strings.openDeveloperInbox,
+                                                tint = SunsetAmber
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = EmeraldPulse.copy(alpha = 0.16f),
+                                        border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .testTag("add_store_offer_button")
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                editingOffer = null
+                                                showAddOfferSheet = true
+                                            }
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Add,
+                                                contentDescription = strings.addStoreOffer,
+                                                tint = EmeraldPulse
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    )
+                }
+
+                // Storefront Trust & Direct Links Card
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(22.dp),
+                        color = palette.surfaceCard,
+                        border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.28f)),
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp)
+                            .fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            EmeraldPulse.copy(alpha = 0.12f),
+                                            ElectricCyan.copy(alpha = 0.06f),
+                                            Color.Transparent
+                                        )
+                                    )
+                                )
+                                .padding(14.dp)
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = EmeraldPulse.copy(alpha = 0.16f),
+                                        modifier = Modifier.size(42.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Verified,
+                                                contentDescription = null,
+                                                tint = EmeraldPulse,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = storeBrandTitle,
+                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = storeBrandSubtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textSecondary,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    if (!isDeveloper) {
+                                        GlassPill(
+                                            text = strings.chatOnWhatsapp,
+                                            icon = Icons.Rounded.Chat,
+                                            accentColor = EmeraldPulse,
+                                            selected = false,
+                                            onClick = { DeviceAnalyzer.openWhatsAppChat(context, whatsappNumber, "") }
+                                        )
+                                    }
+                                    if (storeUrl.isNotBlank()) {
+                                        GlassPill(
+                                            text = strings.visitOfficialStore,
+                                            icon = Icons.Rounded.ShoppingBag,
+                                            accentColor = ElectricCyan,
+                                            selected = false,
+                                            onClick = { DeviceAnalyzer.openExternalUrl(context, storeUrl) }
+                                        )
+                                    }
+                                    if (isDeveloper) {
+                                        GlassPill(
+                                            text = strings.storeManageSectionsBtn,
+                                            icon = Icons.Rounded.Category,
+                                            accentColor = CyberViolet,
+                                            selected = false,
+                                            modifier = Modifier.testTag("store_manage_sections_btn"),
+                                            onClick = { showManageSectionsSheet = true }
+                                        )
+                                        GlassPill(
+                                            text = strings.editDeveloperStore,
+                                            icon = Icons.Rounded.Edit,
+                                            accentColor = SunsetAmber,
+                                            selected = false,
+                                            onClick = onOpenDeveloperSettings
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Game Icons Grid Header
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = strings.storeAllGamesSectionTitle,
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.textPrimary
+                        )
+                        Text(
+                            text = strings.storeSelectGameSubtitle,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.textSecondary
+                        )
+                    }
+                }
+
+                if (storeItemsState is DataState.Loading && storeItems.isEmpty()) {
+                    item {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator(color = EmeraldPulse)
+                        }
+                    }
+                }
+
+                // Clean 3-Column Game Icons Grid (chunked rows inside root LazyColumn)
+                val gridRows = rechargeGameEntries.chunked(3)
+                items(
+                    items = gridRows,
+                    key = { row -> row.joinToString("|") { it.first } }
+                ) { rowEntries ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        rowEntries.forEach { (title, matched, iconUrl) ->
+                            val displayName = if (strings.isArabic && matched != null) {
+                                matched.titleAr
+                            } else {
+                                matched?.title ?: title
+                            }
+                            val packageCount = remember(storeItems, title, matched) {
+                                storeItems.count { item -> matchesStoreGameTitle(item, title, matched) }
+                            }
+                            val tagSuffix = title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+                            StoreGameGridTile(
+                                label = displayName,
+                                game = matched,
+                                fallbackIconUrl = iconUrl,
+                                packageCount = packageCount,
+                                onClick = {
+                                    selectedCategory = null
+                                    selectedGameTitle = title
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("store_game_tile_$tagSuffix")
+                            )
+                        }
+                        repeat(3 - rowEntries.size) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                // Developer Admin Console (Developer Only — NOT shown to regular players)
+                if (isDeveloper) {
+                    item {
+                        Column(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = strings.welcomeDevBadge,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = SunsetAmber,
+                                modifier = Modifier.padding(horizontal = 4.dp)
+                            )
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = palette.surfaceCard,
+                                border = BorderStroke(0.75.dp, palette.borderDim)
+                            ) {
+                                Column(modifier = Modifier.fillMaxWidth()) {
+                                    StoreGroupedActionRow(
+                                        icon = Icons.Rounded.Inbox,
+                                        iconTint = SunsetAmber,
+                                        title = strings.openDeveloperInbox,
+                                        badgeText = if (unreadInboxCount > 0) unreadInboxCount.toString() else null,
+                                        badgeColor = SunsetAmber,
+                                        onClick = onOpenDeveloperInbox,
+                                        modifier = Modifier.testTag("open_developer_inbox_button")
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 54.dp),
+                                        thickness = 0.5.dp,
+                                        color = palette.borderDim
+                                    )
+                                    StoreGroupedActionRow(
+                                        icon = Icons.Rounded.AddCircleOutline,
+                                        iconTint = CyberViolet,
+                                        title = strings.addGameBtn,
+                                        badgeText = "AI",
+                                        badgeColor = CyberViolet,
+                                        onClick = onOpenAddDeveloperGame
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 54.dp),
+                                        thickness = 0.5.dp,
+                                        color = palette.borderDim
+                                    )
+                                    StoreGroupedActionRow(
+                                        icon = Icons.Rounded.Add,
+                                        iconTint = EmeraldPulse,
+                                        title = strings.addStoreOffer,
+                                        badgeText = "+",
+                                        badgeColor = EmeraldPulse,
+                                        onClick = {
+                                            editingOffer = null
+                                            showAddOfferSheet = true
+                                        }
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 54.dp),
+                                        thickness = 0.5.dp,
+                                        color = palette.borderDim
+                                    )
+                                    StoreGroupedActionRow(
+                                        icon = Icons.Rounded.Category,
+                                        iconTint = CyberViolet,
+                                        title = strings.storeManageSectionsTitle,
+                                        onClick = { showManageSectionsSheet = true }
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 54.dp),
+                                        thickness = 0.5.dp,
+                                        color = palette.borderDim
+                                    )
+                                    StoreGroupedActionRow(
+                                        icon = Icons.Rounded.Edit,
+                                        iconTint = ElectricCyan,
+                                        title = strings.editDeveloperStore,
+                                        onClick = onOpenDeveloperSettings
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            // DEDICATED GAME STORE SUB-PAGE: Banner + Icon + Title ONLY + Store Sections + Game Packages
+            val activeEntry = remember(activeGameTitle, rechargeGameEntries) {
+                rechargeGameEntries.firstOrNull { it.first.equals(activeGameTitle, ignoreCase = true) }
+            }
+            val matchedGame = activeEntry?.second ?: remember(activeGameTitle, allGames) {
+                matchGameForStoreItem(activeGameTitle, allGames)
+            }
+            val fallbackIconUrl = activeEntry?.third.orEmpty()
+            val displayGameTitle = if (strings.isArabic && matchedGame != null) {
+                matchedGame.titleAr
+            } else {
+                matchedGame?.title ?: activeGameTitle
+            }
+            val gameItems = remember(storeItems, activeGameTitle, matchedGame) {
+                storeItems.filter { item -> matchesStoreGameTitle(item, activeGameTitle, matchedGame) }
+            }
+            val filteredItems = remember(gameItems, selectedCategory) {
+                if (selectedCategory == null) gameItems else gameItems.filter { it.category == selectedCategory }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("dedicated_game_store_page"),
+                contentPadding = PaddingValues(bottom = 140.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // 1. Minimalist Game Banner Header (Banner + Icon + Name ONLY — NO Game Dossier Specs!)
+                item {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9f)
+                            .background(palette.surfaceElevated)
+                    ) {
+                        if (matchedGame != null) {
+                            GameBannerImage(
+                                game = matchedGame,
+                                modifier = Modifier.fillMaxSize(),
+                                contentDescription = displayGameTitle
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.linearGradient(
+                                            listOf(
+                                                CyberViolet.copy(alpha = 0.45f),
+                                                ElectricCyan.copy(alpha = 0.25f),
+                                                palette.background
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+
+                        // Top & Bottom Scrims
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(86.dp)
+                                .align(Alignment.TopCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Black.copy(alpha = 0.65f), Color.Transparent)
+                                    )
+                                )
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp)
+                                .align(Alignment.BottomCenter)
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.85f))
+                                    )
+                                )
+                        )
+
+                        // Top Bar: Back Button + Developer Quick Add Package
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .align(Alignment.TopCenter),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Black.copy(alpha = 0.55f),
+                                border = BorderStroke(0.75.dp, Color.White.copy(alpha = 0.28f)),
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("store_game_back_btn")
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        selectedGameTitle = null
+                                        selectedCategory = null
+                                    }
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = strings.backLabel,
+                                        tint = Color.White
+                                    )
+                                }
+                            }
+
+                            if (isDeveloper) {
                                 Surface(
                                     shape = CircleShape,
-                                    color = EmeraldPulse.copy(alpha = 0.16f),
-                                    border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
+                                    color = EmeraldPulse.copy(alpha = 0.9f),
                                     modifier = Modifier
                                         .size(48.dp)
-                                        .testTag("add_store_offer_button")
+                                        .testTag("store_game_add_package_btn")
                                 ) {
                                     IconButton(
                                         onClick = {
@@ -224,256 +703,208 @@ fun StoreAndSupportScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Add,
-                                            contentDescription = strings.addStoreOffer,
-                                            tint = EmeraldPulse
+                                            contentDescription = strings.storeAddPackageForGameBtn,
+                                            tint = Color.Black
                                         )
                                     }
                                 }
                             }
                         }
-                    }
-                )
-            }
 
-            // 2. Scrollable Recharge Game Icons Strip (fills freed top space cleanly)
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = strings.rechargeGamesHeader,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = palette.textPrimary,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        item(key = "recharge_all") {
-                            RechargeGameIconTile(
-                                label = strings.filterAll,
-                                game = null,
-                                selected = selectedGameTitle == null,
-                                onClick = { selectedGameTitle = null }
-                            )
-                        }
-                        items(rechargeGameEntries, key = { it.first.lowercase() }) { (title, matched) ->
-                            val isSelected = selectedGameTitle?.equals(title, ignoreCase = true) == true
-                            val displayName = if (strings.isArabic && matched != null) {
-                                matched.titleAr
-                            } else {
-                                matched?.title ?: title
-                            }
-                            RechargeGameIconTile(
-                                label = displayName,
-                                game = matched,
-                                selected = isSelected,
-                                onClick = {
-                                    selectedGameTitle = if (isSelected) null else title
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3. Category Filter Strip (includes Clubs & Passes)
-            item {
-                val categories = listOf(
-                    null to strings.filterAll,
-                    "TOP_UP" to strings.storeCatTopUp,
-                    "CLUB" to strings.storeCatClub,
-                    "GAME_ACCOUNT" to strings.storeCatAccount,
-                    "GIFT_CARD" to strings.storeCatGiftCard,
-                    "SERVICE" to strings.storeCatService
-                )
-                LazyRow(
-                    contentPadding = PaddingValues(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(categories, key = { it.first ?: "ALL" }) { (code, label) ->
-                        StoreFilterChip(
-                            label = label,
-                            selected = selectedCategory == code,
-                            onClick = { selectedCategory = code }
-                        )
-                    }
-                }
-            }
-
-            // 4. Offers Feed
-            when (storeItemsState) {
-                is DataState.Loading -> {
-                    item {
-                        Box(
+                        // Bottom Overlaid Game Icon + Game Name ONLY
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(28.dp),
-                            contentAlignment = Alignment.Center
+                                .align(Alignment.BottomStart)
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            CircularProgressIndicator(color = EmeraldPulse)
-                        }
-                    }
-                }
-
-                is DataState.Error -> {
-                    item {
-                        Text(
-                            text = storeItemsState.message,
-                            color = NeonRose,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(horizontal = 16.dp)
-                        )
-                    }
-                }
-
-                is DataState.Success -> {
-                    val filtered = storeItemsState.data.filter { item ->
-                        val catMatch = selectedCategory == null || item.category == selectedCategory
-                        val gameFilter = selectedGameTitle
-                        val gameMatch = gameFilter == null ||
-                            item.gameTitle.equals(gameFilter, ignoreCase = true) ||
-                            item.gameTitle.contains(gameFilter, ignoreCase = true) ||
-                            gameFilter.contains(item.gameTitle, ignoreCase = true)
-                        catMatch && gameMatch
-                    }
-
-                    if (filtered.isEmpty()) {
-                        item {
-                            Surface(
-                                modifier = Modifier
-                                    .padding(horizontal = 16.dp)
-                                    .fillMaxWidth(),
-                                shape = RoundedCornerShape(22.dp),
-                                color = palette.surfaceCard,
-                                border = BorderStroke(0.75.dp, palette.borderDim)
-                            ) {
-                                Column(
-                                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(24.dp)
-                                ) {
-                                    ZavioMoodMascot(
-                                        mood = ZavioMood.QUIET_FLAME,
-                                        size = 56.dp
+                            when {
+                                matchedGame != null -> {
+                                    GameIconImage(
+                                        game = matchedGame,
+                                        size = 54.dp,
+                                        shape = RoundedCornerShape(14.dp)
                                     )
-                                    Text(
-                                        text = if (selectedCategory != null || selectedGameTitle != null) {
-                                            strings.emptyFilterTitle
-                                        } else {
-                                            strings.noStoreOffersYet
-                                        },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = palette.textSecondary,
-                                        textAlign = TextAlign.Center
+                                }
+                                fallbackIconUrl.isNotBlank() -> {
+                                    GameIconUrlAvatar(
+                                        gameTitle = displayGameTitle,
+                                        iconUrl = fallbackIconUrl,
+                                        size = 54.dp,
+                                        shape = RoundedCornerShape(14.dp)
                                     )
-                                    if (selectedCategory != null || selectedGameTitle != null) {
-                                        GlassPrimaryButton(
-                                            text = strings.resetFilterBtn,
-                                            accentGradient = listOf(ElectricCyan, ElectricCyan),
-                                            onClick = {
-                                                selectedCategory = null
-                                                selectedGameTitle = null
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
-                                    }
-                                    if (isDeveloper) {
-                                        GlassPrimaryButton(
-                                            text = strings.addStoreOffer,
-                                            icon = Icons.Rounded.Add,
-                                            accentGradient = listOf(EmeraldPulse, EmeraldPulse),
-                                            onClick = {
-                                                editingOffer = null
-                                                showAddOfferSheet = true
-                                            },
-                                            modifier = Modifier.fillMaxWidth()
-                                        )
+                                }
+                                else -> {
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = palette.surfaceCard,
+                                        modifier = Modifier.size(54.dp)
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.SportsEsports,
+                                                contentDescription = displayGameTitle,
+                                                tint = ElectricCyan,
+                                                modifier = Modifier.size(28.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
-                        }
-                    } else {
-                        items(filtered, key = { it.id }) { item ->
-                            val matchedGame = remember(item.gameTitle, allGames) {
-                                matchGameForStoreItem(item.gameTitle, allGames)
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = displayGameTitle,
+                                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = Color.White,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = strings.storePackagesCountLabel(gameItems.size),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = EmeraldPulse
+                                )
                             }
-                            StoreOfferCard(
-                                item = item,
-                                matchedGame = matchedGame,
-                                isDeveloper = isDeveloper,
-                                onOrderClick = { orderingItem = item },
-                                onEditClick = {
-                                    editingOffer = item
-                                    showAddOfferSheet = true
-                                },
-                                onDeleteClick = { onDeleteStoreItem(item.id) },
-                                modifier = Modifier
-                                    .padding(horizontal = 16.dp)
-                                    .animateItem()
-                            )
                         }
                     }
                 }
-            }
 
-            // 5. Developer Admin Console (Developer Only — NOT shown to regular players)
-            if (isDeveloper) {
+                // 2. Dynamic Category Filter Strip (Includes Monthly & Memberships + Custom Developer Sections)
                 item {
-                    Column(
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp)
-                            .fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(
-                            text = strings.welcomeDevBadge,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = SunsetAmber,
-                            modifier = Modifier.padding(horizontal = 4.dp)
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = palette.surfaceCard,
-                            border = BorderStroke(0.75.dp, palette.borderDim)
-                        ) {
-                            Column(modifier = Modifier.fillMaxWidth()) {
-                                StoreGroupedActionRow(
-                                    icon = Icons.Rounded.Inbox,
-                                    iconTint = SunsetAmber,
-                                    title = strings.openDeveloperInbox,
-                                    badgeText = if (unreadInboxCount > 0) unreadInboxCount.toString() else null,
-                                    badgeColor = SunsetAmber,
-                                    onClick = onOpenDeveloperInbox,
-                                    modifier = Modifier.testTag("open_developer_inbox_button")
+                        item(key = "ALL") {
+                            StoreFilterChip(
+                                label = strings.filterAll,
+                                selected = selectedCategory == null,
+                                onClick = { selectedCategory = null }
+                            )
+                        }
+                        items(categorySpecs, key = { it.id }) { spec ->
+                            val label = resolveCategoryLabel(spec, strings.isArabic)
+                            StoreFilterChip(
+                                label = label,
+                                selected = selectedCategory == spec.id,
+                                onClick = { selectedCategory = spec.id }
+                            )
+                        }
+                        if (isDeveloper) {
+                            item(key = "MANAGE_SECTIONS") {
+                                GlassPill(
+                                    text = strings.storeManageSectionsBtn,
+                                    icon = Icons.Rounded.Category,
+                                    accentColor = CyberViolet,
+                                    selected = false,
+                                    onClick = { showManageSectionsSheet = true }
                                 )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 54.dp),
-                                    thickness = 0.5.dp,
-                                    color = palette.borderDim
-                                )
-                                StoreGroupedActionRow(
-                                    icon = Icons.Rounded.Add,
-                                    iconTint = EmeraldPulse,
-                                    title = strings.addStoreOffer,
-                                    badgeText = "+",
-                                    badgeColor = EmeraldPulse,
-                                    onClick = {
-                                        editingOffer = null
-                                        showAddOfferSheet = true
+                            }
+                        }
+                    }
+                }
+
+                // 3. Game Packages Stream
+                when (storeItemsState) {
+                    is DataState.Loading -> {
+                        item {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(28.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(color = EmeraldPulse)
+                            }
+                        }
+                    }
+
+                    is DataState.Error -> {
+                        item {
+                            Text(
+                                text = storeItemsState.message,
+                                color = NeonRose,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            )
+                        }
+                    }
+
+                    is DataState.Success -> {
+                        if (filteredItems.isEmpty()) {
+                            item {
+                                Surface(
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .fillMaxWidth(),
+                                    shape = RoundedCornerShape(22.dp),
+                                    color = palette.surfaceCard,
+                                    border = BorderStroke(0.75.dp, palette.borderDim)
+                                ) {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(24.dp)
+                                    ) {
+                                        ZavioMoodMascot(
+                                            mood = ZavioMood.QUIET_FLAME,
+                                            size = 56.dp
+                                        )
+                                        Text(
+                                            text = if (selectedCategory != null) {
+                                                strings.emptyFilterTitle
+                                            } else {
+                                                strings.storeNoPackagesForGameTitle
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = palette.textSecondary,
+                                            textAlign = TextAlign.Center
+                                        )
+                                        if (selectedCategory != null) {
+                                            GlassPrimaryButton(
+                                                text = strings.resetFilterBtn,
+                                                accentGradient = listOf(ElectricCyan, ElectricCyan),
+                                                onClick = { selectedCategory = null },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
+                                        if (isDeveloper) {
+                                            GlassPrimaryButton(
+                                                text = strings.storeAddPackageForGameBtn,
+                                                icon = Icons.Rounded.Add,
+                                                accentGradient = listOf(EmeraldPulse, EmeraldPulse),
+                                                onClick = {
+                                                    editingOffer = null
+                                                    showAddOfferSheet = true
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                        }
                                     }
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 54.dp),
-                                    thickness = 0.5.dp,
-                                    color = palette.borderDim
-                                )
-                                StoreGroupedActionRow(
-                                    icon = Icons.Rounded.Edit,
-                                    iconTint = ElectricCyan,
-                                    title = strings.editDeveloperStore,
-                                    onClick = onOpenDeveloperSettings
+                                }
+                            }
+                        } else {
+                            items(filteredItems, key = { it.id }) { item ->
+                                StoreOfferCard(
+                                    item = item,
+                                    matchedGame = matchedGame,
+                                    categorySpecs = categorySpecs,
+                                    isDeveloper = isDeveloper,
+                                    onOrderClick = { orderingItem = item },
+                                    onToggleStockClick = { onToggleStoreItemStock(item) },
+                                    onEditClick = {
+                                        editingOffer = item
+                                        showAddOfferSheet = true
+                                    },
+                                    onDeleteClick = { onDeleteStoreItem(item.id) },
+                                    modifier = Modifier
+                                        .padding(horizontal = 16.dp)
+                                        .animateItem()
                                 )
                             }
                         }
@@ -482,37 +913,39 @@ fun StoreAndSupportScreen(
             }
         }
 
-        // Compact Floating Side Pill for Owner Chat ("محادثات مع المالك")
-        Surface(
-            shape = CircleShape,
-            color = palette.surfaceFrosted,
-            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.55f)),
-            shadowElevation = 6.dp,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 14.dp, bottom = 104.dp)
-                .minimumInteractiveComponentSize()
-                .clip(CircleShape)
-                .clickable(onClick = onOpenMySupportChats)
-                .testTag("store_owner_chat_floating_button")
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+        // Compact Floating Side Pill for Owner Chat (Players ONLY — hidden for Developer so no self-chat!)
+        if (!isDeveloper) {
+            Surface(
+                shape = CircleShape,
+                color = palette.surfaceFrosted,
+                border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.55f)),
+                shadowElevation = 6.dp,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 14.dp, bottom = 104.dp)
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenMySupportChats)
+                    .testTag("store_owner_chat_floating_button")
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Forum,
-                    contentDescription = strings.ownerChatChip,
-                    tint = ElectricCyan,
-                    modifier = Modifier.size(18.dp)
-                )
-                Text(
-                    text = strings.ownerChatChip,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary,
-                    maxLines = 1
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Forum,
+                        contentDescription = strings.ownerChatChip,
+                        tint = ElectricCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = strings.ownerChatChip,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textPrimary,
+                        maxLines = 1
+                    )
+                }
             }
         }
     }
@@ -520,10 +953,26 @@ fun StoreAndSupportScreen(
     if (showAddOfferSheet) {
         StoreOfferEditorSheet(
             initial = editingOffer,
+            categories = categorySpecs,
+            defaultGameTitle = activeGameTitle.orEmpty(),
+            defaultCategory = selectedCategory,
+            onResolveGameIcon = onResolveGameIcon,
             onDismiss = { showAddOfferSheet = false },
-            onSave = { title, game, cat, price, desc, provider, stock ->
-                onSaveStoreItem(editingOffer?.id, title, game, cat, price, desc, provider, stock) {
+            onSave = { title, game, gameIconUrl, cat, price, desc, provider, stock ->
+                onSaveStoreItem(editingOffer?.id, title, game, gameIconUrl, cat, price, desc, provider, stock) {
                     showAddOfferSheet = false
+                }
+            }
+        )
+    }
+
+    if (showManageSectionsSheet && isDeveloper) {
+        ManageStoreSectionsSheet(
+            initialCategories = categorySpecs,
+            onDismiss = { showManageSectionsSheet = false },
+            onSave = { updated ->
+                onSaveStoreCategories(updated) {
+                    showManageSectionsSheet = false
                 }
             }
         )
@@ -547,60 +996,119 @@ fun StoreAndSupportScreen(
     }
 }
 
+private fun matchesStoreGameTitle(
+    item: StoreItem,
+    targetTitle: String,
+    matchedGame: GameDossier?
+): Boolean {
+    val itemGame = item.gameTitle.trim()
+    if (itemGame.isBlank()) return false
+    if (itemGame.equals(targetTitle, ignoreCase = true) ||
+        itemGame.contains(targetTitle, ignoreCase = true) ||
+        targetTitle.contains(itemGame, ignoreCase = true)
+    ) {
+        return true
+    }
+    val arTitle = matchedGame?.titleAr?.trim().orEmpty()
+    if (arTitle.isNotBlank() &&
+        (itemGame.equals(arTitle, ignoreCase = true) ||
+            itemGame.contains(arTitle, ignoreCase = true) ||
+            arTitle.contains(itemGame, ignoreCase = true))
+    ) {
+        return true
+    }
+    return false
+}
+
+private fun resolveCategoryLabel(spec: StoreCategorySpec, isArabic: Boolean): String =
+    if (isArabic) spec.labelAr.ifBlank { spec.labelEn } else spec.labelEn.ifBlank { spec.labelAr }
+
 @Composable
-private fun RechargeGameIconTile(
+private fun StoreGameGridTile(
     label: String,
     game: GameDossier?,
-    selected: Boolean,
-    onClick: () -> Unit
+    fallbackIconUrl: String,
+    packageCount: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
-    val borderColor by animateColorAsState(
-        targetValue = if (selected) EmeraldPulse else palette.borderDim,
-        label = "recharge_tile_border"
-    )
-    Column(
-        modifier = Modifier
-            .width(72.dp)
-            .clip(RoundedCornerShape(16.dp))
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = palette.surfaceCard,
+        border = BorderStroke(
+            0.75.dp,
+            if (packageCount > 0) EmeraldPulse.copy(alpha = 0.35f) else palette.borderDim
+        ),
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = if (selected) EmeraldPulse.copy(alpha = 0.16f) else palette.surfaceCard,
-            border = BorderStroke(if (selected) 1.6.dp else 0.75.dp, borderColor),
-            modifier = Modifier.size(52.dp)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                if (game != null) {
-                    GameIconImage(
-                        game = game,
-                        size = 48.dp,
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                } else {
-                    Icon(
-                        imageVector = if (selected) Icons.Rounded.Apps else Icons.Rounded.SportsEsports,
-                        contentDescription = label,
-                        tint = if (selected) EmeraldPulse else ElectricCyan,
-                        modifier = Modifier.size(24.dp)
-                    )
+            Box(
+                modifier = Modifier
+                    .size(64.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(palette.surfaceElevated),
+                contentAlignment = Alignment.Center
+            ) {
+                when {
+                    game != null -> {
+                        GameIconImage(
+                            game = game,
+                            size = 64.dp,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                    }
+                    fallbackIconUrl.isNotBlank() -> {
+                        GameIconUrlAvatar(
+                            gameTitle = label,
+                            iconUrl = fallbackIconUrl,
+                            size = 64.dp,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                    }
+                    else -> {
+                        Icon(
+                            imageVector = Icons.Rounded.SportsEsports,
+                            contentDescription = label,
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(30.dp)
+                        )
+                    }
                 }
             }
+
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                color = palette.textPrimary,
+                maxLines = 2,
+                minLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center
+            )
+
+            Surface(
+                shape = CircleShape,
+                color = if (packageCount > 0) EmeraldPulse.copy(alpha = 0.14f) else palette.surfaceElevated
+            ) {
+                Text(
+                    text = strings.storePackagesCountLabel(packageCount),
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (packageCount > 0) EmeraldPulse else palette.textSecondary,
+                    maxLines = 1,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
         }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-            ),
-            color = if (selected) EmeraldPulse else palette.textSecondary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
-        )
     }
 }
 
@@ -624,6 +1132,7 @@ private fun StoreFilterChip(
         color = bg,
         border = if (selected) null else BorderStroke(0.75.dp, palette.borderDim),
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .clip(CircleShape)
             .clickable(onClick = onClick)
     ) {
@@ -642,27 +1151,38 @@ private fun StoreFilterChip(
 private fun StoreOfferCard(
     item: StoreItem,
     matchedGame: GameDossier?,
+    categorySpecs: List<StoreCategorySpec>,
     isDeveloper: Boolean,
     onOrderClick: () -> Unit,
+    onToggleStockClick: () -> Unit,
     onEditClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
-    val (catLabel, catIcon, catColor) = when (item.category) {
-        "CLUB" -> Triple(strings.storeCatClub, Icons.Rounded.WorkspacePremium, SunsetAmber)
-        "GAME_ACCOUNT" -> Triple(strings.storeCatAccount, Icons.Rounded.Key, CyberViolet)
-        "GIFT_CARD" -> Triple(strings.storeCatGiftCard, Icons.Rounded.CardGiftcard, SunsetAmber)
-        "SERVICE" -> Triple(strings.storeCatService, Icons.Rounded.Bolt, ElectricCyan)
-        else -> Triple(strings.storeCatTopUp, Icons.Rounded.ShoppingBag, EmeraldPulse)
+    val specLabel = remember(item.category, categorySpecs, strings.isArabic) {
+        categorySpecs.firstOrNull { it.id == item.category }?.let { resolveCategoryLabel(it, strings.isArabic) }
     }
+    val (catLabel, catIcon, catColor) = when (item.category) {
+        "MEMBERSHIP" -> Triple(specLabel ?: strings.storeCatMembership, Icons.Rounded.Loyalty, CyberViolet)
+        "CLUB" -> Triple(specLabel ?: strings.storeCatClub, Icons.Rounded.WorkspacePremium, SunsetAmber)
+        "GAME_ACCOUNT" -> Triple(specLabel ?: strings.storeCatAccount, Icons.Rounded.Key, CyberViolet)
+        "GIFT_CARD" -> Triple(specLabel ?: strings.storeCatGiftCard, Icons.Rounded.CardGiftcard, SunsetAmber)
+        "SERVICE" -> Triple(specLabel ?: strings.storeCatService, Icons.Rounded.Bolt, ElectricCyan)
+        "TOP_UP" -> Triple(specLabel ?: strings.storeCatTopUp, Icons.Rounded.ShoppingBag, EmeraldPulse)
+        else -> Triple(specLabel ?: item.category, Icons.Rounded.Category, ElectricCyan)
+    }
+    val resolvedIconUrl = matchedGame?.iconUrl?.ifBlank { item.gameIconUrl } ?: item.gameIconUrl
 
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(24.dp),
         color = palette.surfaceCard,
-        border = BorderStroke(0.75.dp, palette.borderDim)
+        border = BorderStroke(
+            0.75.dp,
+            if (item.inStock) palette.borderDim else NeonRose.copy(alpha = 0.25f)
+        )
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -673,27 +1193,38 @@ private fun StoreOfferCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                if (matchedGame != null) {
-                    GameIconImage(
-                        game = matchedGame,
-                        size = 58.dp,
-                        shape = RoundedCornerShape(16.dp)
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .size(58.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(catColor.copy(alpha = 0.14f))
-                            .border(0.75.dp, catColor.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = catIcon,
-                            contentDescription = catLabel,
-                            tint = catColor,
-                            modifier = Modifier.size(26.dp)
+                when {
+                    matchedGame != null -> {
+                        GameIconImage(
+                            game = matchedGame,
+                            size = 60.dp,
+                            shape = RoundedCornerShape(16.dp)
                         )
+                    }
+                    resolvedIconUrl.isNotBlank() -> {
+                        GameIconUrlAvatar(
+                            gameTitle = item.gameTitle,
+                            iconUrl = resolvedIconUrl,
+                            size = 60.dp,
+                            shape = RoundedCornerShape(16.dp)
+                        )
+                    }
+                    else -> {
+                        Box(
+                            modifier = Modifier
+                                .size(60.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(catColor.copy(alpha = 0.14f))
+                                .border(0.75.dp, catColor.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = catIcon,
+                                contentDescription = catLabel,
+                                tint = catColor,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     }
                 }
 
@@ -714,10 +1245,11 @@ private fun StoreOfferCard(
                     ) {
                         Text(
                             text = item.gameTitle,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = ElectricCyan,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (item.accountProvider.isNotBlank()) {
                             Text("•", color = palette.textSecondary, style = MaterialTheme.typography.labelSmall)
@@ -733,15 +1265,16 @@ private fun StoreOfferCard(
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = EmeraldPulse.copy(alpha = 0.14f),
-                    border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.35f))
+                    shape = RoundedCornerShape(14.dp),
+                    color = EmeraldPulse.copy(alpha = 0.16f),
+                    border = BorderStroke(1.dp, EmeraldPulse.copy(alpha = 0.45f))
                 ) {
                     Text(
                         text = item.priceText,
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = EmeraldPulse,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                     )
                 }
             }
@@ -755,6 +1288,8 @@ private fun StoreOfferCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+
+            HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -809,21 +1344,45 @@ private fun StoreOfferCard(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-                }
 
-                Surface(
-                    shape = CircleShape,
-                    color = if (item.inStock) EmeraldPulse else palette.disabledBg,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .clickable(enabled = item.inStock, onClick = onOrderClick)
-                ) {
-                    Text(
-                        text = strings.orderNowBtn,
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (item.inStock) Color.White else palette.textSecondary,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-                    )
+                    // For Developer: show Stock Toggle pill instead of illogical "Order Now"
+                    val stockColor = if (item.inStock) EmeraldPulse else NeonRose
+                    Surface(
+                        shape = CircleShape,
+                        color = stockColor.copy(alpha = 0.16f),
+                        border = BorderStroke(0.75.dp, stockColor.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleStockClick)
+                            .testTag("toggle_store_stock_${item.id}")
+                    ) {
+                        Text(
+                            text = if (item.inStock) strings.inStockBadge else strings.outOfStockBadge,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = stockColor,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                } else {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (item.inStock) EmeraldPulse else palette.disabledBg,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(enabled = item.inStock, onClick = onOrderClick)
+                            .testTag("order_store_item_${item.id}")
+                    ) {
+                        Text(
+                            text = if (item.inStock) strings.orderNowBtn else strings.outOfStockBadge,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (item.inStock) Color.White else palette.textSecondary,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                        )
+                    }
                 }
             }
         }
@@ -904,10 +1463,15 @@ private fun matchGameForStoreItem(
 @Composable
 private fun StoreOfferEditorSheet(
     initial: StoreItem?,
+    categories: List<StoreCategorySpec>,
+    defaultGameTitle: String = "",
+    defaultCategory: String? = null,
+    onResolveGameIcon: (String, (ResolvedGameIcon) -> Unit) -> Unit,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
         gameTitle: String,
+        gameIconUrl: String,
         category: String,
         priceText: String,
         description: String,
@@ -918,12 +1482,45 @@ private fun StoreOfferEditorSheet(
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
     var title by remember { mutableStateOf(initial?.title.orEmpty()) }
-    var gameTitle by remember { mutableStateOf(initial?.gameTitle.orEmpty()) }
-    var category by remember { mutableStateOf(initial?.category ?: "TOP_UP") }
+    var gameTitle by remember {
+        mutableStateOf(initial?.gameTitle?.ifBlank { defaultGameTitle } ?: defaultGameTitle)
+    }
+    var resolvedIcon by remember {
+        mutableStateOf(
+            if (!initial?.gameIconUrl.isNullOrBlank()) {
+                ResolvedGameIcon(
+                    gameId = "",
+                    canonicalTitle = initial?.gameTitle.orEmpty(),
+                    iconUrl = initial?.gameIconUrl.orEmpty()
+                )
+            } else {
+                null
+            }
+        )
+    }
+    var isResolvingIcon by remember { mutableStateOf(false) }
+    var category by remember {
+        mutableStateOf(initial?.category ?: defaultCategory ?: categories.firstOrNull()?.id ?: "TOP_UP")
+    }
     var priceText by remember { mutableStateOf(initial?.priceText.orEmpty()) }
     var description by remember { mutableStateOf(initial?.description.orEmpty()) }
     var accountProvider by remember { mutableStateOf(initial?.accountProvider.orEmpty()) }
     var inStock by remember { mutableStateOf(initial?.inStock ?: true) }
+
+    LaunchedEffect(gameTitle) {
+        val clean = gameTitle.trim()
+        if (clean.length < 3) {
+            resolvedIcon = null
+            isResolvingIcon = false
+            return@LaunchedEffect
+        }
+        delay(450L)
+        isResolvingIcon = true
+        onResolveGameIcon(clean) { result ->
+            resolvedIcon = result
+            isResolvingIcon = false
+        }
+    }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = EmeraldPulse,
@@ -957,22 +1554,22 @@ private fun StoreOfferEditorSheet(
                 color = palette.textPrimary
             )
 
+            Text(
+                text = strings.storePackagePresetLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textSecondary
+            )
+
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                listOf(
-                    "TOP_UP" to strings.storeCatTopUp,
-                    "CLUB" to strings.storeCatClub,
-                    "GAME_ACCOUNT" to strings.storeCatAccount,
-                    "GIFT_CARD" to strings.storeCatGiftCard,
-                    "SERVICE" to strings.storeCatService
-                ).forEach { (code, label) ->
+                categories.forEach { spec ->
                     GlassPill(
-                        text = label,
-                        selected = category == code,
+                        text = resolveCategoryLabel(spec, strings.isArabic),
+                        selected = category == spec.id,
                         accentColor = EmeraldPulse,
-                        onClick = { category = code }
+                        onClick = { category = spec.id }
                     )
                 }
             }
@@ -995,6 +1592,54 @@ private fun StoreOfferEditorSheet(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             )
+
+            if (isResolvingIcon || resolvedIcon != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = CyberViolet.copy(alpha = 0.12f),
+                    border = BorderStroke(0.75.dp, CyberViolet.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (isResolvingIcon) {
+                            CircularProgressIndicator(
+                                color = CyberViolet,
+                                modifier = Modifier.size(22.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = strings.resolvingGameIcon,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        } else if (resolvedIcon != null) {
+                            GameIconUrlAvatar(
+                                gameTitle = resolvedIcon?.canonicalTitle ?: gameTitle,
+                                iconUrl = resolvedIcon?.iconUrl.orEmpty(),
+                                size = 40.dp,
+                                shape = RoundedCornerShape(11.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = resolvedIcon?.canonicalTitle ?: gameTitle,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = strings.autoIconMatchedLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CyberViolet
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             OutlinedTextField(
                 value = priceText,
                 onValueChange = { priceText = it },
@@ -1038,12 +1683,199 @@ private fun StoreOfferEditorSheet(
             }
 
             GlassPrimaryButton(
-                text = strings.saveAndEnterConsole,
+                text = if (initial != null) strings.saveChangesBtn else strings.addStoreOffer,
                 icon = Icons.Rounded.Verified,
                 accentGradient = listOf(EmeraldPulse, EmeraldPulse),
                 enabled = title.isNotBlank() && gameTitle.isNotBlank() && priceText.isNotBlank(),
-                onClick = { onSave(title, gameTitle, category, priceText, description, accountProvider, inStock) },
+                onClick = {
+                    val canonicalGame = resolvedIcon?.canonicalTitle?.ifBlank { gameTitle } ?: gameTitle
+                    val iconUrl = resolvedIcon?.iconUrl.orEmpty()
+                    onSave(title, canonicalGame, iconUrl, category, priceText, description, accountProvider, inStock)
+                },
                 modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ManageStoreSectionsSheet(
+    initialCategories: List<StoreCategorySpec>,
+    onDismiss: () -> Unit,
+    onSave: (List<StoreCategorySpec>) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
+    val draftList = remember(initialCategories) {
+        mutableStateListOf<StoreCategorySpec>().apply { addAll(initialCategories) }
+    }
+    var newLabelAr by remember { mutableStateOf("") }
+    var newLabelEn by remember { mutableStateOf("") }
+    var isSaving by remember { mutableStateOf(false) }
+
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedBorderColor = CyberViolet,
+        unfocusedBorderColor = palette.borderDim,
+        focusedTextColor = palette.textPrimary,
+        unfocusedTextColor = palette.textPrimary,
+        focusedLabelColor = CyberViolet,
+        unfocusedLabelColor = palette.textSecondary,
+        focusedContainerColor = palette.surfaceElevated,
+        unfocusedContainerColor = palette.surfaceElevated
+    )
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = palette.surface,
+        contentColor = palette.textPrimary
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = strings.storeManageSectionsTitle,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    color = palette.textPrimary,
+                    modifier = Modifier.weight(1f)
+                )
+                TextButton(
+                    onClick = {
+                        draftList.clear()
+                        draftList.addAll(defaultStoreCategorySpecs())
+                    }
+                ) {
+                    Text(strings.resetFilterBtn, color = ElectricCyan)
+                }
+            }
+
+            draftList.forEachIndexed { idx, spec ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = palette.surfaceElevated,
+                    border = BorderStroke(0.75.dp, palette.borderDim),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Category,
+                            contentDescription = null,
+                            tint = CyberViolet,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = resolveCategoryLabel(spec, strings.isArabic),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary
+                            )
+                            Text(
+                                text = "${spec.labelEn.ifBlank { spec.id }} • ${spec.id}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary
+                            )
+                        }
+                        if (draftList.size > 1) {
+                            IconButton(
+                                onClick = { draftList.removeAt(idx) },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = strings.confirmDeleteBtn,
+                                    tint = NeonRose
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = palette.borderDim.copy(alpha = 0.6f))
+
+            OutlinedTextField(
+                value = newLabelAr,
+                onValueChange = { newLabelAr = it },
+                label = { Text(strings.sectionNameArHint) },
+                singleLine = true,
+                colors = fieldColors,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("custom_section_ar_input")
+            )
+            OutlinedTextField(
+                value = newLabelEn,
+                onValueChange = { newLabelEn = it },
+                label = { Text(strings.sectionNameEnHint) },
+                singleLine = true,
+                colors = fieldColors,
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            GlassPill(
+                text = strings.addCustomSectionBtn,
+                icon = Icons.Rounded.Add,
+                accentColor = CyberViolet,
+                selected = newLabelAr.isNotBlank() || newLabelEn.isNotBlank(),
+                onClick = {
+                    val ar = newLabelAr.trim()
+                    val en = newLabelEn.trim()
+                    if (ar.isNotBlank() || en.isNotBlank()) {
+                        val slugSource = en.ifBlank { "SEC_${System.currentTimeMillis() % 100000}" }
+                        var candidateId = slugSource.uppercase()
+                            .replace(Regex("[^A-Z0-9]+"), "_")
+                            .trim('_')
+                            .ifBlank { "SEC_${System.currentTimeMillis() % 100000}" }
+                            .take(40)
+                        if (draftList.any { it.id == candidateId }) {
+                            candidateId = "${candidateId.take(30)}_${draftList.size + 1}"
+                        }
+                        draftList.add(
+                            StoreCategorySpec(
+                                id = candidateId,
+                                labelAr = ar.ifBlank { en },
+                                labelEn = en.ifBlank { ar }
+                            )
+                        )
+                        newLabelAr = ""
+                        newLabelEn = ""
+                    }
+                }
+            )
+
+            GlassPrimaryButton(
+                text = strings.saveChangesBtn,
+                icon = Icons.Rounded.Verified,
+                accentGradient = listOf(CyberViolet, ElectricCyan),
+                enabled = draftList.isNotEmpty() && !isSaving,
+                onClick = {
+                    isSaving = true
+                    onSave(draftList.toList())
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("save_store_sections_btn")
             )
             Spacer(Modifier.height(10.dp))
         }
@@ -1185,6 +2017,7 @@ private fun StoreOrderConfirmSheet(
 @Composable
 fun DeveloperStoreSettingsScreen(
     developerConfig: DeveloperConfig?,
+    isSaving: Boolean = false,
     onSave: (
         devName: String,
         storeTitle: String,
@@ -1223,6 +2056,7 @@ fun DeveloperStoreSettingsScreen(
     var instapayUrl by remember(developerConfig) {
         mutableStateOf(developerConfig.resolvedInstapayUrl())
     }
+    var validationError by remember { mutableStateOf<String?>(null) }
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
         focusedBorderColor = ElectricCyan,
@@ -1299,7 +2133,7 @@ fun DeveloperStoreSettingsScreen(
                 ) {
                     OutlinedTextField(
                         value = devName,
-                        onValueChange = { devName = it },
+                        onValueChange = { devName = it; validationError = null },
                         label = { Text(strings.accountRoleDeveloper) },
                         singleLine = true,
                         colors = fieldColors,
@@ -1308,7 +2142,7 @@ fun DeveloperStoreSettingsScreen(
                     )
                     OutlinedTextField(
                         value = storeTitle,
-                        onValueChange = { storeTitle = it },
+                        onValueChange = { storeTitle = it; validationError = null },
                         label = { Text(strings.devStoreTitleLabel) },
                         singleLine = true,
                         colors = fieldColors,
@@ -1335,7 +2169,7 @@ fun DeveloperStoreSettingsScreen(
                     )
                     OutlinedTextField(
                         value = whatsapp,
-                        onValueChange = { whatsapp = it },
+                        onValueChange = { whatsapp = it; validationError = null },
                         label = { Text(strings.devWhatsappLabel) },
                         singleLine = true,
                         colors = fieldColors,
@@ -1372,22 +2206,46 @@ fun DeveloperStoreSettingsScreen(
                 }
             }
 
+            if (!validationError.isNullOrBlank()) {
+                Text(
+                    text = validationError.orEmpty(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NeonRose,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
+            }
+
             GlassPrimaryButton(
-                text = strings.saveAndEnterConsole,
-                icon = Icons.Rounded.Verified,
-                onClick = {
-                    onSave(
-                        devName,
-                        storeTitle,
-                        storeSubtitle,
-                        storeUrl,
-                        whatsapp,
-                        facebookUrl,
-                        instagramUrl,
-                        instapayUrl
-                    )
+                text = if (isSaving) {
+                    if (strings.isArabic) "جارٍ حفظ التعديلات..." else "Saving changes..."
+                } else {
+                    strings.saveChangesBtn
                 },
-                modifier = Modifier.fillMaxWidth()
+                icon = Icons.Rounded.Verified,
+                enabled = !isSaving,
+                onClick = {
+                    when {
+                        devName.trim().isEmpty() -> validationError = strings.devNameValidationError
+                        storeTitle.trim().isEmpty() -> validationError = strings.storeTitleValidationError
+                        whatsapp.trim().length < 4 -> validationError = strings.devWhatsappValidationError
+                        else -> {
+                            validationError = null
+                            onSave(
+                                devName,
+                                storeTitle,
+                                storeSubtitle,
+                                storeUrl,
+                                whatsapp,
+                                facebookUrl,
+                                instagramUrl,
+                                instapayUrl
+                            )
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("save_dev_store_settings_btn")
             )
         }
     }

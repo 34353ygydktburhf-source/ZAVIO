@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -598,7 +599,6 @@ internal fun TapTapFeedGameCard(
 ) {
     val palette = ZavioTheme.colors
     val displayTitle = if (isArabic) game.titleAr else game.title
-    val displaySubtitle = if (isArabic) game.subtitleAr else game.subtitle
     val displayGenre = if (isArabic) game.genreAr else game.genre
     val primaryPlatformIcon = when {
         GamePlatform.ANDROID in game.platforms -> R.drawable.ic_zavio_platform_android
@@ -610,145 +610,36 @@ internal fun TapTapFeedGameCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("game_card_${game.id}"),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .clickable(onClick = onClick)
+            .testTag("game_card_${game.id}")
     ) {
-        Surface(
-            shape = RoundedCornerShape(18.dp),
-            color = palette.glassFill,
-            border = BorderStroke(0.75.dp, palette.glassBorder),
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .clickable(onClick = onClick)
-        ) {
-            Column {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                ) {
-                    GameBannerImage(
-                        game = game,
-                        contentDescription = displayTitle,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(
-                                        Color.Black.copy(alpha = 0.2f),
-                                        Color.Transparent,
-                                        Color.Black.copy(alpha = 0.48f)
-                                    )
-                                )
-                            )
-                    )
-                    if (isGameOfTheDay || game.releaseStatus == ReleaseStatus.IN_DEVELOPMENT) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color.Black.copy(alpha = 0.68f),
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(10.dp)
-                        ) {
-                            Text(
-                                text = badgeLabel,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color.White,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                            )
-                        }
-                    }
-                    if (isInstalled) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = EmeraldPulse.copy(alpha = 0.92f),
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(10.dp)
-                        ) {
-                            Text(
-                                text = installedLabel,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = Color.Black,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = displayTitle,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = palette.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(12.dp))
-                        Column(horizontalAlignment = Alignment.End) {
-                            Text(
-                                text = "ZAVIO",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = EmeraldPulse
-                            )
-                            Text(
-                                text = String.format(Locale.US, "%.1f", game.rating),
-                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                color = EmeraldPulse
-                            )
-                        }
-                    }
-                    Text(
-                        text = displaySubtitle,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = palette.textSecondary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-
+        // 1. Compact Header Row above the full-bleed banner (Reference Image 2)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .clickable(onClick = onClick)
-                .padding(horizontal = 4.dp, vertical = 4.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             GameIconImage(
                 game = game,
-                size = 48.dp,
+                size = 46.dp,
                 shape = RoundedCornerShape(12.dp)
             )
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
                 Text(
                     text = displayTitle,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_zavio_star),
@@ -757,11 +648,17 @@ internal fun TapTapFeedGameCard(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "${String.format(Locale.US, "%.1f", game.rating)} • $displayGenre •",
+                        text = "${String.format(Locale.US, "%.1f", game.rating)} • $displayGenre",
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textSecondary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Text(
+                        text = "•",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary
                     )
                     Icon(
                         painter = painterResource(id = primaryPlatformIcon),
@@ -774,21 +671,88 @@ internal fun TapTapFeedGameCard(
             Spacer(Modifier.width(10.dp))
             Surface(
                 shape = CircleShape,
-                color = Color.Transparent,
-                border = BorderStroke(1.25.dp, EmeraldPulse),
+                color = if (isInstalled) EmeraldPulse.copy(alpha = 0.14f) else Color.Transparent,
+                border = BorderStroke(1.35.dp, EmeraldPulse),
                 modifier = Modifier
                     .minimumInteractiveComponentSize()
                     .clip(CircleShape)
                     .clickable(onClick = onCtaClick)
+                    .testTag("game_card_cta_${game.id}")
             ) {
                 Text(
                     text = ctaLabel,
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = EmeraldPulse,
+                    softWrap = false,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
         }
+
+        // 2. Full-Width Edge-to-Edge Frameless Game Banner
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(16f / 9f)
+                .background(palette.surfaceElevated)
+        ) {
+            GameBannerImage(
+                game = game,
+                contentDescription = displayTitle,
+                modifier = Modifier.fillMaxSize()
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.Transparent,
+                                Color.Black.copy(alpha = 0.35f)
+                            )
+                        )
+                    )
+            )
+            if (isGameOfTheDay || game.releaseStatus == ReleaseStatus.IN_DEVELOPMENT) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.68f),
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = badgeLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+            if (isInstalled) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = EmeraldPulse.copy(alpha = 0.92f),
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = installedLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = Color.Black,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = palette.borderDim.copy(alpha = 0.4f)
+        )
     }
 }
 

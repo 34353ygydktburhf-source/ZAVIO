@@ -6,11 +6,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,6 +26,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,10 +44,18 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -54,6 +66,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -67,12 +80,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
@@ -82,7 +97,7 @@ import com.example.data.model.SellerContactPrivate
 import com.example.data.model.resolvedImagesBase64
 import com.example.data.repository.ResolvedGameIcon
 import com.example.i18n.LocalAppStrings
-import com.example.ui.components.GlassCard
+import com.example.ui.components.GameIconUrlAvatar
 import com.example.ui.components.GlassPill
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.theme.CyberViolet
@@ -98,17 +113,197 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
-fun AccountListingCard(
-    post: CommunityPost,
+fun ListingAuthorAvatar(
+    authorName: String,
+    isDeveloperAuthor: Boolean,
+    size: Dp = 42.dp
+) {
+    val palette = ZavioTheme.colors
+    val initial = remember(authorName) {
+        authorName.trim().firstOrNull()?.uppercase() ?: "Z"
+    }
+    val ringBrush = if (isDeveloperAuthor) {
+        Brush.linearGradient(listOf(SunsetAmber, CyberViolet))
+    } else {
+        Brush.linearGradient(listOf(CyberViolet, ElectricCyan))
+    }
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(ringBrush)
+            .padding(2.dp)
+            .clip(CircleShape)
+            .background(palette.surfaceElevated),
+        contentAlignment = Alignment.Center
+    ) {
+        if (isDeveloperAuthor) {
+            Icon(
+                imageVector = Icons.Rounded.Verified,
+                contentDescription = null,
+                tint = SunsetAmber,
+                modifier = Modifier.size(size * 0.5f)
+            )
+        } else {
+            Text(
+                text = initial,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = ElectricCyan
+            )
+        }
+    }
+}
+
+@Composable
+fun SocialPostActionBar(
+    postId: String,
     likeCount: Int,
     isLikedByMe: Boolean,
+    onToggleLike: () -> Unit,
+    onOpenComments: () -> Unit,
+    trailingAction: (@Composable RowScope.() -> Unit)? = null
+) {
+    val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = if (isLikedByMe) NeonRose.copy(alpha = 0.14f) else palette.surfaceElevated.copy(alpha = 0.65f),
+                border = BorderStroke(
+                    0.75.dp,
+                    if (isLikedByMe) NeonRose.copy(alpha = 0.45f) else palette.glassBorder.copy(alpha = 0.6f)
+                ),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggleLike)
+                    .testTag("like_post_$postId")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = if (isLikedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        contentDescription = "Like",
+                        tint = if (isLikedByMe) NeonRose else palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "$likeCount",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (isLikedByMe) NeonRose else palette.textSecondary
+                    )
+                }
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = palette.surfaceElevated.copy(alpha = 0.65f),
+                border = BorderStroke(0.75.dp, palette.glassBorder.copy(alpha = 0.6f)),
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(CircleShape)
+                    .clickable(onClick = onOpenComments)
+                    .testTag("comment_post_$postId")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.ChatBubbleOutline,
+                        contentDescription = strings.commentsTitle,
+                        tint = palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = strings.commentsTitle,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary
+                    )
+                }
+            }
+        }
+
+        if (trailingAction != null) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                content = trailingAction
+            )
+        }
+    }
+}
+
+@Composable
+fun DeletePostConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surfaceCard,
+        titleContentColor = palette.textPrimary,
+        textContentColor = palette.textSecondary,
+        title = {
+            Text(
+                text = strings.deleteConfirmTitle,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+            )
+        },
+        text = {
+            Text(
+                text = strings.deleteConfirmBody,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                colors = ButtonDefaults.textButtonColors(contentColor = NeonRose),
+                modifier = Modifier.testTag("confirm_delete_post_btn")
+            ) {
+                Text(
+                    text = strings.confirmDeleteBtn,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = palette.textSecondary)
+            ) {
+                Text(text = strings.cancelBtn)
+            }
+        }
+    )
+}
+
+@Composable
+fun AccountListingCard(
+    post: CommunityPost,
     isOwner: Boolean,
     isDeveloper: Boolean,
     timeText: String,
     privateContact: SellerContactPrivate?,
     onLoadPrivateContact: () -> Unit,
-    onToggleLike: () -> Unit,
-    onOpenComments: () -> Unit,
+    onOpenDetail: () -> Unit,
     onStartTradeChat: () -> Unit,
     onUpdateStatus: (String) -> Unit,
     onDelete: () -> Unit,
@@ -118,6 +313,8 @@ fun AccountListingCard(
     val palette = ZavioTheme.colors
     val context = LocalContext.current
     val canSeePrivateContact = isDeveloper || isOwner
+    var showOverflowMenu by remember { mutableStateOf(false) }
+    var fullscreenPhotoPage by remember { mutableStateOf<Int?>(null) }
 
     LaunchedEffect(post.id, canSeePrivateContact) {
         if (canSeePrivateContact && privateContact == null) {
@@ -125,7 +322,7 @@ fun AccountListingCard(
         }
     }
 
-    val rawImages = remember(post.imageBase64, post.imagesBase64) {
+    val rawImages = remember(post.id, post.imageBase64, post.imagesBase64) {
         post.resolvedImagesBase64()
     }
     val decodedBitmaps = remember(rawImages) {
@@ -138,184 +335,454 @@ fun AccountListingCard(
         else -> strings.listingStatusAvailable to EmeraldPulse
     }
 
-    GlassCard(
+    @Composable
+    fun ListingOverflowMenuButton(iconTint: Color) {
+        Box {
+            IconButton(
+                onClick = { showOverflowMenu = true },
+                modifier = Modifier
+                    .size(48.dp)
+                    .testTag("listing_more_btn_${post.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreHoriz,
+                    contentDescription = strings.inspectAccountBtn,
+                    tint = iconTint
+                )
+            }
+
+            DropdownMenu(
+                expanded = showOverflowMenu,
+                onDismissRequest = { showOverflowMenu = false },
+                containerColor = palette.surfaceCard
+            ) {
+                DropdownMenuItem(
+                    text = { Text(strings.inspectAccountBtn, color = palette.textPrimary) },
+                    leadingIcon = {
+                        Icon(Icons.Rounded.Visibility, contentDescription = null, tint = ElectricCyan)
+                    },
+                    onClick = {
+                        showOverflowMenu = false
+                        onOpenDetail()
+                    }
+                )
+                if (post.gameId.isNotBlank()) {
+                    DropdownMenuItem(
+                        text = { Text(strings.openGamePageBtn, color = palette.textPrimary) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = CyberViolet)
+                        },
+                        onClick = {
+                            showOverflowMenu = false
+                            onOpenGameDetail(post.gameId)
+                        }
+                    )
+                }
+                if (isOwner || isDeveloper) {
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = if (post.listingStatus != "SOLD") strings.markAsSoldBtn else strings.markAsAvailableBtn,
+                                color = palette.textPrimary
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = if (post.listingStatus != "SOLD") NeonRose else EmeraldPulse
+                            )
+                        },
+                        onClick = {
+                            showOverflowMenu = false
+                            onUpdateStatus(if (post.listingStatus != "SOLD") "SOLD" else "AVAILABLE")
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(strings.deletePostLabel, color = NeonRose) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = NeonRose)
+                        },
+                        onClick = {
+                            showOverflowMenu = false
+                            onDelete()
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    Column(
         modifier = Modifier
-            .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .testTag("account_listing_card_${post.id}")
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            // Game Icon (AI matched) + Game Name + Price + Status
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+        if (decodedBitmaps.isNotEmpty()) {
+            // 1. Frameless Edge-to-Edge Media Showcase with Top Inner Dark Gradient + Avatar + Name + Dots
+            val pagerState = rememberPagerState(pageCount = { decodedBitmaps.size })
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(4f / 3f)
+                    .background(palette.surfaceElevated)
             ) {
+                HorizontalPager(
+                    state = pagerState,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    Image(
+                        bitmap = decodedBitmaps[page],
+                        contentDescription = "${post.gameTitle} ${page + 1}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { fullscreenPhotoPage = page }
+                    )
+                }
+
+                // Top dark gradient scrim so avatar, username, and overflow dots stay legible over any photo
                 Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(palette.surfaceElevated)
-                        .clickable(enabled = post.gameId.isNotBlank()) {
-                            if (post.gameId.isNotBlank()) onOpenGameDetail(post.gameId)
-                        },
-                    contentAlignment = Alignment.Center
+                        .fillMaxWidth()
+                        .height(92.dp)
+                        .align(Alignment.TopCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    Color.Black.copy(alpha = 0.78f),
+                                    Color.Black.copy(alpha = 0.36f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+
+                // Subtle bottom scrim for pager indicators & full-photo expand icon
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .align(Alignment.BottomCenter)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.56f))
+                            )
+                        )
+                )
+
+                // Overlaid Author Row (Avatar + Name + Status/Time + Dots)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .align(Alignment.TopCenter)
+                        .padding(start = 14.dp, end = 4.dp, top = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (post.gameIconUrl.isNotBlank()) {
-                        SubcomposeAsyncImage(
-                            model = ImageRequest.Builder(context)
-                                .data(post.gameIconUrl)
-                                .crossfade(true)
-                                .build(),
-                            contentDescription = post.gameTitle,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize(),
-                            error = {
+                    ListingAuthorAvatar(
+                        authorName = post.authorName,
+                        isDeveloperAuthor = post.authorRole == "DEVELOPER",
+                        size = 40.dp
+                    )
+
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text(
+                                text = post.authorName,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (post.authorRole == "DEVELOPER") {
                                 Icon(
-                                    imageVector = Icons.Rounded.SportsEsports,
-                                    contentDescription = null,
-                                    tint = ElectricCyan
+                                    imageVector = Icons.Rounded.Verified,
+                                    contentDescription = strings.accountRoleDeveloper,
+                                    tint = SunsetAmber,
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.SportsEsports,
-                            contentDescription = null,
-                            tint = ElectricCyan
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(statusColor)
+                            )
+                            Text(
+                                text = statusLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            if (timeText.isNotEmpty()) {
+                                Text(
+                                    text = "• $timeText",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.82f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    ListingOverflowMenuButton(iconTint = Color.White)
+                }
+
+                // Bottom-end expand indicator & multi-photo counter
+                Row(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.56f))
+                        .clickable { fullscreenPhotoPage = pagerState.currentPage }
+                        .padding(horizontal = 9.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Fullscreen,
+                        contentDescription = strings.viewFullPhotoDesc,
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    if (decodedBitmaps.size > 1) {
+                        Text(
+                            text = "${pagerState.currentPage + 1}/${decodedBitmaps.size}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = Color.White
                         )
                     }
                 }
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = post.gameTitle,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (decodedBitmaps.size > 1) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 14.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(decodedBitmaps.size) { index ->
+                            val isCurrent = pagerState.currentPage == index
+                            Box(
+                                modifier = Modifier
+                                    .height(5.dp)
+                                    .width(if (isCurrent) 16.dp else 5.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isCurrent) ElectricCyan else Color.White.copy(alpha = 0.5f))
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            // Fallback clean non-overlaid author header when listing has no photo
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 6.dp, top = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                ListingAuthorAvatar(
+                    authorName = post.authorName,
+                    isDeveloperAuthor = post.authorRole == "DEVELOPER",
+                    size = 42.dp
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Text(
+                            text = post.authorName,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (post.authorRole == "DEVELOPER") {
+                            Icon(
+                                imageVector = Icons.Rounded.Verified,
+                                contentDescription = strings.accountRoleDeveloper,
+                                tint = SunsetAmber,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = post.authorName,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = statusColor
                         )
-                        if (post.authorRole == "DEVELOPER") {
-                            Icon(
-                                imageVector = Icons.Rounded.Verified,
-                                contentDescription = null,
-                                tint = SunsetAmber,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
                         if (timeText.isNotEmpty()) {
                             Text(
                                 text = "• $timeText",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = palette.textSecondary
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                ListingOverflowMenuButton(iconTint = palette.textSecondary)
+            }
+        }
+
+        // 2. Social Marketplace Details & Inquire Footer
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onOpenDetail)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Game Icon + Title + Verified Escrow + Price Pill
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(enabled = post.gameId.isNotBlank()) {
+                            if (post.gameId.isNotBlank()) onOpenGameDetail(post.gameId)
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    GameIconUrlAvatar(
+                        gameTitle = post.gameTitle,
+                        iconUrl = post.gameIconUrl,
+                        size = 40.dp,
+                        shape = RoundedCornerShape(11.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = post.gameTitle,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VerifiedUser,
+                                contentDescription = null,
+                                tint = EmeraldPulse,
+                                modifier = Modifier.size(13.dp)
+                            )
+                            Text(
+                                text = strings.escrowVerifiedTag,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = EmeraldPulse,
+                                maxLines = 1
                             )
                         }
                     }
                 }
 
-                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    if (post.priceText.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = ElectricCyan.copy(alpha = 0.16f),
-                            border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.45f))
-                        ) {
-                            Text(
-                                text = post.priceText,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = ElectricCyan,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+                if (post.priceText.isNotBlank()) {
                     Surface(
-                        shape = CircleShape,
-                        color = statusColor.copy(alpha = 0.14f),
-                        border = BorderStroke(0.75.dp, statusColor.copy(alpha = 0.4f))
+                        shape = RoundedCornerShape(12.dp),
+                        color = ElectricCyan.copy(alpha = 0.14f),
+                        border = BorderStroke(0.85.dp, ElectricCyan.copy(alpha = 0.5f))
                     ) {
                         Text(
-                            text = statusLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = statusColor,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-
-                if (isOwner || isDeveloper) {
-                    IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = strings.removeFromFavorites,
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(18.dp)
+                            text = post.priceText,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = ElectricCyan,
+                            softWrap = false,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
             }
 
-            if (decodedBitmaps.size == 1) {
-                Image(
-                    bitmap = decodedBitmaps.first(),
-                    contentDescription = post.gameTitle,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(16f / 9f)
-                        .clip(RoundedCornerShape(14.dp))
-                )
-            } else if (decodedBitmaps.size > 1) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    itemsIndexed(decodedBitmaps, key = { idx, _ -> "${post.id}_img_$idx" }) { _, bmp ->
-                        Image(
-                            bitmap = bmp,
-                            contentDescription = post.gameTitle,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .width(240.dp)
-                                .aspectRatio(16f / 10f)
-                                .clip(RoundedCornerShape(14.dp))
+            // Caption + Read More
+            if (post.body.isNotBlank()) {
+                var hasOverflow by remember(post.id, post.body) { mutableStateOf(false) }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = post.body,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textPrimary,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        onTextLayout = { result ->
+                            if (result.hasVisualOverflow) {
+                                hasOverflow = true
+                            }
+                        }
+                    )
+                    if (hasOverflow) {
+                        Text(
+                            text = strings.readMoreLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = ElectricCyan,
+                            modifier = Modifier.clickable(onClick = onOpenDetail)
                         )
                     }
                 }
             }
 
-            Text(
-                text = post.body,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.textPrimary
-            )
-
-            // Developer-only / Owner private contact panel (WhatsApp clickable link auto-built)
+            // Private Contact Lock Strip (Owner / Developer only)
             if (canSeePrivateContact && privateContact != null && privateContact.whatsappNumber.isNotBlank()) {
                 val waUrl = remember(privateContact.whatsappNumber) {
                     ChatModerationHelper.formatWhatsappUrl(privateContact.whatsappNumber)
                 }
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = SunsetAmber.copy(alpha = 0.12f),
-                    border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(12.dp),
+                    color = SunsetAmber.copy(alpha = 0.10f),
+                    border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onOpenDetail)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
+                            modifier = Modifier.weight(1f),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -323,147 +790,166 @@ fun AccountListingCard(
                                 imageVector = Icons.Rounded.Lock,
                                 contentDescription = null,
                                 tint = SunsetAmber,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(15.dp)
                             )
                             Text(
-                                text = strings.devOnlyPrivateContactHeader,
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = SunsetAmber
-                            )
-                        }
-                        Text(
-                            text = "WhatsApp: ${privateContact.whatsappNumber}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textPrimary
-                        )
-                        if (privateContact.facebookUrl.isNotBlank()) {
-                            Text(
-                                text = "Facebook: ${privateContact.facebookUrl}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary,
+                                text = "${strings.privateContactHint} • ${privateContact.whatsappNumber}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = SunsetAmber,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
-                        if (privateContact.otherContact.isNotBlank()) {
-                            Text(
-                                text = privateContact.otherContact,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.textSecondary
-                            )
-                        }
-                        if (waUrl != null && isDeveloper) {
-                            GlassPrimaryButton(
-                                text = strings.openWhatsappChatBtn,
-                                icon = Icons.AutoMirrored.Rounded.OpenInNew,
-                                accentGradient = listOf(EmeraldPulse, EmeraldPulse),
-                                onClick = { DeviceAnalyzer.openExternalUrl(context, waUrl) },
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                        if (isDeveloper && waUrl != null) {
+                            Surface(
+                                shape = CircleShape,
+                                color = EmeraldPulse.copy(alpha = 0.2f),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { DeviceAnalyzer.openExternalUrl(context, waUrl) }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                        contentDescription = strings.openWhatsappChatBtn,
+                                        tint = EmeraldPulse,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = "WhatsApp",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = EmeraldPulse
+                                    )
+                                }
+                            }
                         }
                     }
                 }
             }
 
-            // Primary Trade Chat button for buyers
-            if (!isOwner && post.listingStatus != "SOLD") {
-                GlassPrimaryButton(
-                    text = strings.startTradeChatBtn,
-                    icon = Icons.Rounded.Forum,
-                    accentGradient = listOf(EmeraldPulse, ElectricCyan),
-                    onClick = onStartTradeChat,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("start_trade_chat_${post.id}")
-                )
-            } else if (isOwner || isDeveloper) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (post.listingStatus != "SOLD") {
-                        GlassPill(
-                            text = strings.markAsSoldBtn,
-                            icon = Icons.Rounded.CheckCircle,
-                            accentColor = NeonRose,
-                            selected = false,
-                            onClick = { onUpdateStatus("SOLD") }
-                        )
-                    } else {
-                        GlassPill(
-                            text = strings.markAsAvailableBtn,
-                            icon = Icons.Rounded.CheckCircle,
-                            accentColor = EmeraldPulse,
-                            selected = false,
-                            onClick = { onUpdateStatus("AVAILABLE") }
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(color = palette.glassBorder.copy(alpha = 0.45f))
-
+            // Footer Action Bar: Inspect Details + Owner Status Toggle + Primary "Inquire" -> Chat CTA (No Like/Comment clutter)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (isLikedByMe) NeonRose.copy(alpha = 0.14f) else Color.Transparent,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .clickable(onClick = onToggleLike)
-                        .testTag("like_post_${post.id}")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surfaceElevated.copy(alpha = 0.7f),
+                        border = BorderStroke(0.75.dp, palette.glassBorder.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenDetail)
+                            .testTag("inspect_listing_${post.id}")
                     ) {
-                        Icon(
-                            imageVector = if (isLikedByMe) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                            contentDescription = "Like",
-                            tint = if (isLikedByMe) NeonRose else palette.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Text(
-                            text = "$likeCount",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (isLikedByMe) NeonRose else palette.textSecondary
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Visibility,
+                                contentDescription = strings.inspectAccountBtn,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.inspectAccountBtn,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.textPrimary,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    if (isOwner || isDeveloper) {
+                        GlassPill(
+                            text = if (post.listingStatus != "SOLD") strings.markAsSoldBtn else strings.markAsAvailableBtn,
+                            icon = Icons.Rounded.CheckCircle,
+                            accentColor = if (post.listingStatus != "SOLD") NeonRose else EmeraldPulse,
+                            selected = false,
+                            onClick = {
+                                onUpdateStatus(if (post.listingStatus != "SOLD") "SOLD" else "AVAILABLE")
+                            }
                         )
                     }
                 }
 
-                Surface(
-                    shape = CircleShape,
-                    color = Color.Transparent,
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(CircleShape)
-                        .clickable(onClick = onOpenComments)
-                        .testTag("comment_post_${post.id}")
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                if (!isOwner && post.listingStatus != "SOLD") {
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Transparent,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .background(
+                                Brush.horizontalGradient(listOf(EmeraldPulse, ElectricCyan))
+                            )
+                            .clickable(onClick = onStartTradeChat)
+                            .testTag("start_trade_chat_${post.id}")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChatBubbleOutline,
-                            contentDescription = strings.commentsTitle,
-                            tint = palette.textSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Forum,
+                                contentDescription = strings.listingInquireBtn,
+                                tint = Color.Black,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Text(
+                                text = strings.listingInquireBtn,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color.Black,
+                                softWrap = false
+                            )
+                        }
+                    }
+                } else if (post.listingStatus == "SOLD") {
+                    Surface(
+                        shape = CircleShape,
+                        color = NeonRose.copy(alpha = 0.14f),
+                        border = BorderStroke(0.75.dp, NeonRose.copy(alpha = 0.45f))
+                    ) {
                         Text(
-                            text = strings.commentsTitle,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = palette.textSecondary
+                            text = strings.listingStatusSold,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = NeonRose,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
                         )
                     }
                 }
             }
         }
+
+        HorizontalDivider(
+            thickness = 0.75.dp,
+            color = palette.borderDim.copy(alpha = 0.55f)
+        )
+    }
+
+    val previewPage = fullscreenPhotoPage
+    if (previewPage != null && decodedBitmaps.isNotEmpty()) {
+        FullscreenPhotoGalleryDialog(
+            bitmaps = decodedBitmaps,
+            initialPage = previewPage.coerceIn(0, decodedBitmaps.lastIndex),
+            title = post.gameTitle,
+            onDismiss = { fullscreenPhotoPage = null }
+        )
     }
 }
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -760,24 +1246,12 @@ fun CreateAccountListingSheet(
                             )
                         } else if (resolvedIcon != null) {
                             val iconUrl = resolvedIcon?.iconUrl.orEmpty()
-                            Box(
-                                modifier = Modifier
-                                    .size(38.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(palette.surfaceElevated),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (iconUrl.isNotBlank()) {
-                                    SubcomposeAsyncImage(
-                                        model = ImageRequest.Builder(context).data(iconUrl).crossfade(true).build(),
-                                        contentDescription = resolvedIcon?.canonicalTitle,
-                                        contentScale = ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                } else {
-                                    Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = CyberViolet)
-                                }
-                            }
+                            GameIconUrlAvatar(
+                                gameTitle = resolvedIcon?.canonicalTitle ?: gameName,
+                                iconUrl = iconUrl,
+                                size = 40.dp,
+                                shape = RoundedCornerShape(11.dp)
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = resolvedIcon?.canonicalTitle.orEmpty(),

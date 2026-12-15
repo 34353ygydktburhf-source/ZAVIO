@@ -12,6 +12,7 @@ import com.example.data.model.GameDossier
 import com.example.data.model.HeldPiiRecord
 import com.example.data.model.SavedGame
 import com.example.data.model.SellerContactPrivate
+import com.example.data.model.StoreCategorySpec
 import com.example.data.model.StoreItem
 import com.example.data.model.SupportMessage
 import com.example.data.model.SupportThread
@@ -111,6 +112,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
             val docRef = db.collection("app_config").document("developer")
             val existing = docRef.get().await()
             if (existing.exists()) {
+                val claimEpoch = existing.getLong("claimEpoch") ?: 0L
                 val devUid = existing.getString("developerUid").orEmpty()
                 val originalUid = existing.getString("originalDeveloperUid").orEmpty().ifBlank { devUid }
                 val rawAuthUids = (existing.get("authorizedUids") as? List<*>)
@@ -127,6 +129,32 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                     isEmailVerified = isEmailVerified,
                     configDeveloperEmail = devEmail
                 )
+
+                // First sign-in after this update claims developer ownership once (claimEpoch < 2 -> 2).
+                if (claimEpoch < 2L) {
+                    val claimMap = mutableMapOf<String, Any>(
+                        "developerUid" to uid,
+                        "originalDeveloperUid" to uid,
+                        "authorizedUids" to listOf(uid),
+                        "claimEpoch" to 2L,
+                        "developerName" to (existing.getString("developerName")?.takeIf { it.isNotBlank() }
+                            ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
+                        "whatsappNumber" to (existing.getString("whatsappNumber")?.takeIf { it.length >= 4 }
+                            ?: defaultWhatsapp.take(60)),
+                        "storeUrl" to (existing.getString("storeUrl")?.takeIf { it.isNotBlank() }
+                            ?: defaultStoreUrl.take(500)),
+                        "storeTitle" to (existing.getString("storeTitle")?.takeIf { it.isNotBlank() }
+                            ?: defaultStoreTitle.take(100)),
+                        "storeSubtitle" to (existing.getString("storeSubtitle")?.takeIf { it.isNotBlank() }
+                            ?: defaultStoreSubtitle.take(200)),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                    if (normalizedEmail.isNotBlank()) {
+                        claimMap["developerEmail"] = normalizedEmail
+                    }
+                    docRef.set(claimMap, SetOptions.merge()).await()
+                    return Result.success(true)
+                }
 
                 if (isAlreadyRecognizedUid) {
                     val patch = mutableMapOf<String, Any>()
@@ -151,11 +179,13 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                         .filter { it.isNotBlank() }
                         .distinct()
                         .take(20)
+                    val preservedDevUid = devUid.ifBlank { uid }
                     val claimMap = mutableMapOf<String, Any>(
-                        "developerUid" to uid,
+                        "developerUid" to preservedDevUid,
                         "originalDeveloperUid" to originalUid,
                         "authorizedUids" to updatedAuthUids,
-                        "developerEmail" to normalizedEmail,
+                        "claimEpoch" to 2L,
+                        "developerEmail" to devEmail.ifBlank { normalizedEmail },
                         "developerName" to (existing.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
                         "whatsappNumber" to (existing.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: defaultWhatsapp.take(60)),
                         "storeUrl" to (existing.getString("storeUrl") ?: defaultStoreUrl.take(500)),
@@ -170,6 +200,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "developerUid" to uid,
                 "originalDeveloperUid" to uid,
                 "authorizedUids" to listOf(uid),
+                "claimEpoch" to 2L,
                 "developerName" to defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" },
                 "storeTitle" to defaultStoreTitle.take(100),
                 "storeSubtitle" to defaultStoreSubtitle.take(200),
@@ -212,10 +243,11 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                             .take(20)
                         db.collection("app_config").document("developer").set(
                             mapOf(
-                                "developerUid" to uid,
+                                "developerUid" to devUid.ifBlank { uid },
                                 "originalDeveloperUid" to originalUid,
                                 "authorizedUids" to updatedAuthUids,
-                                "developerEmail" to normalizedEmail,
+                                "claimEpoch" to (snap.getLong("claimEpoch")?.coerceAtLeast(2L) ?: 2L),
+                                "developerEmail" to devEmail.ifBlank { normalizedEmail },
                                 "developerName" to (snap.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
                                 "whatsappNumber" to (snap.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: defaultWhatsapp.take(60)),
                                 "storeUrl" to (snap.getString("storeUrl") ?: defaultStoreUrl.take(500)),
@@ -247,26 +279,32 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         val path = "app_config/developer"
         return try {
             val uid = requireUserId()
-            require(developerName.trim().isNotEmpty()) { "Developer name required" }
-            require(storeTitle.trim().isNotEmpty()) { "Store title required" }
+            val cleanDevName = developerName.trim().take(80)
+            val cleanStoreTitle = storeTitle.trim().take(100)
+            val cleanWhatsapp = whatsappNumber.trim().take(60)
+            require(cleanDevName.isNotEmpty()) { "Developer name required" }
+            require(cleanStoreTitle.isNotEmpty()) { "Store title required" }
+            require(cleanWhatsapp.length >= 4) { "WhatsApp number must be at least 4 characters" }
+
             val docRef = db.collection("app_config").document("developer")
-            val existing = docRef.get().await()
+            val existing = runCatching { docRef.get().await() }.getOrNull()
             val cleanEmail = developerEmail.trim().lowercase().take(160)
-            val originalUid = existing.getString("originalDeveloperUid").orEmpty()
-                .ifBlank { existing.getString("developerUid").orEmpty() }
+            val originalUid = existing?.getString("originalDeveloperUid").orEmpty()
+                .ifBlank { existing?.getString("developerUid").orEmpty() }
                 .ifBlank { uid }
-            val rawAuthUids = (existing.get("authorizedUids") as? List<*>)
+            val rawAuthUids = (existing?.get("authorizedUids") as? List<*>)
                 ?.mapNotNull { it as? String }
                 .orEmpty()
             val updates = mutableMapOf<String, Any>(
                 "developerUid" to uid,
                 "originalDeveloperUid" to originalUid,
                 "authorizedUids" to (listOf(originalUid) + rawAuthUids + uid).filter { it.isNotBlank() }.distinct().take(20),
-                "developerName" to developerName.trim().take(80),
-                "storeTitle" to storeTitle.trim().take(100),
+                "claimEpoch" to 2L,
+                "developerName" to cleanDevName,
+                "storeTitle" to cleanStoreTitle,
                 "storeSubtitle" to storeSubtitle.trim().take(200),
                 "storeUrl" to storeUrl.trim().take(500),
-                "whatsappNumber" to whatsappNumber.trim().take(60),
+                "whatsappNumber" to cleanWhatsapp,
                 "facebookUrl" to facebookUrl.trim().take(500),
                 "instagramUrl" to instagramUrl.trim().take(500),
                 "instapayUrl" to instapayUrl.trim().take(500),
@@ -275,7 +313,62 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
             if (cleanEmail.isNotBlank()) {
                 updates["developerEmail"] = cleanEmail
             }
-            docRef.update(updates).await()
+            if (existing == null || !existing.exists() || existing.get("createdAt") == null) {
+                updates["createdAt"] = FieldValue.serverTimestamp()
+            }
+            docRef.set(updates, SetOptions.merge()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateDeveloperStoreCategories(
+        categories: List<StoreCategorySpec>
+    ): Result<Unit> {
+        val path = "app_config/developer"
+        return try {
+            val uid = requireUserId()
+            val cleanList = categories
+                .mapNotNull { spec ->
+                    val ar = spec.labelAr.trim().take(60)
+                    val en = spec.labelEn.trim().take(60)
+                    val cleanId = spec.id.trim().uppercase().replace(Regex("[^A-Z0-9_]"), "_").take(40)
+                    if (cleanId.isBlank() || (ar.isBlank() && en.isBlank())) {
+                        null
+                    } else {
+                        mapOf(
+                            "id" to cleanId,
+                            "labelAr" to ar.ifBlank { en },
+                            "labelEn" to en.ifBlank { ar }
+                        )
+                    }
+                }
+                .distinctBy { it["id"] }
+                .take(20)
+
+            val docRef = db.collection("app_config").document("developer")
+            val existing = runCatching { docRef.get().await() }.getOrNull()
+            val originalUid = existing?.getString("originalDeveloperUid").orEmpty()
+                .ifBlank { existing?.getString("developerUid").orEmpty() }
+                .ifBlank { uid }
+            val rawAuthUids = (existing?.get("authorizedUids") as? List<*>)
+                ?.mapNotNull { it as? String }
+                .orEmpty()
+            val updates = mutableMapOf<String, Any>(
+                "developerUid" to (existing?.getString("developerUid")?.takeIf { it.isNotBlank() } ?: uid),
+                "originalDeveloperUid" to originalUid,
+                "authorizedUids" to (listOf(originalUid) + rawAuthUids + uid).filter { it.isNotBlank() }.distinct().take(20),
+                "developerName" to (existing?.getString("developerName")?.takeIf { it.isNotBlank() } ?: "Abdullah Mustafa"),
+                "whatsappNumber" to (existing?.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: "201063006506"),
+                "storeUrl" to (existing?.getString("storeUrl") ?: ""),
+                "storeCategories" to cleanList,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            docRef.set(updates, SetOptions.merge()).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -318,40 +411,27 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         val path = "users/$uid"
         return try {
             val docRef = db.collection("users").document(uid)
-            val existing = docRef.get().await()
+            val existing = runCatching { docRef.get().await() }.getOrNull()
             val safeLang = if (preferredLanguage == "ar") "ar" else "en"
             val safeRegion = if (creatorRegion in listOf("arab", "global", "both")) creatorRegion else "both"
             val safeName = displayName.trim().take(80).ifBlank { "Player" }
             val safePlatforms = favoritePlatforms.take(6)
             val safeGenres = favoriteGenres.take(12)
 
-            if (existing.exists()) {
-                docRef.update(
-                    mapOf(
-                        "displayName" to safeName,
-                        "preferredLanguage" to safeLang,
-                        "creatorRegion" to safeRegion,
-                        "favoritePlatforms" to safePlatforms,
-                        "favoriteGenres" to safeGenres,
-                        "onboardingCompleted" to onboardingCompleted,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
-            } else {
-                docRef.set(
-                    mapOf(
-                        "userId" to uid,
-                        "displayName" to safeName,
-                        "preferredLanguage" to safeLang,
-                        "creatorRegion" to safeRegion,
-                        "favoritePlatforms" to safePlatforms,
-                        "favoriteGenres" to safeGenres,
-                        "onboardingCompleted" to onboardingCompleted,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                ).await()
+            val payload = mutableMapOf<String, Any>(
+                "userId" to uid,
+                "displayName" to safeName,
+                "preferredLanguage" to safeLang,
+                "creatorRegion" to safeRegion,
+                "favoritePlatforms" to safePlatforms,
+                "favoriteGenres" to safeGenres,
+                "onboardingCompleted" to onboardingCompleted,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (existing == null || !existing.exists() || existing.get("createdAt") == null) {
+                payload["createdAt"] = FieldValue.serverTimestamp()
             }
+            docRef.set(payload, SetOptions.merge()).await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -461,8 +541,8 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                     "appStoreUrl" to dossier.appStoreUrl.take(500),
                     "officialWebUrl" to dossier.officialWebUrl.take(500),
                     "altStoreUrl" to dossier.altStoreUrl.take(500),
-                    "iconUrl" to dossier.iconUrl.take(500),
-                    "bannerUrl" to dossier.bannerUrl.take(500),
+                    "iconUrl" to dossier.iconUrl.take(250_000),
+                    "bannerUrl" to dossier.bannerUrl.take(350_000),
                     "appSizeText" to dossier.appSizeText.take(60),
                     "strategies" to safeStrategies,
                     "creatorsArab" to safeCreatorsArab,
@@ -521,6 +601,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         itemId: String?,
         title: String,
         gameTitle: String,
+        gameIconUrl: String = "",
         category: String,
         priceText: String,
         description: String,
@@ -528,9 +609,10 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         inStock: Boolean
     ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
-        val safeCategory = if (category in listOf("TOP_UP", "GAME_ACCOUNT", "GIFT_CARD", "CLUB", "SERVICE")) category else "TOP_UP"
+        val safeCategory = category.trim().uppercase().replace(Regex("[^A-Z0-9_]"), "_").take(60).ifBlank { "TOP_UP" }
         val cleanTitle = title.trim().take(120)
         val cleanGame = gameTitle.trim().take(120)
+        val cleanIcon = gameIconUrl.trim().take(250_000)
         val cleanPrice = priceText.trim().take(60)
         if (cleanTitle.isEmpty() || cleanGame.isEmpty() || cleanPrice.isEmpty()) {
             return Result.failure(IllegalArgumentException("Title, game and price are required"))
@@ -549,6 +631,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                         "developerUid" to uid,
                         "title" to cleanTitle,
                         "gameTitle" to cleanGame,
+                        "gameIconUrl" to cleanIcon,
                         "category" to safeCategory,
                         "priceText" to cleanPrice,
                         "description" to description.trim().take(1000),
@@ -563,6 +646,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                     mapOf(
                         "title" to cleanTitle,
                         "gameTitle" to cleanGame,
+                        "gameIconUrl" to cleanIcon,
                         "category" to safeCategory,
                         "priceText" to cleanPrice,
                         "description" to description.trim().take(1000),
@@ -581,11 +665,126 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         }
     }
 
+    suspend fun toggleStoreItemStock(itemId: String, newInStock: Boolean): Result<Unit> {
+        val path = "store_items/$itemId"
+        return try {
+            requireUserId()
+            db.collection("store_items").document(itemId).update(
+                mapOf(
+                    "inStock" to newInStock,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
     suspend fun deleteStoreItem(itemId: String): Result<Unit> {
         val path = "store_items/$itemId"
         return try {
             requireUserId()
             db.collection("store_items").document(itemId).delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, path)
+            Result.failure(e)
+        }
+    }
+
+    // 3C. Shared Developer-Added Catalog Games (/catalog_games/{gameId})
+    fun observeCatalogGames(expectedUid: String): Flow<List<SavedGame>> = flow {
+        requireUserId()
+        val path = "catalog_games"
+        emitAll(
+            db.collection("catalog_games")
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(
+                        SavedGame::class.java,
+                        DocumentSnapshot.ServerTimestampBehavior.ESTIMATE
+                    ).sortedByDescending { it.updatedAt ?: it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    unwrapAndLogFlowError(error, OperationType.LIST, path, expectedUid)
+                }
+        )
+    }
+
+    suspend fun upsertCatalogGame(dossier: GameDossier): Result<String> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val safeDocId = dossier.id.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(100).ifBlank {
+            "cat_${System.currentTimeMillis()}"
+        }
+        val path = "catalog_games/$safeDocId"
+        return try {
+            val docRef = db.collection("catalog_games").document(safeDocId)
+            val platformsCsv = dossier.platforms.joinToString(",") { it.name }.ifBlank { "ANDROID" }.take(160)
+            val safeYear = dossier.releaseYear.coerceIn(1970, 2035).toLong()
+            val safeRating = dossier.rating.coerceIn(0.0, 5.0)
+            val safeTitle = dossier.title.trim().take(120)
+                .ifBlank { dossier.titleAr.trim().take(120) }
+                .ifBlank { "Untitled Game" }
+            val safeGenre = dossier.genre.trim().ifBlank { "Action" }.take(60)
+            val safeStrategies = dossier.strategies.filter { it.isNotBlank() }.map { it.take(300) }.take(15)
+            val safeCreatorsArab = dossier.creatorsArab.filter { it.isNotBlank() }.map { it.take(100) }.take(10)
+            val safeCreatorsGlobal = dossier.creatorsGlobal.filter { it.isNotBlank() }.map { it.take(100) }.take(10)
+            val safeMilestones = dossier.journeyMilestones.filter { it.isNotBlank() }.map { it.take(240) }.take(15)
+
+            docRef.set(
+                mapOf(
+                    "userId" to uid,
+                    "title" to safeTitle,
+                    "subtitle" to dossier.subtitle.take(240),
+                    "developer" to dossier.developer.take(120),
+                    "genre" to safeGenre,
+                    "platformsCsv" to platformsCsv,
+                    "releaseYear" to safeYear,
+                    "activePlayersText" to dossier.activePlayersText.take(120),
+                    "revenueText" to dossier.revenueText.take(120),
+                    "rating" to safeRating,
+                    "summary" to dossier.summary.take(3000),
+                    "awardsSummary" to dossier.awardsSummary.take(1500),
+                    "recordsSummary" to dossier.recordsSummary.take(1500),
+                    "androidPackage" to dossier.androidPackage.take(160),
+                    "playStoreUrl" to dossier.playStoreUrl.take(500),
+                    "appStoreUrl" to dossier.appStoreUrl.take(500),
+                    "officialWebUrl" to dossier.officialWebUrl.take(500),
+                    "altStoreUrl" to dossier.altStoreUrl.take(500),
+                    "iconUrl" to dossier.iconUrl.take(250_000),
+                    "bannerUrl" to dossier.bannerUrl.take(350_000),
+                    "appSizeText" to dossier.appSizeText.take(60),
+                    "strategies" to safeStrategies,
+                    "creatorsArab" to safeCreatorsArab,
+                    "creatorsGlobal" to safeCreatorsGlobal,
+                    "journeyMilestones" to safeMilestones,
+                    "aiGenerated" to dossier.aiGenerated,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                ),
+                SetOptions.merge()
+            ).await()
+            Result.success(safeDocId)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.WRITE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteCatalogGame(gameId: String): Result<Unit> {
+        val safeDocId = gameId.replace(Regex("[^a-zA-Z0-9_\\-]"), "_").take(100)
+        val path = "catalog_games/$safeDocId"
+        return try {
+            requireUserId()
+            db.collection("catalog_games").document(safeDocId).delete().await()
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e
@@ -946,7 +1145,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "authorRole" to if (isDeveloper) "DEVELOPER" else "USER",
                 "gameId" to gameId.trim().take(120),
                 "gameTitle" to cleanGameTitle,
-                "gameIconUrl" to gameIconUrl.trim().take(500),
+                "gameIconUrl" to gameIconUrl.trim().take(250_000),
                 "title" to title.trim().take(160),
                 "topic" to safeTopic,
                 "body" to cleanBody,
@@ -1193,7 +1392,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 mapOf(
                     "listingPostId" to listing.id,
                     "gameTitle" to listing.gameTitle.trim().take(120).ifBlank { "Account Trade" },
-                    "gameIconUrl" to listing.gameIconUrl.trim().take(500),
+                    "gameIconUrl" to listing.gameIconUrl.trim().take(250_000),
                     "priceText" to listing.priceText.trim().take(60),
                     "sellerUid" to listing.userId,
                     "sellerName" to listing.authorName.trim().take(80).ifBlank { "Seller" },

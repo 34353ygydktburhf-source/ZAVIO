@@ -59,10 +59,10 @@ import com.example.i18n.stringsFor
 import com.example.ui.components.AmbientLiquidGlassBackground
 import com.example.ui.components.FloatingGlassNavBar
 import com.example.ui.components.MainNavTab
-import com.example.ui.components.ZavioReturningLaunchSplash
 import com.example.ui.components.ZavioSkeletonLedgerScreen
 import com.example.ui.screens.AiDiscoveryScreen
 import com.example.ui.screens.AuthOnboardingScreen
+import com.example.ui.screens.DeveloperGameEditorSheet
 import com.example.ui.screens.DeveloperStoreSettingsScreen
 import com.example.ui.screens.DeveloperWelcomeScreen
 import com.example.ui.screens.DeviceCompatibilityScreen
@@ -126,15 +126,19 @@ private fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
 fun GamePulseRootApp() {
     if (LocalInspectionMode.current) {
         GamePulseTheme(isArabic = true, isDarkTheme = true) {
-            AuthOnboardingScreen(
-                selectedLanguage = AppLanguage.ARABIC,
-                selectedRegion = CreatorRegion.BOTH,
-                onLanguageChange = {},
-                onRegionChange = {},
-                onPlatformsGenresConfirmed = { _, _ -> },
-                onAuthSuccess = {},
-                initialWelcomePhase = 2
-            )
+            CompositionLocalProvider(
+                LocalAppStrings provides stringsFor(AppLanguage.ARABIC),
+                LocalAppLanguage provides AppLanguage.ARABIC
+            ) {
+                AuthOnboardingScreen(
+                    selectedLanguage = AppLanguage.ARABIC,
+                    selectedRegion = CreatorRegion.BOTH,
+                    onLanguageChange = {},
+                    onRegionChange = {},
+                    onPlatformsGenresConfirmed = { _, _ -> },
+                    onAuthSuccess = {}
+                )
+            }
         }
         return
     }
@@ -143,15 +147,16 @@ fun GamePulseRootApp() {
     val scope = rememberCoroutineScope()
     val isDarkTheme by ThemePreferences.observeIsDarkMode(context)
         .collectAsStateWithLifecycle(initialValue = true)
+    val savedLangCode by ThemePreferences.observeAppLanguage(context)
+        .collectAsStateWithLifecycle(initialValue = AppLanguage.ARABIC.code)
+    val persistedLanguage = remember(savedLangCode) { AppLanguage.fromCode(savedLangCode) }
 
-    var pendingLanguage by remember { mutableStateOf(AppLanguage.ARABIC) }
+    var pendingLanguage by remember(persistedLanguage) { mutableStateOf(persistedLanguage) }
     var pendingRegion by remember { mutableStateOf(CreatorRegion.BOTH) }
     var pendingPlatforms by remember { mutableStateOf(listOf("ANDROID", "PC")) }
     var pendingGenres by remember { mutableStateOf(listOf("Strategy", "Action RPG")) }
 
     val auth = remember { Firebase.auth }
-    val startedSignedIn = remember { auth.currentUser != null }
-    var returningSplashDone by rememberSaveable { mutableStateOf(false) }
     val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
 
     GamePulseTheme(
@@ -163,7 +168,12 @@ fun GamePulseRootApp() {
             AuthOnboardingScreen(
                 selectedLanguage = pendingLanguage,
                 selectedRegion = pendingRegion,
-                onLanguageChange = { pendingLanguage = it },
+                onLanguageChange = { lang ->
+                    pendingLanguage = lang
+                    scope.launch {
+                        ThemePreferences.setAppLanguage(context, lang.code)
+                    }
+                },
                 onRegionChange = { pendingRegion = it },
                 onPlatformsGenresConfirmed = { platforms, genres ->
                     pendingPlatforms = platforms
@@ -173,29 +183,20 @@ fun GamePulseRootApp() {
             )
         } else {
             val uid = user.uid
-            Box(modifier = Modifier.fillMaxSize()) {
-                key(uid) {
-                    AuthenticatedGamePulseShell(
-                        currentUser = user,
-                        initialLanguage = pendingLanguage,
-                        initialRegion = pendingRegion,
-                        initialPlatforms = pendingPlatforms,
-                        initialGenres = pendingGenres,
-                        isDarkTheme = isDarkTheme,
-                        onThemeChange = { dark ->
-                            scope.launch {
-                                ThemePreferences.setDarkMode(context, dark)
-                            }
+            key(uid) {
+                AuthenticatedGamePulseShell(
+                    currentUser = user,
+                    initialLanguage = pendingLanguage,
+                    initialRegion = pendingRegion,
+                    initialPlatforms = pendingPlatforms,
+                    initialGenres = pendingGenres,
+                    isDarkTheme = isDarkTheme,
+                    onThemeChange = { dark ->
+                        scope.launch {
+                            ThemePreferences.setDarkMode(context, dark)
                         }
-                    )
-                }
-
-                // Every cold launch by an already signed-in user plays fullscreen ZAVIO character -> shrink into Home
-                if (startedSignedIn && !returningSplashDone) {
-                    ZavioReturningLaunchSplash(
-                        onFinished = { returningSplashDone = true }
-                    )
-                }
+                    }
+                )
             }
         }
     }
@@ -270,8 +271,11 @@ private fun AuthenticatedGamePulseShell(
     val welcomeDismissed by viewModel.welcomeDismissed.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val isDeveloper by viewModel.isDeveloperState.collectAsStateWithLifecycle()
+    val isSavingDevConfig by viewModel.isSavingDevConfig.collectAsStateWithLifecycle()
+    val devGameDraftState by viewModel.devGameDraftState.collectAsStateWithLifecycle()
     val resolvedEmail by viewModel.resolvedEmail.collectAsStateWithLifecycle()
     val savedIds by viewModel.effectiveSavedIds.collectAsStateWithLifecycle()
+    var showDevAddGameSheet by remember { mutableStateOf(false) }
 
     val strings = stringsFor(language)
     val layoutDirection = if (language == AppLanguage.ARABIC) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -318,7 +322,7 @@ private fun AuthenticatedGamePulseShell(
 
     var bootstrapTimedOut by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        delay(4_500L)
+        delay(6_500L)
         bootstrapTimedOut = true
     }
 
@@ -347,6 +351,7 @@ private fun AuthenticatedGamePulseShell(
                 if (isDeveloper) {
                     DeveloperWelcomeScreen(
                         developerConfig = devConfig,
+                        isSaving = isSavingDevConfig,
                         onSaveAndEnter = { devName, storeTitle, storeSubtitle, storeUrl, whatsapp, fb, ig, instapay ->
                             viewModel.saveDeveloperWelcomeConfig(
                                 devName = devName,
@@ -613,11 +618,12 @@ private fun AuthenticatedGamePulseShell(
                                     allGames = allGames,
                                     isDeveloper = isDeveloper,
                                     unreadInboxCount = unreadDevCount,
-                                    onSaveStoreItem = { itemId, title, gameTitle, category, priceText, description, accountProvider, inStock, done ->
+                                    onSaveStoreItem = { itemId, title, gameTitle, gameIconUrl, category, priceText, description, accountProvider, inStock, done ->
                                         viewModel.saveStoreItem(
                                             itemId = itemId,
                                             title = title,
                                             gameTitle = gameTitle,
+                                            gameIconUrl = gameIconUrl,
                                             category = category,
                                             priceText = priceText,
                                             description = description,
@@ -625,6 +631,12 @@ private fun AuthenticatedGamePulseShell(
                                             inStock = inStock,
                                             onDone = done
                                         )
+                                    },
+                                    onSaveStoreCategories = { categories, done ->
+                                        viewModel.saveDeveloperStoreCategories(categories, done)
+                                    },
+                                    onToggleStoreItemStock = { item ->
+                                        viewModel.toggleStoreItemInStock(item)
                                     },
                                     onDeleteStoreItem = { itemId -> viewModel.deleteStoreItem(itemId) },
                                     onPlaceOrder = { item, note ->
@@ -634,6 +646,13 @@ private fun AuthenticatedGamePulseShell(
                                     },
                                     onGetSavedRechargeData = { gameTitle ->
                                         viewModel.getSavedRechargeData(gameTitle)
+                                    },
+                                    onResolveGameIcon = { rawGameName, onResult ->
+                                        viewModel.resolveGameIconForListing(rawGameName, onResult)
+                                    },
+                                    onOpenAddDeveloperGame = {
+                                        viewModel.resetDevGameDraft()
+                                        showDevAddGameSheet = true
                                     },
                                     onOpenMySupportChats = { navController.navigate("support_tickets") },
                                     onOpenNewTicket = { navController.navigate("new_ticket") },
@@ -845,6 +864,7 @@ private fun AuthenticatedGamePulseShell(
                             composable("developer_settings") {
                                 DeveloperStoreSettingsScreen(
                                     developerConfig = devConfig,
+                                    isSaving = isSavingDevConfig,
                                     onSave = { name, title, sub, url, wa, fb, ig, instapay ->
                                         viewModel.saveDeveloperWelcomeConfig(
                                             devName = name,
@@ -873,7 +893,12 @@ private fun AuthenticatedGamePulseShell(
                                     userProfile = userProfile,
                                     isDarkTheme = isDarkTheme,
                                     onThemeChange = onThemeChange,
-                                    onLanguageChange = { viewModel.setLanguage(it) },
+                                    onLanguageChange = { lang ->
+                                        viewModel.setLanguage(lang)
+                                        scope.launch {
+                                            ThemePreferences.setAppLanguage(context, lang.code)
+                                        }
+                                    },
                                     onRegionChange = { viewModel.setCreatorRegion(it) },
                                     onUpdateAccount = { newName, newRegion, platforms, genres, done ->
                                         viewModel.updateUserAccountDetails(
@@ -891,12 +916,38 @@ private fun AuthenticatedGamePulseShell(
                                     onBack = { navController.popBackStack() },
                                     unreadInboxCount = unreadDevCount,
                                     onOpenDeveloperSettings = { navController.navigate("developer_settings") },
+                                    onOpenAddDeveloperGame = {
+                                        viewModel.resetDevGameDraft()
+                                        showDevAddGameSheet = true
+                                    },
                                     onOpenSupportChats = { navController.navigate("support_tickets") },
                                     onOpenNewDeveloperMessage = { navController.navigate("new_ticket") },
                                     onRefreshDeveloperAccess = { viewModel.refreshDeveloperAccess() }
                                 )
                             }
                         }
+                    }
+
+                    if (showDevAddGameSheet && isDeveloper) {
+                        DeveloperGameEditorSheet(
+                            draftState = devGameDraftState,
+                            onResolveGameIcon = { rawName, onRes ->
+                                viewModel.resolveGameIconForListing(rawName, onRes)
+                            },
+                            onGenerateWithAi = { rawName ->
+                                viewModel.generateNewGameDraftWithAi(rawName)
+                            },
+                            onRegenerateArtwork = { title, genre ->
+                                viewModel.regenerateDraftArtwork(title, genre)
+                            },
+                            onSaveGame = { dossier, onDone ->
+                                viewModel.saveDeveloperCatalogGame(dossier, onDone)
+                            },
+                            onDismiss = {
+                                showDevAddGameSheet = false
+                                viewModel.resetDevGameDraft()
+                            }
+                        )
                     }
                 }
             }

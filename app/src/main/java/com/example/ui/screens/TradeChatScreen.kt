@@ -18,15 +18,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Gavel
@@ -39,11 +41,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,13 +52,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.SubcomposeAsyncImage
 import coil.request.ImageRequest
 import com.example.data.model.HeldPiiRecord
@@ -219,20 +221,29 @@ fun TradeChatsInboxScreen(
                         }
                         val timeText = (chat.updatedAt ?: chat.createdAt)?.toDate()?.let { dateFmt.format(it) }.orEmpty()
 
-                        GlassCard(
-                            onClick = { onOpenTradeChat(chat.id) },
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = palette.surfaceCard,
+                            border = BorderStroke(
+                                width = if (chat.mediatorStatus == "REQUESTED" && isDeveloper) 1.dp else 0.75.dp,
+                                color = if (chat.mediatorStatus == "REQUESTED" && isDeveloper) SunsetAmber.copy(alpha = 0.55f) else palette.borderDim
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { onOpenTradeChat(chat.id) }
                                 .testTag("trade_chat_item_${chat.id}")
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(50.dp)
+                                        .size(52.dp)
                                         .clip(RoundedCornerShape(14.dp))
                                         .background(palette.surfaceElevated),
                                     contentAlignment = Alignment.Center
@@ -273,9 +284,38 @@ fun TradeChatsInboxScreen(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = "${chat.gameTitle} • ${chat.priceText}",
+                                            text = chat.gameTitle,
                                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                             color = palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (chat.priceText.isNotBlank()) {
+                                            Spacer(Modifier.width(6.dp))
+                                            Surface(
+                                                shape = RoundedCornerShape(10.dp),
+                                                color = EmeraldPulse.copy(alpha = 0.14f)
+                                            ) {
+                                                Text(
+                                                    text = chat.priceText,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                    color = EmeraldPulse,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Text(
+                                            text = partnerLabel,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = ElectricCyan,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f)
@@ -288,14 +328,6 @@ fun TradeChatsInboxScreen(
                                             )
                                         }
                                     }
-
-                                    Text(
-                                        text = partnerLabel,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = ElectricCyan,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
 
                                     if (chat.lastMessage.isNotBlank()) {
                                         Text(
@@ -347,6 +379,7 @@ fun TradeChatRoomScreen(
 ) {
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
+    val context = LocalContext.current
     var draftText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val messages = (messagesState as? DataState.Success)?.data.orEmpty()
@@ -358,21 +391,17 @@ fun TradeChatRoomScreen(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding()
-    ) {
-        // Top Header
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Frosted Top Header
         Surface(
-            color = palette.surfaceCard,
-            border = BorderStroke(0.75.dp, palette.glassBorder),
+            color = palette.surfaceFrosted,
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
@@ -380,22 +409,52 @@ fun TradeChatRoomScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    IconButton(
-                        onClick = onBack,
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surfaceElevated,
+                        border = BorderStroke(0.75.dp, palette.borderDim),
                         modifier = Modifier
                             .size(48.dp)
                             .testTag("trade_chat_back_btn")
                     ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = strings.backLabel,
-                            tint = palette.textPrimary
-                        )
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = strings.backLabel,
+                                tint = palette.textPrimary
+                            )
+                        }
                     }
+
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(palette.surfaceElevated),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (!chat?.gameIconUrl.isNullOrBlank()) {
+                            SubcomposeAsyncImage(
+                                model = ImageRequest.Builder(context)
+                                    .data(chat?.gameIconUrl)
+                                    .crossfade(true)
+                                    .build(),
+                                contentDescription = chat?.gameTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                                error = {
+                                    Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = ElectricCyan)
+                                }
+                            )
+                        } else {
+                            Icon(Icons.Rounded.SportsEsports, contentDescription = null, tint = ElectricCyan)
+                        }
+                    }
+
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = chat?.let { "${it.gameTitle} • ${it.priceText}" } ?: strings.tradeChatsTitle,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = palette.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -403,7 +462,7 @@ fun TradeChatRoomScreen(
                         if (chat != null) {
                             Text(
                                 text = "${chat.buyerName} <-> ${chat.sellerName}",
-                                style = MaterialTheme.typography.labelMedium,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = palette.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -437,53 +496,59 @@ fun TradeChatRoomScreen(
 
                 // Mediator Controls Row
                 if (chat != null) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (!isDeveloper && chat.mediatorStatus == "NONE") {
-                            GlassPill(
-                                text = strings.requestMediatorBtn,
-                                icon = Icons.Rounded.Gavel,
-                                accentColor = SunsetAmber,
-                                selected = true,
-                                modifier = Modifier.testTag("request_mediator_btn"),
-                                onClick = { onRequestMediator(chat) }
-                            )
-                        }
-                        if (isDeveloper && (chat.mediatorStatus == "NONE" || chat.mediatorStatus == "REQUESTED")) {
-                            GlassPill(
-                                text = strings.joinAsMediatorBtn,
-                                icon = Icons.Rounded.VerifiedUser,
-                                accentColor = EmeraldPulse,
-                                selected = true,
-                                modifier = Modifier.testTag("join_as_mediator_btn"),
-                                onClick = { onJoinAsMediator(chat) }
-                            )
-                        }
-                        if (isDeveloper && chat.mediatorStatus == "JOINED") {
-                            GlassPill(
-                                text = strings.closeMediationSoldBtn,
-                                icon = Icons.Rounded.CheckCircle,
-                                accentColor = EmeraldPulse,
-                                selected = true,
-                                modifier = Modifier.testTag("close_mediation_sold_btn"),
-                                onClick = { onCloseMediation(chat, true) }
-                            )
-                            GlassPill(
-                                text = strings.closeMediationCancelBtn,
-                                icon = Icons.Rounded.Close,
-                                accentColor = NeonRose,
-                                selected = false,
-                                modifier = Modifier.testTag("close_mediation_cancel_btn"),
-                                onClick = { onCloseMediation(chat, false) }
-                            )
+                    val hasMediatorRow = (!isDeveloper && chat.mediatorStatus == "NONE") ||
+                        (isDeveloper && (chat.mediatorStatus == "NONE" || chat.mediatorStatus == "REQUESTED" || chat.mediatorStatus == "JOINED"))
+                    if (hasMediatorRow) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (!isDeveloper && chat.mediatorStatus == "NONE") {
+                                GlassPill(
+                                    text = strings.requestMediatorBtn,
+                                    icon = Icons.Rounded.Gavel,
+                                    accentColor = SunsetAmber,
+                                    selected = true,
+                                    modifier = Modifier.testTag("request_mediator_btn"),
+                                    onClick = { onRequestMediator(chat) }
+                                )
+                            }
+                            if (isDeveloper && (chat.mediatorStatus == "NONE" || chat.mediatorStatus == "REQUESTED")) {
+                                GlassPill(
+                                    text = strings.joinAsMediatorBtn,
+                                    icon = Icons.Rounded.VerifiedUser,
+                                    accentColor = EmeraldPulse,
+                                    selected = true,
+                                    modifier = Modifier.testTag("join_as_mediator_btn"),
+                                    onClick = { onJoinAsMediator(chat) }
+                                )
+                            }
+                            if (isDeveloper && chat.mediatorStatus == "JOINED") {
+                                GlassPill(
+                                    text = strings.closeMediationSoldBtn,
+                                    icon = Icons.Rounded.CheckCircle,
+                                    accentColor = EmeraldPulse,
+                                    selected = true,
+                                    modifier = Modifier.testTag("close_mediation_sold_btn"),
+                                    onClick = { onCloseMediation(chat, true) }
+                                )
+                                GlassPill(
+                                    text = strings.closeMediationCancelBtn,
+                                    icon = Icons.Rounded.Close,
+                                    accentColor = NeonRose,
+                                    selected = false,
+                                    modifier = Modifier.testTag("close_mediation_cancel_btn"),
+                                    onClick = { onCloseMediation(chat, false) }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+
+        HorizontalDivider(color = palette.borderDim.copy(alpha = 0.6f))
 
         // Anti-bypass safety notice
         Surface(
@@ -515,7 +580,7 @@ fun TradeChatRoomScreen(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth(),
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             if (messagesState is DataState.Loading && messages.isEmpty()) {
@@ -576,47 +641,55 @@ fun TradeChatRoomScreen(
                         }
                     }
                 } else {
+                    val bubbleShape = RoundedCornerShape(
+                        topStart = 20.dp,
+                        topEnd = 20.dp,
+                        bottomStart = if (isMine) 20.dp else 5.dp,
+                        bottomEnd = if (isMine) 5.dp else 20.dp
+                    )
+                    val bubbleBrush = when {
+                        isMediatorMsg -> Brush.linearGradient(
+                            listOf(SunsetAmber.copy(alpha = 0.18f), SunsetAmber.copy(alpha = 0.12f))
+                        )
+                        isMine -> Brush.linearGradient(
+                            listOf(Color(0xFF176EE5), Color(0xFF0EA5E9))
+                        )
+                        else -> Brush.linearGradient(listOf(palette.surfaceCard, palette.surfaceCard))
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = if (isMine) Arrangement.End else Arrangement.Start
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(
-                                topStart = 16.dp,
-                                topEnd = 16.dp,
-                                bottomStart = if (isMine) 16.dp else 4.dp,
-                                bottomEnd = if (isMine) 4.dp else 16.dp
-                            ),
-                            color = when {
-                                isMediatorMsg -> SunsetAmber.copy(alpha = 0.16f)
-                                isMine -> accent.copy(alpha = 0.16f)
-                                else -> palette.surfaceElevated
-                            },
-                            border = BorderStroke(
+                            shape = bubbleShape,
+                            color = Color.Transparent,
+                            border = if (isMine && !isMediatorMsg) null else BorderStroke(
                                 0.75.dp,
-                                if (isHeld) SunsetAmber.copy(alpha = 0.55f) else palette.glassBorder
+                                if (isHeld) SunsetAmber.copy(alpha = 0.55f) else palette.borderDim
                             ),
-                            modifier = Modifier.fillMaxWidth(0.84f)
+                            modifier = Modifier
+                                .widthIn(max = 310.dp)
+                                .clip(bubbleShape)
+                                .background(bubbleBrush)
                         ) {
                             Column(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
                                         text = "${msg.senderName} • $roleLabel",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = accent
+                                        color = if (isMine && !isMediatorMsg) Color.White.copy(alpha = 0.92f) else accent
                                     )
                                     if (timeText.isNotEmpty()) {
                                         Text(
-                                            text = timeText,
+                                            text = "• $timeText",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = palette.textSecondary
+                                            color = if (isMine && !isMediatorMsg) Color.White.copy(alpha = 0.74f) else palette.textSecondary
                                         )
                                     }
                                 }
@@ -662,15 +735,15 @@ fun TradeChatRoomScreen(
                                     isApproved && msg.approvedText.isNotBlank() -> {
                                         Text(
                                             text = msg.approvedText,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = palette.textPrimary
+                                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                                            color = if (isMine && !isMediatorMsg) Color.White else palette.textPrimary
                                         )
                                     }
                                     else -> {
                                         Text(
                                             text = msg.body,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = palette.textPrimary
+                                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                                            color = if (isMine && !isMediatorMsg) Color.White else palette.textPrimary
                                         )
                                     }
                                 }
@@ -681,58 +754,85 @@ fun TradeChatRoomScreen(
             }
         }
 
-        // Composer
+        // Sleek Pill Composer
         if (chat != null) {
-            Surface(
-                color = palette.surfaceCard,
-                border = BorderStroke(0.75.dp, palette.glassBorder),
-                modifier = Modifier.fillMaxWidth()
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(palette.background.copy(alpha = 0.95f))
+                    .navigationBarsPadding()
+                    .imePadding()
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = palette.surfaceCard,
+                    border = BorderStroke(
+                        1.dp,
+                        if (draftText.isNotBlank()) EmeraldPulse.copy(alpha = 0.55f) else palette.borderDim
+                    ),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    OutlinedTextField(
-                        value = draftText,
-                        onValueChange = { draftText = it },
-                        placeholder = { Text(strings.tradeChatInputHint, color = palette.textSecondary) },
-                        maxLines = 4,
-                        shape = RoundedCornerShape(22.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = ElectricCyan,
-                            unfocusedBorderColor = palette.glassBorder,
-                            focusedTextColor = palette.textPrimary,
-                            unfocusedTextColor = palette.textPrimary,
-                            focusedContainerColor = palette.surfaceElevated,
-                            unfocusedContainerColor = palette.surfaceElevated
-                        ),
+                    Row(
                         modifier = Modifier
-                            .weight(1f)
-                            .testTag("trade_chat_input")
-                    )
-                    Surface(
-                        shape = CircleShape,
-                        color = if (draftText.isNotBlank()) EmeraldPulse else palette.surfaceElevated,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(48.dp)
-                            .clip(CircleShape)
-                            .clickable(enabled = draftText.isNotBlank()) {
-                                val messageToSend = draftText
-                                onSendMessage(chat, messageToSend) {
-                                    draftText = ""
-                                }
-                            }
-                            .testTag("trade_chat_send_btn")
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (draftText.isEmpty()) {
+                                Text(
+                                    text = strings.tradeChatInputHint,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            BasicTextField(
+                                value = draftText,
+                                onValueChange = { draftText = it },
+                                textStyle = MaterialTheme.typography.bodyLarge.copy(color = palette.textPrimary),
+                                cursorBrush = SolidColor(EmeraldPulse),
+                                maxLines = 4,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("trade_chat_input")
+                            )
+                        }
+
+                        val canSend = draftText.isNotBlank()
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (canSend) {
+                                        Brush.linearGradient(listOf(EmeraldPulse, ElectricCyan))
+                                    } else {
+                                        Brush.linearGradient(listOf(palette.surfaceElevated, palette.surfaceElevated))
+                                    }
+                                )
+                                .clickable(enabled = canSend) {
+                                    val messageToSend = draftText
+                                    onSendMessage(chat, messageToSend) {
+                                        draftText = ""
+                                    }
+                                }
+                                .testTag("trade_chat_send_btn"),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                imageVector = Icons.Rounded.ArrowUpward,
                                 contentDescription = strings.sendReply,
-                                tint = if (draftText.isNotBlank()) Color.Black else palette.textSecondary
+                                tint = if (canSend) Color.Black else palette.textSecondary,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }

@@ -349,6 +349,59 @@ interface AppStrings {
     val tradeRoleMediator: String
     val escrowSafetyNotice: String
     val postTitleHint: String
+    // Redesigned Welcome Hero & Social Marketplace / PDA
+    val welcomeHeroPrefix: String
+    val welcomeHeroTagline: String
+    val welcomeSignInBtn: String
+    val welcomeFooterPrefix: String
+    val welcomeFooterConnector: String
+    val deletePostLabel: String
+    val deleteConfirmTitle: String
+    val deleteConfirmBody: String
+    val confirmDeleteBtn: String
+    val cancelBtn: String
+    val noCommentsYet: String
+    val inspectAccountBtn: String
+    val readMoreLabel: String
+    val accountSpecsHeader: String
+    val openGamePageBtn: String
+    val privateContactHint: String
+    val tradeChatShortBtn: String
+    val escrowVerifiedTag: String
+    // Add New Game + AI Art + Store Availability + Developer Validation
+    val addGameBtn: String
+    val addNewGameTitle: String
+    val addNewGameSubtitle: String
+    val gameTitleFieldLabel: String
+    val gameTitleFieldHint: String
+    val generateWithAiAndArtBtn: String
+    val generatingGameAndArtProgress: String
+    val aiArtworkGeneratedBadge: String
+    val aiArtworkErrorRetry: String
+    val saveGameToCatalogBtn: String
+    val gameSavedToCatalogMsg: String
+    val autoIconMatchedLabel: String
+    val inStockBadge: String
+    val outOfStockBadge: String
+    val tapToToggleStockHint: String
+    val devWhatsappValidationError: String
+    val devNameValidationError: String
+    val storeTitleValidationError: String
+    // Listing Inquire, Photo Lightbox, Store Game Sub-Page & Custom Sections
+    val listingInquireBtn: String
+    val viewFullPhotoDesc: String
+    val storeCatMembership: String
+    val storeManageSectionsBtn: String
+    val storeManageSectionsTitle: String
+    val addCustomSectionBtn: String
+    val sectionNameArHint: String
+    val sectionNameEnHint: String
+    val storeSelectGameSubtitle: String
+    val storePackagesCountLabel: (Int) -> String
+    val storeAddPackageForGameBtn: String
+    val storeNoPackagesForGameTitle: String
+    val storePackagePresetLabel: String
+    val storeAllGamesSectionTitle: String
 }
 
 fun stringsFor(language: AppLanguage): AppStrings =
@@ -659,6 +712,56 @@ object ArabicStrings : AppStrings {
     override val tradeRoleMediator = "الوسيط الرسمي"
     override val escrowSafetyNotice = "لحماية الطرفين: يُمنع إرسال أرقام هواتف أو روابط خارجية إلا عبر الوسيط الرسمي."
     override val postTitleHint = "عنوان المنشور الإداري (اختياري)"
+    override val welcomeHeroPrefix = "مرحباً بك في عالم"
+    override val welcomeHeroTagline = "مجتمع الألعاب، متجر الألعاب، ومتجر حسابات في مكان واحد."
+    override val welcomeSignInBtn = "تسجيل الدخول"
+    override val welcomeFooterPrefix = "بالمتابعة، أنت توافق على "
+    override val welcomeFooterConnector = " و"
+    override val deletePostLabel = "حذف المنشور"
+    override val deleteConfirmTitle = "تأكيد الحذف"
+    override val deleteConfirmBody = "هل أنت متأكد من حذف هذا المنشور نهائياً؟"
+    override val confirmDeleteBtn = "حذف"
+    override val cancelBtn = "إلغاء"
+    override val noCommentsYet = "لا توجد تعليقات بعد. كن أول من يعلّق!"
+    override val inspectAccountBtn = "عرض التفاصيل"
+    override val readMoreLabel = "عرض المزيد"
+    override val accountSpecsHeader = "مواصفات الحساب المعروض"
+    override val openGamePageBtn = "صفحة اللعبة"
+    override val privateContactHint = "بيانات البائع السرية • اضغط للعرض"
+    override val tradeChatShortBtn = "شراء / شات"
+    override val escrowVerifiedTag = "وساطة آمنة"
+    override val addGameBtn = "إضافة لعبة جديدة"
+    override val addNewGameTitle = "إضافة لعبة جديدة للمكتبة"
+    override val addNewGameSubtitle = "اكتب اسم اللعبة لتوليد صورتها الحقيقية وملفها الكامل بالذكاء الاصطناعي وتفعيل ربطها تلقائياً بالمتجر والمجتمع"
+    override val gameTitleFieldLabel = "اسم اللعبة"
+    override val gameTitleFieldHint = "مثال: Valorant Mobile أو Black Myth Wukong"
+    override val generateWithAiAndArtBtn = "إنشاء البيانات وتوليد الصورة بالـ AI"
+    override val generatingGameAndArtProgress = "جارٍ البحث وتوليد صورة اللعبة الحقيقية بالذكاء الاصطناعي..."
+    override val aiArtworkGeneratedBadge = "تم توليد صورة اللعبة الحقيقية بالـ AI"
+    override val aiArtworkErrorRetry = "تعذر توليد الصورة بالذكاء الاصطناعي. أعد المحاولة"
+    override val saveGameToCatalogBtn = "حفظ اللعبة في نظام زافيو"
+    override val gameSavedToCatalogMsg = "تمت إضافة اللعبة وربط أيقونتها بالمتجر والمكتبة بنجاح"
+    override val autoIconMatchedLabel = "أيقونة اللعبة مرتبطة تلقائياً"
+    override val inStockBadge = "متوفر الآن"
+    override val outOfStockBadge = "غير متوفر"
+    override val tapToToggleStockHint = "اضغط لتبديل حالة التوفر"
+    override val devWhatsappValidationError = "يرجى إدخال رقم واتساب صحيح (4 أرقام على الأقل)"
+    override val devNameValidationError = "يرجى إدخال اسم المطور"
+    override val storeTitleValidationError = "يرجى إدخال اسم المتجر"
+    override val listingInquireBtn = "استفسار"
+    override val viewFullPhotoDesc = "معاينة الصورة بالحجم الكامل"
+    override val storeCatMembership = "عضويات وحزم شهرية"
+    override val storeManageSectionsBtn = "أقسام المتجر"
+    override val storeManageSectionsTitle = "إدارة وتخصيص أقسام المتجر"
+    override val addCustomSectionBtn = "إضافة قسم جديد"
+    override val sectionNameArHint = "اسم القسم بالعربية (مثال: عروض VIP)"
+    override val sectionNameEnHint = "اسم القسم بالإنجليزية (اختياري)"
+    override val storeSelectGameSubtitle = "اضغط على أي لعبة لاستعراض باقاتها وعروضها"
+    override val storePackagesCountLabel: (Int) -> String = { count -> "$count باقة" }
+    override val storeAddPackageForGameBtn = "إضافة باقة لهذه اللعبة"
+    override val storeNoPackagesForGameTitle = "لا توجد باقات مضافة لهذه اللعبة بعد"
+    override val storePackagePresetLabel = "القسم أو نوع الباقة"
+    override val storeAllGamesSectionTitle = "ألعاب المتجر"
 }
 
 object EnglishStrings : AppStrings {
@@ -966,6 +1069,56 @@ object EnglishStrings : AppStrings {
     override val tradeRoleMediator = "Official Mediator"
     override val escrowSafetyNotice = "For deal safety, phone numbers, emails, and external links are held until the Mediator approves."
     override val postTitleHint = "Admin post headline (optional)"
+    override val welcomeHeroPrefix = "Welcome to the world of"
+    override val welcomeHeroTagline = "Gaming community, game store, and account marketplace in one place."
+    override val welcomeSignInBtn = "Sign In"
+    override val welcomeFooterPrefix = "By continuing, you agree to the "
+    override val welcomeFooterConnector = " and "
+    override val deletePostLabel = "Delete Post"
+    override val deleteConfirmTitle = "Confirm Delete"
+    override val deleteConfirmBody = "Are you sure you want to permanently delete this post?"
+    override val confirmDeleteBtn = "Delete"
+    override val cancelBtn = "Cancel"
+    override val noCommentsYet = "No comments yet. Be the first to comment!"
+    override val inspectAccountBtn = "Inspect"
+    override val readMoreLabel = "Read more"
+    override val accountSpecsHeader = "Account Specifications"
+    override val openGamePageBtn = "Game Page"
+    override val privateContactHint = "Protected seller contact • Tap to inspect"
+    override val tradeChatShortBtn = "Trade"
+    override val escrowVerifiedTag = "Escrow Protected"
+    override val addGameBtn = "Add New Game"
+    override val addNewGameTitle = "Add New Game to Catalog"
+    override val addNewGameSubtitle = "Enter a game name to research its profile, generate real AI game artwork, and auto-link its icon across Store and Community"
+    override val gameTitleFieldLabel = "Game Name"
+    override val gameTitleFieldHint = "e.g. Valorant Mobile or Black Myth Wukong"
+    override val generateWithAiAndArtBtn = "Generate Game Data & Real AI Image"
+    override val generatingGameAndArtProgress = "Building dossier & generating real AI game artwork..."
+    override val aiArtworkGeneratedBadge = "Real AI artwork generated"
+    override val aiArtworkErrorRetry = "Could not generate AI artwork. Please retry"
+    override val saveGameToCatalogBtn = "Save Game to ZAVIO System"
+    override val gameSavedToCatalogMsg = "Game added & linked to Store and catalog!"
+    override val autoIconMatchedLabel = "Game icon linked automatically"
+    override val inStockBadge = "In Stock"
+    override val outOfStockBadge = "Out of Stock"
+    override val tapToToggleStockHint = "Tap badge to toggle stock status"
+    override val devWhatsappValidationError = "Please enter a valid WhatsApp number (at least 4 characters)"
+    override val devNameValidationError = "Please enter a developer name"
+    override val storeTitleValidationError = "Please enter a store title"
+    override val listingInquireBtn = "Inquire"
+    override val viewFullPhotoDesc = "View full-size photo"
+    override val storeCatMembership = "Monthly & Memberships"
+    override val storeManageSectionsBtn = "Store Sections"
+    override val storeManageSectionsTitle = "Manage & Customize Store Sections"
+    override val addCustomSectionBtn = "Add Custom Section"
+    override val sectionNameArHint = "Arabic section title (e.g. VIP Deals)"
+    override val sectionNameEnHint = "English section title (optional)"
+    override val storeSelectGameSubtitle = "Tap any game to browse its packages & offers"
+    override val storePackagesCountLabel: (Int) -> String = { count -> if (count == 1) "1 package" else "$count packages" }
+    override val storeAddPackageForGameBtn = "Add Package for This Game"
+    override val storeNoPackagesForGameTitle = "No packages listed for this game yet"
+    override val storePackagePresetLabel = "Package Section / Tier"
+    override val storeAllGamesSectionTitle = "Store Games"
 }
 
 val LocalAppStrings = compositionLocalOf<AppStrings> { EnglishStrings }

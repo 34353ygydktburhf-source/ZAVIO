@@ -2,24 +2,16 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,6 +37,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Castle
@@ -51,7 +45,9 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.PersonOutline
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.SportsEsports
@@ -59,9 +55,9 @@ import androidx.compose.material.icons.rounded.Terrain
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -70,10 +66,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -84,9 +78,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -95,6 +87,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -106,7 +99,6 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
@@ -121,7 +113,6 @@ import com.example.i18n.CreatorRegion
 import com.example.i18n.stringsFor
 import com.example.ui.components.AmbientLiquidGlassBackground
 import com.example.ui.components.GlassPrimaryButton
-import com.example.ui.components.ZavioFullscreenEyesCanvas
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
 import com.example.ui.theme.CyberViolet
@@ -130,7 +121,6 @@ import com.example.ui.theme.EmeraldPulse
 import com.example.ui.theme.NeonRose
 import com.example.ui.theme.SunsetAmber
 import com.example.ui.theme.ZavioTheme
-import kotlinx.coroutines.delay
 
 private data class GenreOptionSpec(
     val code: String,
@@ -149,8 +139,7 @@ fun AuthOnboardingScreen(
     onLanguageChange: (AppLanguage) -> Unit,
     onRegionChange: (CreatorRegion) -> Unit,
     onPlatformsGenresConfirmed: (List<String>, List<String>) -> Unit,
-    onAuthSuccess: () -> Unit,
-    initialWelcomePhase: Int? = null
+    onAuthSuccess: () -> Unit
 ) {
     val context = LocalContext.current
     val isInPreview = LocalInspectionMode.current
@@ -159,45 +148,12 @@ fun AuthOnboardingScreen(
         if (isInPreview) null else CredentialManager.create(context)
     }
 
-    // 0: Morphing Launch Welcome + Terms, 1: Creator Region & Platforms, 2: Genres, 3: Google Sign-In
+    // 0: Hero Welcome Screen, 1: Creator Region & Platforms, 2: Genres, 3: Google Sign-In
     var currentStep by rememberSaveable { mutableIntStateOf(0) }
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
-
-    // Mandatory Terms & Privacy agreement on Step 0
-    var agreedTerms by rememberSaveable { mutableStateOf(false) }
-    var agreedPrivacy by rememberSaveable { mutableStateOf(false) }
-    var showTermsWarning by remember { mutableStateOf(false) }
     var policyModalType by remember { mutableStateOf<String?>(null) } // "terms" | "privacy"
-
-    // Step 0 Splash morph phases: 0=fullscreen character eyes, 1=morph to mascot, 2=reveal welcome+terms
-    var welcomePhase by rememberSaveable {
-        mutableIntStateOf(initialWelcomePhase ?: if (isInPreview) 2 else 0)
-    }
-    val blinkAnim = remember { Animatable(1f) }
-    val fullscreenFade = remember { Animatable(if (welcomePhase == 0 && !isInPreview) 1f else 0f) }
-
-    LaunchedEffect(welcomePhase, isInPreview) {
-        if (isInPreview) {
-            fullscreenFade.snapTo(0f)
-            if (welcomePhase < 2) welcomePhase = 2
-        } else {
-            when (welcomePhase) {
-                0 -> {
-                    delay(200L)
-                    blinkAnim.animateTo(0.18f, tween(90))
-                    blinkAnim.animateTo(1f, tween(110))
-                    delay(240L)
-                    welcomePhase = 1
-                }
-                1 -> {
-                    fullscreenFade.animateTo(0f, tween(480, easing = FastOutSlowInEasing))
-                    delay(180L)
-                    welcomePhase = 2
-                }
-            }
-        }
-    }
+    var langMenuExpanded by remember { mutableStateOf(false) }
 
     val selectedPlatforms = remember { mutableStateListOf("ANDROID", "PC") }
     val selectedGenres = remember { mutableStateListOf("Strategy", "Action RPG", "Battle Royale") }
@@ -205,6 +161,36 @@ fun AuthOnboardingScreen(
     val strings = stringsFor(selectedLanguage)
     val layoutDir = if (selectedLanguage == AppLanguage.ARABIC) LayoutDirection.Rtl else LayoutDirection.Ltr
     val palette = ZavioTheme.colors
+
+    fun launchGoogleSignIn() {
+        authError = null
+        isSigningIn = true
+        onPlatformsGenresConfirmed(
+            selectedPlatforms.toList(),
+            selectedGenres.toList()
+        )
+        val cm = credentialManager
+        if (cm != null) {
+            onGoogleSignInClicked(
+                context = context,
+                credentialManager = cm,
+                onAuthSuccess = {
+                    isSigningIn = false
+                    onAuthSuccess()
+                },
+                onAuthError = { msg ->
+                    isSigningIn = false
+                    authError = msg
+                },
+                scope = scope,
+                onAuthCancelled = {
+                    isSigningIn = false
+                }
+            )
+        } else {
+            isSigningIn = false
+        }
+    }
 
     BackHandler(enabled = currentStep > 0) {
         currentStep -= 1
@@ -231,15 +217,11 @@ fun AuthOnboardingScreen(
             },
             confirmButton = {
                 TextButton(
-                    onClick = {
-                        if (isTerms) agreedTerms = true else agreedPrivacy = true
-                        showTermsWarning = false
-                        policyModalType = null
-                    }
+                    onClick = { policyModalType = null }
                 ) {
                     Text(
                         text = strings.closeLabel,
-                        color = ElectricCyan,
+                        color = CyberViolet,
                         fontWeight = FontWeight.Bold
                     )
                 }
@@ -248,7 +230,384 @@ fun AuthOnboardingScreen(
     }
 
     CompositionLocalProvider(LocalLayoutDirection provides layoutDir) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        if (currentStep == 0) {
+            // Redesigned Full-Bleed Hero First-Launch Welcome Screen
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFF070510))
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.img_welcome_hero_bg),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+
+                // Smooth dark gradient scrim preserving top illustration and ensuring crisp contrast below
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color(0x36070510),
+                                0.34f to Color.Transparent,
+                                0.49f to Color(0xA8070512),
+                                0.68f to Color(0xEC070510),
+                                1.0f to Color(0xFA05030C)
+                            )
+                        )
+                )
+
+                // Adaptive Hero Content computed dynamically from screen width & height
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                ) {
+                    val availW = maxWidth
+                    val availH = maxHeight
+                    val isCompactHeight = availH < 720.dp
+                    val topHeroClearance = (availH * if (availH < 640.dp) 0.45f else 0.52f)
+                        .coerceIn(200.dp, 470.dp)
+                    val sidePadding = (availW * 0.06f).coerceIn(18.dp, 40.dp)
+                    val headlineSize = (availW.value * 0.063f).coerceIn(20f, 28f).sp
+                    val brandSize = (availW.value * 0.048f).coerceIn(15f, 21f).sp
+                    val taglineSize = (availW.value * 0.036f).coerceIn(12f, 16f).sp
+                    val taglineLineHeight = (taglineSize.value * 1.42f).sp
+                    val primaryBtnHeight = (availH * 0.064f).coerceIn(48.dp, 56.dp)
+                    val secondaryBtnHeight = (availH * 0.060f).coerceIn(48.dp, 52.dp)
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .widthIn(max = 560.dp)
+                            .align(Alignment.BottomCenter)
+                            .heightIn(min = availH)
+                            .verticalScroll(rememberScrollState())
+                            .padding(
+                                start = sidePadding,
+                                end = sidePadding,
+                                top = topHeroClearance,
+                                bottom = if (isCompactHeight) 14.dp else 20.dp
+                            ),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Bottom
+                    ) {
+                        Spacer(Modifier.height(if (isCompactHeight) 8.dp else 14.dp))
+
+                        Text(
+                            text = strings.welcomeHeroPrefix,
+                            style = MaterialTheme.typography.headlineMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = headlineSize,
+                                lineHeight = (headlineSize.value * 1.24f).sp
+                            ),
+                            color = Color.White,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(Modifier.height(if (isCompactHeight) 6.dp else 10.dp))
+
+                        // Divider — ZAVIO — Divider (clean plain typography, no enclosing pill box)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 24.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(1.1.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color.Transparent, Color(0xFF9F6EFF).copy(alpha = 0.78f))
+                                        )
+                                    )
+                            )
+                            Text(
+                                text = strings.appName,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Black,
+                                    fontSize = brandSize,
+                                    letterSpacing = 2.sp
+                                ),
+                                color = Color(0xFFBA94FF)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(1.1.dp)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(Color(0xFF9F6EFF).copy(alpha = 0.78f), Color.Transparent)
+                                        )
+                                    )
+                            )
+                        }
+
+                        Spacer(Modifier.height(if (isCompactHeight) 12.dp else 16.dp))
+
+                        Text(
+                            text = strings.welcomeHeroTagline,
+                            style = MaterialTheme.typography.bodyLarge.copy(
+                                fontSize = taglineSize,
+                                lineHeight = taglineLineHeight,
+                                fontWeight = FontWeight.Medium
+                            ),
+                            color = Color(0xFFD5D0EA),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 8.dp)
+                        )
+
+                        Spacer(Modifier.height(if (isCompactHeight) 18.dp else 24.dp))
+
+                        // Primary Gradient Pill Button: ابدأ الآن / Get Started
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(primaryBtnHeight)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            Color(0xFFC85AFF),
+                                            Color(0xFF9333EA),
+                                            Color(0xFF7E22CE)
+                                        )
+                                    )
+                                )
+                                .clickable(enabled = !isSigningIn) {
+                                    authError = null
+                                    currentStep = 1
+                                }
+                                .padding(horizontal = 22.dp)
+                                .testTag("raw_welcome_get_started"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = strings.rawWelcomeGetStarted,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = (availW.value * 0.042f).coerceIn(15f, 18f).sp
+                                ),
+                                color = Color.White,
+                                textAlign = TextAlign.Center
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier
+                                    .align(Alignment.CenterEnd)
+                                    .size(24.dp)
+                            )
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+
+                        // Secondary Outlined Pill Button: تسجيل الدخول / Sign In
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0x99110A22),
+                            border = BorderStroke(1.dp, Color(0x887A68B0)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(secondaryBtnHeight)
+                                .clip(CircleShape)
+                                .clickable(enabled = !isSigningIn) { launchGoogleSignIn() }
+                                .testTag("raw_welcome_sign_in")
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize(),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (isSigningIn) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(19.dp),
+                                        strokeWidth = 2.dp,
+                                        color = Color(0xFFC4B5FD)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(
+                                        text = strings.signingIn,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color.White
+                                    )
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PersonOutline,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = strings.welcomeSignInBtn,
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = (availW.value * 0.038f).coerceIn(14f, 16f).sp
+                                        ),
+                                        color = Color.White
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!authError.isNullOrBlank()) {
+                            Spacer(Modifier.height(10.dp))
+                            Text(
+                                text = authError.orEmpty(),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = NeonRose,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        Spacer(Modifier.height(if (isCompactHeight) 14.dp else 18.dp))
+
+                        // Frameless Stylized Privacy Policy & Terms of Use Footer
+                        val footerText = buildAnnotatedString {
+                            withStyle(SpanStyle(color = Color(0xFFAAA4C2))) {
+                                append(strings.welcomeFooterPrefix)
+                            }
+                            pushLink(
+                                LinkAnnotation.Clickable(
+                                    tag = "privacy_link",
+                                    styles = TextLinkStyles(
+                                        style = SpanStyle(
+                                            color = Color(0xFFB794FF),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    ),
+                                    linkInteractionListener = { policyModalType = "privacy" }
+                                )
+                            )
+                            append(strings.privacyLinkText)
+                            pop()
+                            withStyle(SpanStyle(color = Color(0xFFAAA4C2))) {
+                                append(strings.welcomeFooterConnector)
+                            }
+                            pushLink(
+                                LinkAnnotation.Clickable(
+                                    tag = "terms_link",
+                                    styles = TextLinkStyles(
+                                        style = SpanStyle(
+                                            color = Color(0xFFB794FF),
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    ),
+                                    linkInteractionListener = { policyModalType = "terms" }
+                                )
+                            )
+                            append(strings.termsLinkText)
+                            pop()
+                        }
+                        Text(
+                            text = footerText,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                lineHeight = 19.sp,
+                                fontSize = (availW.value * 0.029f).coerceIn(10.5f, 12.5f).sp
+                            ),
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                // Top Language Selector Pill rendered LAST (highest Z-order) so clicks are NEVER intercepted!
+                val isRtl = layoutDir == LayoutDirection.Rtl
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 18.dp, vertical = 12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.align(
+                            if (isRtl) Alignment.TopStart else Alignment.TopEnd
+                        )
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = Color(0xCC130E26),
+                            border = BorderStroke(1.dp, Color(0x889F7EFF)),
+                            modifier = Modifier
+                                .heightIn(min = 48.dp)
+                                .clip(CircleShape)
+                                .clickable { langMenuExpanded = true }
+                                .testTag("onboarding_lang_toggle")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Language,
+                                    contentDescription = strings.languageSection,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (selectedLanguage == AppLanguage.ARABIC) {
+                                        strings.arabicLabel
+                                    } else {
+                                        strings.englishLabel
+                                    },
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = Color.White
+                                )
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = Color(0xFFC4B5FD),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+
+                        DropdownMenu(
+                            expanded = langMenuExpanded,
+                            onDismissRequest = { langMenuExpanded = false },
+                            containerColor = Color(0xFF161129)
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = strings.arabicLabel,
+                                        color = if (selectedLanguage == AppLanguage.ARABIC) Color(0xFFB388FF) else Color.White,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                onClick = {
+                                    langMenuExpanded = false
+                                    onLanguageChange(AppLanguage.ARABIC)
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = strings.englishLabel,
+                                        color = if (selectedLanguage == AppLanguage.ENGLISH) Color(0xFFB388FF) else Color.White,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                onClick = {
+                                    langMenuExpanded = false
+                                    onLanguageChange(AppLanguage.ENGLISH)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            // Steps 1..3: Onboarding & Sign-In Flow
             AmbientLiquidGlassBackground {
                 Column(
                     modifier = Modifier
@@ -257,96 +616,78 @@ fun AuthOnboardingScreen(
                         .navigationBarsPadding()
                         .padding(horizontal = 20.dp, vertical = 14.dp)
                 ) {
-                    // Top Bar: Back button (when > 0), Step Counter, and ICON-ONLY Language Toggle
-                    AnimatedVisibility(
-                        visible = currentStep > 0 || welcomePhase >= 2,
-                        enter = fadeIn(tween(300)),
-                        exit = fadeOut(tween(150))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(0.75.dp, palette.glassBorder),
+                            modifier = Modifier.size(48.dp)
                         ) {
-                            if (currentStep > 0) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = palette.surfaceElevated,
-                                    border = BorderStroke(0.75.dp, palette.glassBorder),
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    IconButton(onClick = { currentStep -= 1 }) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                            contentDescription = strings.backLabel,
-                                            tint = palette.textPrimary
-                                        )
+                            IconButton(onClick = { currentStep -= 1 }) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                    contentDescription = strings.backLabel,
+                                    tint = palette.textPrimary
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(0.75.dp, palette.glassBorder)
+                        ) {
+                            Text(
+                                text = strings.stepOf(currentStep, 3),
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.textSecondary,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                            )
+                        }
+
+                        Surface(
+                            shape = CircleShape,
+                            color = ElectricCyan.copy(alpha = 0.14f),
+                            border = BorderStroke(0.85.dp, ElectricCyan.copy(alpha = 0.48f)),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(CircleShape)
+                                .testTag("onboarding_lang_toggle")
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    val next = if (selectedLanguage == AppLanguage.ARABIC) {
+                                        AppLanguage.ENGLISH
+                                    } else {
+                                        AppLanguage.ARABIC
                                     }
+                                    onLanguageChange(next)
                                 }
-                            } else {
-                                Spacer(Modifier.size(48.dp))
-                            }
-
-                            if (currentStep > 0) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = palette.surfaceElevated,
-                                    border = BorderStroke(0.75.dp, palette.glassBorder)
-                                ) {
-                                    Text(
-                                        text = strings.stepOf(currentStep, 3),
-                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        color = palette.textSecondary,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                                    )
-                                }
-                            } else {
-                                Spacer(Modifier.width(1.dp))
-                            }
-
-                            // Pure ICON-ONLY Language Toggle button (no language text label next to icon)
-                            Surface(
-                                shape = CircleShape,
-                                color = ElectricCyan.copy(alpha = 0.14f),
-                                border = BorderStroke(0.85.dp, ElectricCyan.copy(alpha = 0.48f)),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .testTag("onboarding_lang_toggle")
                             ) {
-                                IconButton(
-                                    onClick = {
-                                        val next = if (selectedLanguage == AppLanguage.ARABIC) {
-                                            AppLanguage.ENGLISH
-                                        } else {
-                                            AppLanguage.ARABIC
-                                        }
-                                        onLanguageChange(next)
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Language,
-                                        contentDescription = strings.languageSection,
-                                        tint = ElectricCyan,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Rounded.Language,
+                                    contentDescription = strings.languageSection,
+                                    tint = ElectricCyan,
+                                    modifier = Modifier.size(22.dp)
+                                )
                             }
                         }
                     }
 
-                    if (currentStep > 0) {
-                        Spacer(Modifier.height(12.dp))
-                        LinearProgressIndicator(
-                            progress = { currentStep / 3f },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(CircleShape),
-                            color = ElectricCyan,
-                            trackColor = palette.glassFill
-                        )
-                    }
+                    Spacer(Modifier.height(12.dp))
+                    LinearProgressIndicator(
+                        progress = { currentStep / 3f },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(5.dp)
+                            .clip(CircleShape),
+                        color = ElectricCyan,
+                        trackColor = palette.glassFill
+                    )
 
                     Spacer(Modifier.height(14.dp))
 
@@ -360,208 +701,6 @@ fun AuthOnboardingScreen(
                         label = "onboarding_steps"
                     ) { step ->
                         when (step) {
-                            0 -> {
-                                // Step 0: ZAVIO Mascot Morph Stage + Welcome + Terms Checkboxes
-                                BoxWithConstraints(
-                                    modifier = Modifier.fillMaxSize(),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    // Ambient pastel ZAVIO aura matching the video's soft gradient mood
-                                    Canvas(modifier = Modifier.fillMaxSize()) {
-                                        drawCircle(
-                                            brush = Brush.radialGradient(
-                                                colors = listOf(
-                                                    CyberViolet.copy(alpha = if (palette.isDark) 0.22f else 0.16f),
-                                                    ElectricCyan.copy(alpha = if (palette.isDark) 0.12f else 0.10f),
-                                                    Color.Transparent
-                                                ),
-                                                center = Offset(size.width * 0.5f, size.height * 0.28f),
-                                                radius = size.minDimension * 0.68f
-                                            )
-                                        )
-                                    }
-
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .heightIn(min = maxHeight)
-                                            .verticalScroll(rememberScrollState()),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Spacer(Modifier.height(12.dp))
-
-                                        // Centered Floating ZAVIO Character Hero
-                                        AnimatedVisibility(
-                                            visible = welcomePhase >= 1,
-                                            enter = scaleIn(
-                                                initialScale = 1.65f,
-                                                animationSpec = spring(
-                                                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                    stiffness = Spring.StiffnessLow
-                                                )
-                                            ) + fadeIn(tween(340))
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .padding(vertical = 8.dp),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                ZavioMoodMascot(
-                                                    mood = ZavioMood.WANDERER,
-                                                    size = 164.dp,
-                                                    animated = true
-                                                )
-                                            }
-                                        }
-
-                                        // Revealed Title, Subtitle, Terms Checkboxes & Continue Button
-                                        AnimatedVisibility(
-                                            visible = welcomePhase >= 2,
-                                            enter = fadeIn(tween(380)) + slideInVertically(tween(380)) { it / 5 }
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                                            ) {
-                                                Text(
-                                                    text = strings.rawWelcomeTitle,
-                                                    style = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.ExtraBold),
-                                                    color = palette.textPrimary,
-                                                    textAlign = TextAlign.Center
-                                                )
-                                                Text(
-                                                    text = strings.rawWelcomeSubtitle,
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    color = palette.textSecondary,
-                                                    textAlign = TextAlign.Center,
-                                                    modifier = Modifier.padding(horizontal = 10.dp)
-                                                )
-
-                                                Spacer(Modifier.height(4.dp))
-
-                                                // Two mandatory Terms & Privacy checkboxes
-                                                Surface(
-                                                    shape = RoundedCornerShape(20.dp),
-                                                    color = palette.surfaceCard.copy(alpha = 0.85f),
-                                                    border = BorderStroke(
-                                                        1.dp,
-                                                        if (showTermsWarning && (!agreedTerms || !agreedPrivacy)) {
-                                                            NeonRose.copy(alpha = 0.75f)
-                                                        } else {
-                                                            palette.borderDim
-                                                        }
-                                                    ),
-                                                    modifier = Modifier.fillMaxWidth()
-                                                ) {
-                                                    Column(
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                                    ) {
-                                                        PolicyAgreementRow(
-                                                            checked = agreedTerms,
-                                                            prefix = strings.termsCheckboxPrefix,
-                                                            linkText = strings.termsLinkText,
-                                                            onToggle = {
-                                                                agreedTerms = !agreedTerms
-                                                                if (agreedTerms && agreedPrivacy) showTermsWarning = false
-                                                            },
-                                                            onOpenPolicy = { policyModalType = "terms" },
-                                                            testTag = "checkbox_terms"
-                                                        )
-                                                        PolicyAgreementRow(
-                                                            checked = agreedPrivacy,
-                                                            prefix = strings.privacyCheckboxPrefix,
-                                                            linkText = strings.privacyLinkText,
-                                                            onToggle = {
-                                                                agreedPrivacy = !agreedPrivacy
-                                                                if (agreedTerms && agreedPrivacy) showTermsWarning = false
-                                                            },
-                                                            onOpenPolicy = { policyModalType = "privacy" },
-                                                            testTag = "checkbox_privacy"
-                                                        )
-                                                    }
-                                                }
-
-                                                if (showTermsWarning && (!agreedTerms || !agreedPrivacy)) {
-                                                    Text(
-                                                        text = strings.agreeTermsWarning,
-                                                        style = MaterialTheme.typography.labelMedium,
-                                                        color = NeonRose,
-                                                        textAlign = TextAlign.Center
-                                                    )
-                                                }
-
-                                                val canProceed = agreedTerms && agreedPrivacy
-                                                val btnScale by animateFloatAsState(
-                                                    targetValue = if (canProceed) 1f else 0.985f,
-                                                    label = "continue_btn_scale"
-                                                )
-
-                                                Button(
-                                                    onClick = {
-                                                        if (canProceed) {
-                                                            showTermsWarning = false
-                                                            currentStep = 1
-                                                        } else {
-                                                            showTermsWarning = true
-                                                        }
-                                                    },
-                                                    shape = RoundedCornerShape(26.dp),
-                                                    colors = ButtonDefaults.buttonColors(
-                                                        containerColor = if (canProceed) {
-                                                            if (palette.isDark) ElectricCyan else Color(0xFF0E1422)
-                                                        } else {
-                                                            palette.surfaceElevated
-                                                        },
-                                                        contentColor = if (canProceed) {
-                                                            if (palette.isDark) Color(0xFF04101A) else Color.White
-                                                        } else {
-                                                            palette.textSecondary
-                                                        }
-                                                    ),
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(54.dp)
-                                                        .scale(btnScale)
-                                                        .testTag("raw_welcome_get_started")
-                                                ) {
-                                                    Text(
-                                                        text = strings.nextStep,
-                                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                                                    )
-                                                    Spacer(Modifier.width(8.dp))
-                                                    Icon(
-                                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                                        contentDescription = null,
-                                                        modifier = Modifier.size(19.dp)
-                                                    )
-                                                }
-
-                                                TextButton(
-                                                    onClick = {
-                                                        if (canProceed) {
-                                                            showTermsWarning = false
-                                                            currentStep = 3
-                                                        } else {
-                                                            showTermsWarning = true
-                                                        }
-                                                    },
-                                                    modifier = Modifier.testTag("raw_welcome_sign_in")
-                                                ) {
-                                                    Text(
-                                                        text = strings.rawWelcomeSignIn,
-                                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                                        color = ElectricCyan
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
 
                             1 -> {
                                 // Step 1: Enhanced Content Creators Preference & Preferred Platforms
@@ -1021,35 +1160,7 @@ fun AuthOnboardingScreen(
                                     val btnContainer = if (palette.isDark) Color.White else palette.textPrimary
                                     val btnContent = if (palette.isDark) Color(0xFF0A0B10) else Color.White
                                     Button(
-                                        onClick = {
-                                            authError = null
-                                            isSigningIn = true
-                                            onPlatformsGenresConfirmed(
-                                                selectedPlatforms.toList(),
-                                                selectedGenres.toList()
-                                            )
-                                            val cm = credentialManager
-                                            if (cm != null) {
-                                                onGoogleSignInClicked(
-                                                    context = context,
-                                                    credentialManager = cm,
-                                                    onAuthSuccess = {
-                                                        isSigningIn = false
-                                                        onAuthSuccess()
-                                                    },
-                                                    onAuthError = { msg ->
-                                                        isSigningIn = false
-                                                        authError = msg
-                                                    },
-                                                    scope = scope,
-                                                    onAuthCancelled = {
-                                                        isSigningIn = false
-                                                    }
-                                                )
-                                            } else {
-                                                isSigningIn = false
-                                            }
-                                        },
+                                        onClick = { launchGoogleSignIn() },
                                         enabled = !isSigningIn,
                                         shape = RoundedCornerShape(26.dp),
                                         colors = ButtonDefaults.buttonColors(
@@ -1109,93 +1220,7 @@ fun AuthOnboardingScreen(
                     }
                 }
             }
-
-            // Fullscreen ZAVIO Character Eyes intro overlay that morphs & shrinks cleanly into Welcome Step 0
-            if (currentStep == 0 && fullscreenFade.value > 0.01f) {
-                val scaleFactor = 0.28f + 0.72f * fullscreenFade.value
-                val cornerDp = ((1f - fullscreenFade.value) * 180f).dp
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .scale(scaleFactor)
-                        .alpha(fullscreenFade.value)
-                        .clip(RoundedCornerShape(cornerDp))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    ZavioMood.WANDERER.primaryColor,
-                                    ZavioMood.WANDERER.deepColor
-                                )
-                            )
-                        )
-                        .testTag("onboarding_fullscreen_mascot_splash"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    ZavioFullscreenEyesCanvas(
-                        blinkScale = blinkAnim.value,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
         }
-    }
-}
-
-@Composable
-private fun PolicyAgreementRow(
-    checked: Boolean,
-    prefix: String,
-    linkText: String,
-    onToggle: () -> Unit,
-    onOpenPolicy: () -> Unit,
-    testTag: String
-) {
-    val palette = ZavioTheme.colors
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onToggle)
-            .padding(horizontal = 4.dp, vertical = 2.dp)
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Checkbox(
-            checked = checked,
-            onCheckedChange = { onToggle() },
-            colors = CheckboxDefaults.colors(
-                checkedColor = ElectricCyan,
-                uncheckedColor = palette.textSecondary,
-                checkmarkColor = Color(0xFF04101A)
-            )
-        )
-        Text(
-            text = buildAnnotatedString {
-                withStyle(SpanStyle(color = palette.textSecondary)) {
-                    append(prefix)
-                }
-                pushLink(
-                    LinkAnnotation.Clickable(
-                        tag = "policy_link",
-                        styles = TextLinkStyles(
-                            style = SpanStyle(
-                                color = ElectricCyan,
-                                fontWeight = FontWeight.Bold,
-                                textDecoration = TextDecoration.Underline
-                            )
-                        ),
-                        linkInteractionListener = { onOpenPolicy() }
-                    )
-                )
-                append(linkText)
-                pop()
-            },
-            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-            modifier = Modifier
-                .weight(1f)
-                .padding(vertical = 6.dp)
-        )
     }
 }
 
@@ -1379,14 +1404,18 @@ fun CreatorRegionOptionCard(
 @Composable
 private fun AuthOnboardingPreview() {
     com.example.ui.theme.GamePulseTheme(isArabic = true, isDarkTheme = true) {
-        AuthOnboardingScreen(
-            selectedLanguage = AppLanguage.ARABIC,
-            selectedRegion = CreatorRegion.BOTH,
-            onLanguageChange = {},
-            onRegionChange = {},
-            onPlatformsGenresConfirmed = { _, _ -> },
-            onAuthSuccess = {},
-            initialWelcomePhase = 2
-        )
+        CompositionLocalProvider(
+            com.example.i18n.LocalAppStrings provides stringsFor(AppLanguage.ARABIC),
+            com.example.i18n.LocalAppLanguage provides AppLanguage.ARABIC
+        ) {
+            AuthOnboardingScreen(
+                selectedLanguage = AppLanguage.ARABIC,
+                selectedRegion = CreatorRegion.BOTH,
+                onLanguageChange = {},
+                onRegionChange = {},
+                onPlatformsGenresConfirmed = { _, _ -> },
+                onAuthSuccess = {}
+            )
+        }
     }
 }

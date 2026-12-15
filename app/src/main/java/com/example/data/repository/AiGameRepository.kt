@@ -7,11 +7,14 @@ import com.example.data.model.GameDossier
 import com.example.data.model.GamePlatform
 import com.example.data.model.ReleaseStatus
 import com.example.data.network.GameArtworkResolver
+import com.example.util.ImageUtils
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.ImagePart
 import com.google.firebase.ai.type.QuotaExceededException
 import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ResponseModality
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
@@ -46,9 +49,16 @@ data class ResolvedGameIcon(
     val iconUrl: String
 )
 
+data class DeveloperGameDraftResult(
+    val dossier: GameDossier,
+    val artGeneratedByAi: Boolean,
+    val artworkError: String? = null
+)
+
 private const val TAG = "AiGameRepository"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
+private const val IMAGE_GEN_TIMEOUT_MS = 60_000L
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:401|403)\\b")
@@ -198,6 +208,15 @@ class AiGameRepository {
         Firebase.ai.generativeModel(
             modelName = "gemini-3.5-flash-lite",
             generationConfig = chatModelConfig(ThinkingLevel.MINIMAL)
+        )
+    }
+
+    private val gameArtModel: GenerativeModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = "gemini-nano-banana-2.1",
+            generationConfig = generationConfig {
+                responseModalities = listOf(ResponseModality.IMAGE)
+            }
         )
     }
 
@@ -394,6 +413,90 @@ class AiGameRepository {
             Log.e(TAG, "AI game discovery failed", e)
             Result.failure(e)
         }
+    }
+
+    suspend fun generateGameArtwork(
+        gameTitle: String,
+        genre: String = ""
+    ): Result<String> {
+        val cleanTitle = gameTitle.trim()
+        if (cleanTitle.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Game title is required"))
+        }
+        return try {
+            val genreHint = if (genre.isNotBlank()) " in the $genre genre" else ""
+            val prompt = """
+                Create a high-craft square video game app icon / official cover emblem specifically representing the video game "$cleanTitle"$genreHint.
+                Visual direction: iconic character or central emblem of the game, dynamic cinematic lighting, rich saturated colors, bold recognizable silhouette, sharp focus, polished store-ready game icon composition.
+                Strict constraints: NO text, NO title letters, NO logos, NO UI frames, NO watermarks.
+            """.trimIndent()
+            val response = withTimeout(IMAGE_GEN_TIMEOUT_MS) {
+                gameArtModel.generateContent(prompt)
+            }
+            val bitmap = response.candidates
+                .firstOrNull()
+                ?.content
+                ?.parts
+                ?.filterIsInstance<ImagePart>()
+                ?.firstOrNull()
+                ?.image
+                ?: return Result.failure(IllegalStateException("AI did not return a generated image"))
+
+            val encodedDataUri = ImageUtils.encodeBitmapToJpegDataUri(
+                bitmap = bitmap,
+                maxDimPx = 440,
+                maxBase64Chars = 160_000
+            )
+            if (encodedDataUri.isBlank()) {
+                return Result.failure(IllegalStateException("Failed to encode generated artwork"))
+            }
+            Result.success(encodedDataUri)
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "AI game artwork generation timed out", e)
+            Result.failure(Exception("AI artwork generation timed out. Please try again."))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "AI game artwork generation failed", e)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun buildDeveloperCatalogDraft(
+        gameName: String,
+        isArabic: Boolean
+    ): Result<DeveloperGameDraftResult> {
+        val cleanName = gameName.trim()
+        if (cleanName.isEmpty()) {
+            return Result.failure(IllegalArgumentException("Game name is required"))
+        }
+        val dossierRes = researchGameDossier(query = cleanName, isArabic = isArabic)
+        val dossier = dossierRes.getOrElse { return Result.failure(it) }
+        val artRes = generateGameArtwork(gameTitle = dossier.title, genre = dossier.genre)
+        return artRes.fold(
+            onSuccess = { dataUri ->
+                val enriched = dossier.copy(
+                    iconUrl = dataUri,
+                    bannerUrl = dossier.bannerUrl.ifBlank { dataUri }
+                )
+                Result.success(
+                    DeveloperGameDraftResult(
+                        dossier = enriched,
+                        artGeneratedByAi = true,
+                        artworkError = null
+                    )
+                )
+            },
+            onFailure = { err ->
+                Result.success(
+                    DeveloperGameDraftResult(
+                        dossier = dossier,
+                        artGeneratedByAi = false,
+                        artworkError = err.localizedMessage ?: "AI image generation failed"
+                    )
+                )
+            }
+        )
     }
 
     suspend fun chatAboutGaming(

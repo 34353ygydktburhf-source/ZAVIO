@@ -262,7 +262,7 @@ fun HomeScreen(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(bottom = 114.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item(key = "home_header") {
                     Row(
@@ -485,8 +485,7 @@ fun HomeScreen(
                                             onOpenGameDetail(g.id)
                                         }
                                     },
-                                    onClick = { onOpenGameDetail(g.id) },
-                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                    onClick = { onOpenGameDetail(g.id) }
                                 )
                             }
 
@@ -728,8 +727,7 @@ fun HomeScreen(
                                     onOpenGameDetail(game.id)
                                 }
                             },
-                            onClick = { onOpenGameDetail(game.id) },
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            onClick = { onOpenGameDetail(game.id) }
                         )
                     }
                 }

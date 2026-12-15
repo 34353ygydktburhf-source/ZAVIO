@@ -91,6 +91,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.model.DeveloperDefaults
 import com.example.data.model.GameDossier
@@ -230,7 +231,8 @@ fun SupportTicketsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .navigationBarsPadding(),
-                        contentPadding = PaddingValues(vertical = 8.dp)
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(filtered, key = { it.id }) { thread ->
                             val statusColor = when (thread.status) {
@@ -243,103 +245,113 @@ fun SupportTicketsScreen(
                                 "IN_PROGRESS" -> strings.statusInProgress
                                 else -> strings.statusOpen
                             }
-                            Row(
+                            val highlightUnread = isDeveloperInbox && thread.unreadByDeveloper
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = palette.surfaceCard,
+                                border = BorderStroke(
+                                    width = if (highlightUnread) 1.dp else 0.75.dp,
+                                    color = if (highlightUnread) EmeraldPulse.copy(alpha = 0.55f) else palette.borderDim
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .clip(RoundedCornerShape(20.dp))
                                     .clickable { onOpenThread(thread.id) }
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Box(modifier = Modifier.size(50.dp)) {
-                                    if (!isDeveloperInbox) {
-                                        Image(
-                                            painter = painterResource(id = R.drawable.img_developer_avatar),
-                                            contentDescription = null,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .clip(CircleShape)
-                                                .scale(1.08f)
-                                        )
-                                    } else {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = ElectricCyan.copy(alpha = 0.16f),
-                                            border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.35f)),
-                                            modifier = Modifier.fillMaxSize()
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = thread.userName.take(1).uppercase().ifBlank { "P" },
-                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                                    color = ElectricCyan
-                                                )
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Box(modifier = Modifier.size(50.dp)) {
+                                        if (!isDeveloperInbox) {
+                                            Image(
+                                                painter = painterResource(id = R.drawable.img_developer_avatar),
+                                                contentDescription = null,
+                                                contentScale = ContentScale.Crop,
+                                                modifier = Modifier
+                                                    .fillMaxSize()
+                                                    .clip(CircleShape)
+                                                    .scale(1.08f)
+                                            )
+                                        } else {
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = ElectricCyan.copy(alpha = 0.16f),
+                                                border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.35f)),
+                                                modifier = Modifier.fillMaxSize()
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center) {
+                                                    Text(
+                                                        text = thread.userName.take(1).uppercase().ifBlank { "P" },
+                                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                        color = ElectricCyan
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
-                                    if (isDeveloperInbox && thread.unreadByDeveloper) {
-                                        Box(
-                                            modifier = Modifier
-                                                .align(Alignment.TopEnd)
-                                                .size(12.dp)
-                                                .clip(CircleShape)
-                                                .background(EmeraldPulse)
-                                        )
-                                    }
-                                }
-
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            text = thread.subject,
-                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                            color = palette.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f)
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = statusColor.copy(alpha = 0.16f)
-                                        ) {
-                                            Text(
-                                                text = statusText,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                color = statusColor,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        if (highlightUnread) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .align(Alignment.TopEnd)
+                                                    .size(12.dp)
+                                                    .clip(CircleShape)
+                                                    .background(EmeraldPulse)
                                             )
                                         }
                                     }
-                                    Text(
-                                        text = "${thread.userName} • ${thread.category}" +
-                                            if (thread.gameTitle.isNotBlank()) " • ${thread.gameTitle}" else "",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = ElectricCyan,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = thread.lastMessage,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = palette.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(
+                                                text = thread.subject,
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f)
+                                            )
+                                            Spacer(Modifier.width(8.dp))
+                                            Surface(
+                                                shape = CircleShape,
+                                                color = statusColor.copy(alpha = 0.15f),
+                                                border = BorderStroke(0.6.dp, statusColor.copy(alpha = 0.4f))
+                                            ) {
+                                                Text(
+                                                    text = statusText,
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = statusColor,
+                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = "${thread.userName} • ${thread.category}" +
+                                                if (thread.gameTitle.isNotBlank()) " • ${thread.gameTitle}" else "",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = ElectricCyan,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = thread.lastMessage,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = palette.textSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
-                            HorizontalDivider(
-                                color = palette.borderDim.copy(alpha = 0.4f),
-                                modifier = Modifier.padding(start = 78.dp, end = 16.dp)
-                            )
                         }
                     }
                 }
@@ -1020,29 +1032,39 @@ fun SupportThreadChatScreen(
         )
     }
 
-    // 4. Fullscreen Photo Preview Dialog
+    // 4. Fullscreen Natural-Aspect Photo Preview Dialog
     val fullBmp = previewBitmap
     if (fullBmp != null) {
-        Dialog(onDismissRequest = { previewBitmap = null }) {
+        Dialog(
+            onDismissRequest = { previewBitmap = null },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(Color.Black)
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.96f))
+                    .clickable { previewBitmap = null }
             ) {
                 Image(
                     bitmap = fullBmp,
-                    contentDescription = null,
+                    contentDescription = strings.viewFullPhotoDesc,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 520.dp)
+                        .fillMaxSize()
+                        .padding(horizontal = 8.dp, vertical = 56.dp)
                 )
-                IconButton(
-                    onClick = { previewBitmap = null },
-                    modifier = Modifier.align(Alignment.TopEnd)
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.16f),
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(16.dp)
+                        .size(48.dp)
                 ) {
-                    Icon(Icons.Rounded.Close, contentDescription = strings.backLabel, tint = Color.White)
+                    IconButton(onClick = { previewBitmap = null }) {
+                        Icon(Icons.Rounded.Close, contentDescription = strings.closeLabel, tint = Color.White)
+                    }
                 }
             }
         }

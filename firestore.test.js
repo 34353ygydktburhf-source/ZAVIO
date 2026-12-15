@@ -3,7 +3,7 @@ const { readFileSync } = require('fs');
 const { describe, it, before, after, beforeEach } = require('node:test');
 
 const PROJECT_ID = 'zavio-rules-test';
-const DB_ID = 'ai-studio-android-zavio-d680c964-4a28-482e-bdfb-8eddca1ce4cf';
+const DB_ID = 'ai-studio-android-zavio-93261440-4e8a-4288-b1d9-97a323196e70';
 const FIRST_DEV_UID = 'dev_first_primary_uid';
 const SECOND_DEV_UID = 'dev_email_uid';
 const DEV_EMAIL = '34353ygydk@gmail.com';
@@ -45,11 +45,12 @@ function nowTs() {
   return new Date();
 }
 
-function devConfigPayload(uid, originalUid = uid, authorizedUids = [uid]) {
+function devConfigPayload(uid, originalUid = uid, authorizedUids = [uid], claimEpoch = 2) {
   return {
     developerUid: uid,
     originalDeveloperUid: originalUid,
     authorizedUids,
+    claimEpoch,
     developerEmail: DEV_EMAIL,
     developerName: 'Abdullah Mustafa',
     whatsappNumber: '201063006506',
@@ -117,10 +118,25 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
       )
     );
 
-    // 5. Alice cannot spoof developer config update
+    // 5. Alice cannot spoof developer config update once claimEpoch == 2
     await assertFails(
       aliceDb.doc('app_config/developer').set(devConfigPayload(ALICE_UID, FIRST_DEV_UID, [FIRST_DEV_UID, ALICE_UID]))
     );
+  });
+
+  it('allows one-time first-login claim after update when claimEpoch < 2 then locks out future users', async () => {
+    const legacyDevDb = ctx('legacy_uid', 'legacy@example.com', true).firestore(DB_ID);
+    const firstPostUpdateDb = ctx(ALICE_UID, 'alice@example.com', true).firestore(DB_ID);
+    const secondUserDb = ctx(BOB_UID, 'bob@example.com', true).firestore(DB_ID);
+
+    // Seed pre-update config without claimEpoch == 2
+    await assertSucceeds(legacyDevDb.doc('app_config/developer').set(devConfigPayload('legacy_uid', 'legacy_uid', ['legacy_uid'], 1)));
+
+    // First sign-in after update claims developer role and sets claimEpoch = 2
+    await assertSucceeds(firstPostUpdateDb.doc('app_config/developer').set(devConfigPayload(ALICE_UID, ALICE_UID, [ALICE_UID], 2)));
+
+    // Second user cannot reclaim or overwrite now that claimEpoch == 2
+    await assertFails(secondUserDb.doc('app_config/developer').set(devConfigPayload(BOB_UID, BOB_UID, [BOB_UID], 2)));
   });
 
   it('isolates users/{uid} and allows saving full GameDossier to saved_games with Firestore Timestamps', async () => {
@@ -433,5 +449,32 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
         updatedAt: nowTs()
       })
     );
+  });
+
+  it('allows developer to publish /catalog_games with AI artwork data URI while players have read-only access', async () => {
+    const devDb = ctx(FIRST_DEV_UID, DEV_EMAIL, true).firestore(DB_ID);
+    const aliceDb = ctx(ALICE_UID).firestore(DB_ID);
+
+    await assertSucceeds(devDb.doc('app_config/developer').set(devConfigPayload(FIRST_DEV_UID)));
+
+    const payload = {
+      userId: FIRST_DEV_UID,
+      title: 'ZAVIO Odyssey',
+      subtitle: 'Action RPG',
+      developer: 'ZAVIO Studio',
+      genre: 'RPG',
+      iconUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      bannerUrl: 'data:image/jpeg;base64,/9j/4AAQSkZJRg==',
+      releaseYear: 2026,
+      rating: 4.8,
+      summary: 'Generated catalog game.',
+      aiGenerated: true,
+      createdAt: nowTs(),
+      updatedAt: nowTs()
+    };
+
+    await assertSucceeds(devDb.doc('catalog_games/zavio_odyssey').set(payload));
+    await assertSucceeds(aliceDb.collection('catalog_games').get());
+    await assertFails(aliceDb.doc('catalog_games/alice_fake').set({ ...payload, userId: ALICE_UID }));
   });
 });

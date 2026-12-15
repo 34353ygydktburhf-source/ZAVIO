@@ -258,6 +258,7 @@ private fun WelcomeHighlightRow(
 @Composable
 fun DeveloperWelcomeScreen(
     developerConfig: DeveloperConfig?,
+    isSaving: Boolean = false,
     onSaveAndEnter: (
         devName: String,
         storeTitle: String,
@@ -452,8 +453,13 @@ fun DeveloperWelcomeScreen(
             }
 
             GlassPrimaryButton(
-                text = strings.saveAndEnterConsole,
+                text = if (isSaving) {
+                    if (strings.isArabic) "جارٍ حفظ الإعدادات..." else "Saving settings..."
+                } else {
+                    strings.saveAndEnterConsole
+                },
                 icon = Icons.Rounded.Verified,
+                enabled = !isSaving && devName.isNotBlank() && storeTitle.isNotBlank() && whatsapp.trim().length >= 4,
                 onClick = {
                     onSaveAndEnter(
                         devName,

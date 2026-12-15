@@ -308,6 +308,51 @@ fun FloatingGlassNavBar(
     val tabs = MainNavTab.entries
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }
 
+    val pillShape = RoundedCornerShape(30.dp)
+    val liquidPillBg = if (palette.isDark) {
+        Brush.verticalGradient(
+            0.0f to Color(0x66FFFFFF).copy(alpha = 0.16f),
+            0.22f to Color(0x4D182032),
+            0.78f to Color(0x660E1320),
+            1.0f to Color(0x552E3A54)
+        )
+    } else {
+        Brush.verticalGradient(
+            0.0f to Color(0xCCFFFFFF),
+            0.28f to Color(0x99F4F7FC),
+            0.78f to Color(0x8CEAEFF8),
+            1.0f to Color(0xCCFFFFFF)
+        )
+    }
+    val liquidRimBorder = if (palette.isDark) {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.56f),
+            0.45f to Color.White.copy(alpha = 0.14f),
+            1.0f to Color.White.copy(alpha = 0.34f)
+        )
+    } else {
+        Brush.verticalGradient(
+            0.0f to Color.White.copy(alpha = 0.92f),
+            0.50f to Color(0xFF94A3B8).copy(alpha = 0.25f),
+            1.0f to Color.White.copy(alpha = 0.78f)
+        )
+    }
+    val liquidIndicatorBg = if (palette.isDark) {
+        Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = 0.22f),
+                Color.White.copy(alpha = 0.10f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            listOf(
+                Color(0xFF0F172A).copy(alpha = 0.11f),
+                Color(0xFF0F172A).copy(alpha = 0.06f)
+            )
+        )
+    }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -316,16 +361,22 @@ fun FloatingGlassNavBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Clean iOS-style Frosted Bottom Pill with Smooth Spring Selection Indicator (zero drop shadow)
+        // Liquid Glass capsule bottom bar with refractive specular rims & frosted sliding lens
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(30.dp))
-                .background(palette.navBarFill)
+                .shadow(
+                    elevation = if (palette.isDark) 10.dp else 8.dp,
+                    shape = pillShape,
+                    ambientColor = Color.Black.copy(alpha = 0.28f),
+                    spotColor = Color.Black.copy(alpha = 0.28f)
+                )
+                .clip(pillShape)
+                .background(liquidPillBg)
                 .border(
-                    width = 0.75.dp,
-                    color = palette.borderBright,
-                    shape = RoundedCornerShape(30.dp)
+                    width = 1.dp,
+                    brush = liquidRimBorder,
+                    shape = pillShape
                 )
                 .padding(horizontal = 6.dp, vertical = 5.dp)
         ) {
@@ -336,7 +387,7 @@ fun FloatingGlassNavBar(
                 val indicatorOffset by animateDpAsState(
                     targetValue = slotWidth * selectedIndex,
                     animationSpec = spring(
-                        dampingRatio = 0.82f,
+                        dampingRatio = 0.80f,
                         stiffness = 430f
                     ),
                     label = "sliding_tab_offset"
@@ -347,7 +398,12 @@ fun FloatingGlassNavBar(
                         .width(slotWidth)
                         .height(50.dp)
                         .clip(RoundedCornerShape(25.dp))
-                        .background(palette.navBarIndicator)
+                        .background(liquidIndicatorBg)
+                        .border(
+                            width = 0.75.dp,
+                            color = if (palette.isDark) Color.White.copy(alpha = 0.32f) else Color.White.copy(alpha = 0.85f),
+                            shape = RoundedCornerShape(25.dp)
+                        )
                 )
             }
 
@@ -364,7 +420,7 @@ fun FloatingGlassNavBar(
                         label = "tab_tint"
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.06f else 0.96f,
+                        targetValue = if (selected) 1.07f else 0.96f,
                         animationSpec = spring(dampingRatio = 0.78f, stiffness = 460f),
                         label = "tab_scale"
                     )
@@ -393,7 +449,9 @@ fun FloatingGlassNavBar(
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = tabLabels[tab].orEmpty(),
-                                style = MaterialTheme.typography.labelSmall,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
                                 color = tint,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -404,29 +462,38 @@ fun FloatingGlassNavBar(
             }
         }
 
-        // Detached Circular Store Button on trailing edge (zero drop shadow)
-        val storeBorderColor by animateColorAsState(
-            targetValue = if (isStoreSelected) palette.accentBlue.copy(alpha = 0.75f) else palette.borderBright,
-            animationSpec = spring(stiffness = 420f),
-            label = "store_btn_border"
-        )
-        val storeBgColor by animateColorAsState(
-            targetValue = if (isStoreSelected) {
-                palette.accentBlue.copy(alpha = if (palette.isDark) 0.26f else 0.14f)
-            } else {
-                palette.navBarFill
-            },
-            animationSpec = spring(stiffness = 420f),
-            label = "store_btn_bg"
-        )
+        // Detached Circular Liquid Glass Store Button on trailing edge
+        val storeRimBrush = if (isStoreSelected) {
+            Brush.verticalGradient(
+                listOf(palette.accentBlue.copy(alpha = 0.90f), palette.accentBlue.copy(alpha = 0.35f))
+            )
+        } else {
+            liquidRimBorder
+        }
+        val storeFillBrush = if (isStoreSelected) {
+            Brush.verticalGradient(
+                listOf(
+                    palette.accentBlue.copy(alpha = if (palette.isDark) 0.32f else 0.20f),
+                    palette.accentBlue.copy(alpha = if (palette.isDark) 0.16f else 0.10f)
+                )
+            )
+        } else {
+            liquidPillBg
+        }
         Box(
             modifier = Modifier
                 .size(54.dp)
+                .shadow(
+                    elevation = if (palette.isDark) 10.dp else 8.dp,
+                    shape = CircleShape,
+                    ambientColor = Color.Black.copy(alpha = 0.25f),
+                    spotColor = Color.Black.copy(alpha = 0.25f)
+                )
                 .clip(CircleShape)
-                .background(storeBgColor)
+                .background(storeFillBrush)
                 .border(
-                    width = 0.8.dp,
-                    color = storeBorderColor,
+                    width = 1.dp,
+                    brush = storeRimBrush,
                     shape = CircleShape
                 )
                 .clickable(onClick = onStoreClick)

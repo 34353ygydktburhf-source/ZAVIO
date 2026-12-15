@@ -36,6 +36,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Chat
@@ -136,6 +137,7 @@ fun SettingsScreen(
     onBack: () -> Unit,
     unreadInboxCount: Int = 0,
     onOpenDeveloperSettings: () -> Unit = {},
+    onOpenAddDeveloperGame: () -> Unit = {},
     onOpenSupportChats: () -> Unit = {},
     onOpenNewDeveloperMessage: () -> Unit = {},
     onRefreshDeveloperAccess: () -> Unit = {}
@@ -164,6 +166,7 @@ fun SettingsScreen(
                 onOpenEditAccount = { subPage = ProfileSubPage.EDIT_ACCOUNT },
                 onOpenDeveloperInbox = onOpenDeveloperInbox,
                 onOpenDeveloperSettings = onOpenDeveloperSettings,
+                onOpenAddDeveloperGame = onOpenAddDeveloperGame,
                 onOpenSupportChats = onOpenSupportChats,
                 onOpenNewDeveloperMessage = onOpenNewDeveloperMessage,
                 onRefreshDeveloperAccess = onRefreshDeveloperAccess,
@@ -201,6 +204,7 @@ private fun ProfileHubPage(
     onOpenEditAccount: () -> Unit,
     onOpenDeveloperInbox: () -> Unit,
     onOpenDeveloperSettings: () -> Unit,
+    onOpenAddDeveloperGame: () -> Unit,
     onOpenSupportChats: () -> Unit,
     onOpenNewDeveloperMessage: () -> Unit,
     onRefreshDeveloperAccess: () -> Unit,
@@ -393,29 +397,44 @@ private fun ProfileHubPage(
                                 color = palette.borderDim
                             )
                             MenuActionRow(
+                                icon = Icons.Rounded.AddCircleOutline,
+                                iconTint = EmeraldPulse,
+                                title = strings.addGameBtn,
+                                badgeText = "AI",
+                                badgeBg = CyberViolet.copy(alpha = 0.18f),
+                                badgeTextColor = CyberViolet,
+                                onClick = onOpenAddDeveloperGame,
+                                modifier = Modifier.testTag("open_add_developer_game_button")
+                            )
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 56.dp),
+                                thickness = 0.5.dp,
+                                color = palette.borderDim
+                            )
+                            MenuActionRow(
                                 icon = Icons.Rounded.Edit,
                                 iconTint = ElectricCyan,
                                 title = strings.editDeveloperStore,
                                 onClick = onOpenDeveloperSettings,
                                 modifier = Modifier.testTag("open_edit_developer_button")
                             )
+                        } else {
+                            HorizontalDivider(
+                                modifier = Modifier.padding(start = 56.dp),
+                                thickness = 0.5.dp,
+                                color = palette.borderDim
+                            )
+
+                            MenuActionRow(
+                                icon = Icons.Rounded.Forum,
+                                iconTint = ElectricCyan,
+                                title = strings.supportTicketsTitle,
+                                badgeText = "+",
+                                badgeBg = palette.surfaceElevated,
+                                badgeTextColor = palette.textPrimary,
+                                onClick = onOpenSupportChats
+                            )
                         }
-
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 56.dp),
-                            thickness = 0.5.dp,
-                            color = palette.borderDim
-                        )
-
-                        MenuActionRow(
-                            icon = Icons.Rounded.Forum,
-                            iconTint = ElectricCyan,
-                            title = strings.supportTicketsTitle,
-                            badgeText = "+",
-                            badgeBg = palette.surfaceElevated,
-                            badgeTextColor = palette.textPrimary,
-                            onClick = onOpenSupportChats
-                        )
                     }
                 }
 
@@ -611,25 +630,27 @@ private fun ProfileHubPage(
                             exit = shrinkVertically() + fadeOut()
                         ) {
                             Column(modifier = Modifier.fillMaxWidth()) {
-                                HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
-                                MenuActionRow(
-                                    icon = Icons.Rounded.BugReport,
-                                    iconTint = ElectricCyan,
-                                    title = strings.msgDeveloperAction,
-                                    onClick = onOpenNewDeveloperMessage,
-                                    modifier = Modifier.testTag("profile_message_developer_button")
-                                )
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(start = 56.dp),
-                                    thickness = 0.5.dp,
-                                    color = palette.borderDim
-                                )
-                                MenuActionRow(
-                                    icon = Icons.Rounded.Forum,
-                                    iconTint = ElectricCyan,
-                                    title = strings.supportTicketsTitle,
-                                    onClick = onOpenSupportChats
-                                )
+                                if (!isDeveloper) {
+                                    HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
+                                    MenuActionRow(
+                                        icon = Icons.Rounded.BugReport,
+                                        iconTint = ElectricCyan,
+                                        title = strings.msgDeveloperAction,
+                                        onClick = onOpenNewDeveloperMessage,
+                                        modifier = Modifier.testTag("profile_message_developer_button")
+                                    )
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 56.dp),
+                                        thickness = 0.5.dp,
+                                        color = palette.borderDim
+                                    )
+                                    MenuActionRow(
+                                        icon = Icons.Rounded.Forum,
+                                        iconTint = ElectricCyan,
+                                        title = strings.supportTicketsTitle,
+                                        onClick = onOpenSupportChats
+                                    )
+                                }
                                 HorizontalDivider(
                                     modifier = Modifier.padding(start = 56.dp),
                                     thickness = 0.5.dp,

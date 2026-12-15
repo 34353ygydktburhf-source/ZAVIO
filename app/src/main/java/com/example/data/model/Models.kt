@@ -64,6 +64,33 @@ fun DeveloperConfig?.resolvedInstapayUrl(): String =
 
 @Keep
 @IgnoreExtraProperties
+data class StoreCategorySpec(
+    val id: String = "",
+    val labelAr: String = "",
+    val labelEn: String = ""
+)
+
+fun defaultStoreCategorySpecs(): List<StoreCategorySpec> = listOf(
+    StoreCategorySpec(id = "TOP_UP", labelAr = "شحن ألعاب", labelEn = "Top-Ups"),
+    StoreCategorySpec(id = "MEMBERSHIP", labelAr = "عضويات وحزم شهرية", labelEn = "Monthly & Memberships"),
+    StoreCategorySpec(id = "CLUB", labelAr = "بطاقات وأندية", labelEn = "Passes & Clubs"),
+    StoreCategorySpec(id = "GAME_ACCOUNT", labelAr = "حسابات", labelEn = "Accounts"),
+    StoreCategorySpec(id = "GIFT_CARD", labelAr = "بطاقات رقمية", labelEn = "Gift Cards"),
+    StoreCategorySpec(id = "SERVICE", labelAr = "خدمات", labelEn = "Services")
+)
+
+fun DeveloperConfig?.resolvedStoreCategories(): List<StoreCategorySpec> {
+    val custom = this?.storeCategories
+        ?.filter { it.id.isNotBlank() && (it.labelAr.isNotBlank() || it.labelEn.isNotBlank()) }
+        .orEmpty()
+    if (custom.isEmpty()) return defaultStoreCategorySpecs()
+    val merged = LinkedHashMap<String, StoreCategorySpec>()
+    custom.forEach { merged[it.id] = it }
+    return merged.values.toList()
+}
+
+@Keep
+@IgnoreExtraProperties
 data class DeveloperConfig(
     @DocumentId val id: String = "",
     val developerUid: String = "",
@@ -78,6 +105,7 @@ data class DeveloperConfig(
     val facebookUrl: String = "",
     val instagramUrl: String = "",
     val instapayUrl: String = "",
+    val storeCategories: List<StoreCategorySpec> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -94,7 +122,8 @@ data class StoreItem(
     val developerUid: String = "",
     val title: String = "",
     val gameTitle: String = "",
-    val category: String = "TOP_UP", // TOP_UP, GAME_ACCOUNT, GIFT_CARD, SERVICE
+    val gameIconUrl: String = "",
+    val category: String = "TOP_UP", // TOP_UP, MEMBERSHIP, CLUB, GAME_ACCOUNT, GIFT_CARD, SERVICE, or custom section id
     val priceText: String = "",
     val description: String = "",
     val accountProvider: String = "", // Optional label e.g. Google / Facebook / Riot
