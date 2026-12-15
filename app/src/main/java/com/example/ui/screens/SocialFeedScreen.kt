@@ -64,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -552,6 +553,7 @@ fun SocialFeedScreen(
     if (showCreatePlayerSheet) {
         CreatePlayerPostSheet(
             catalogGames = catalogGames,
+            onResolveGameIcon = onResolveGameIcon,
             onDismiss = { showCreatePlayerSheet = false },
             onPublish = onCreatePlayerPost
         )
@@ -560,6 +562,7 @@ fun SocialFeedScreen(
     if (showCreateAdminSheet && isDeveloper) {
         CreateAdminPostSheet(
             catalogGames = catalogGames,
+            onResolveGameIcon = onResolveGameIcon,
             onDismiss = { showCreateAdminSheet = false },
             onPublish = onCreateAdminPost
         )
@@ -825,10 +828,14 @@ private fun CommunityMatteSlidingSectionBar(
     val activePillColor = if (palette.isDark) Color(0xFF252A3A) else Color(0xFFFFFFFF)
     val trackBorder = if (palette.isDark) Color(0xFF272C3D) else Color(0xFFD6DFEE)
 
+    val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+    val density = androidx.compose.ui.platform.LocalDensity.current
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
         color = trackColor,
+        tonalElevation = 0.dp,
         border = BorderStroke(1.dp, trackBorder)
     ) {
         BoxWithConstraints(
@@ -837,21 +844,26 @@ private fun CommunityMatteSlidingSectionBar(
                 .padding(4.dp)
         ) {
             val slotWidth = maxWidth / items.size
-            val indicatorOffset by animateDpAsState(
-                targetValue = slotWidth * selectedIndex,
-                animationSpec = spring(dampingRatio = 0.84f, stiffness = 430f),
+            val slotWidthPx = with(density) { slotWidth.toPx() }
+            val animatedIndex by animateFloatAsState(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 440f),
                 label = "community_section_slide"
             )
 
-            // Solid matte sliding capsule matching the bottom bar's sliding pill motion (no glass)
+            // GPU-accelerated matte sliding capsule (zero relayouts, zero ghosting in Light & Dark modes)
             Surface(
                 modifier = Modifier
-                    .offset(x = indicatorOffset)
                     .width(slotWidth)
-                    .height(48.dp),
+                    .height(48.dp)
+                    .graphicsLayer {
+                        val dir = if (isRtl) -1f else 1f
+                        translationX = dir * animatedIndex * slotWidthPx
+                    },
                 shape = RoundedCornerShape(24.dp),
                 color = activePillColor,
-                shadowElevation = if (palette.isDark) 0.dp else 2.dp
+                tonalElevation = 0.dp,
+                shadowElevation = if (palette.isDark) 0.dp else 1.5.dp
             ) {}
 
             Row(
@@ -863,19 +875,20 @@ private fun CommunityMatteSlidingSectionBar(
                     val accentColor = accents[tab] ?: palette.accentBlue
                     val iconTint by animateColorAsState(
                         targetValue = if (selected) accentColor else palette.textSecondary,
-                        animationSpec = spring(stiffness = 430f),
+                        animationSpec = spring(stiffness = 440f),
                         label = "section_icon_tint"
                     )
                     val labelColor by animateColorAsState(
                         targetValue = if (selected) palette.textPrimary else palette.textSecondary,
-                        animationSpec = spring(stiffness = 430f),
+                        animationSpec = spring(stiffness = 440f),
                         label = "section_label_tint"
                     )
                     val iconScale by animateFloatAsState(
-                        targetValue = if (selected) 1.08f else 0.95f,
-                        animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+                        targetValue = if (selected) 1.07f else 0.95f,
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
                         label = "section_icon_scale"
                     )
+                    val tabInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 
                     Box(
                         modifier = Modifier
@@ -883,7 +896,10 @@ private fun CommunityMatteSlidingSectionBar(
                             .height(48.dp)
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(24.dp))
-                            .clickable { onSectionSelected(tab) }
+                            .clickable(
+                                interactionSource = tabInteraction,
+                                indication = null
+                            ) { onSectionSelected(tab) }
                             .testTag(testTags[tab].orEmpty()),
                         contentAlignment = Alignment.Center
                     ) {

@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-zavio-913724f8-a5e0-4f88-af98-ca13e13ea46a",
+      "database": "ai-studio-android-zavio-902c0f36-c63a-4da7-bdd8-e10a90c4c875",
       "rules": "firestore.rules"
     }
   ],

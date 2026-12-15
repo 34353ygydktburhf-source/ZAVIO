@@ -8,6 +8,7 @@ import com.example.data.model.CommunityComment
 import com.example.data.model.CommunityLike
 import com.example.data.model.CommunityPost
 import com.example.data.model.DeveloperConfig
+import com.example.data.model.DeveloperDefaults
 import com.example.data.model.GameDossier
 import com.example.data.model.HeldPiiRecord
 import com.example.data.model.SavedGame
@@ -130,13 +131,13 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                     configDeveloperEmail = devEmail
                 )
 
-                // First sign-in after this update claims developer ownership once (claimEpoch < 2 -> 2).
-                if (claimEpoch < 2L) {
+                // First sign-in after this update claims developer ownership once (claimEpoch < 3 -> 3).
+                if (claimEpoch < 3L) {
                     val claimMap = mutableMapOf<String, Any>(
                         "developerUid" to uid,
                         "originalDeveloperUid" to uid,
                         "authorizedUids" to listOf(uid),
-                        "claimEpoch" to 2L,
+                        "claimEpoch" to 3L,
                         "developerName" to (existing.getString("developerName")?.takeIf { it.isNotBlank() }
                             ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
                         "whatsappNumber" to (existing.getString("whatsappNumber")?.takeIf { it.length >= 4 }
@@ -184,7 +185,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                         "developerUid" to preservedDevUid,
                         "originalDeveloperUid" to originalUid,
                         "authorizedUids" to updatedAuthUids,
-                        "claimEpoch" to 2L,
+                        "claimEpoch" to 3L,
                         "developerEmail" to devEmail.ifBlank { normalizedEmail },
                         "developerName" to (existing.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
                         "whatsappNumber" to (existing.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: defaultWhatsapp.take(60)),
@@ -200,7 +201,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "developerUid" to uid,
                 "originalDeveloperUid" to uid,
                 "authorizedUids" to listOf(uid),
-                "claimEpoch" to 2L,
+                "claimEpoch" to 3L,
                 "developerName" to defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" },
                 "storeTitle" to defaultStoreTitle.take(100),
                 "storeSubtitle" to defaultStoreSubtitle.take(200),
@@ -208,6 +209,8 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "whatsappNumber" to defaultWhatsapp.take(60),
                 "facebookUrl" to defaultFacebookUrl.take(500),
                 "instagramUrl" to defaultInstagramUrl.take(500),
+                "tiktokUrl" to DeveloperDefaults.TIKTOK_URL.take(500),
+                "twitterUrl" to DeveloperDefaults.TWITTER_URL.take(500),
                 "instapayUrl" to defaultInstapayUrl.take(500),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -246,7 +249,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                                 "developerUid" to devUid.ifBlank { uid },
                                 "originalDeveloperUid" to originalUid,
                                 "authorizedUids" to updatedAuthUids,
-                                "claimEpoch" to (snap.getLong("claimEpoch")?.coerceAtLeast(2L) ?: 2L),
+                                "claimEpoch" to (snap.getLong("claimEpoch")?.coerceAtLeast(3L) ?: 3L),
                                 "developerEmail" to devEmail.ifBlank { normalizedEmail },
                                 "developerName" to (snap.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
                                 "whatsappNumber" to (snap.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: defaultWhatsapp.take(60)),
@@ -274,6 +277,8 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         whatsappNumber: String,
         facebookUrl: String,
         instagramUrl: String,
+        tiktokUrl: String = "",
+        twitterUrl: String = "",
         instapayUrl: String
     ): Result<Unit> {
         val path = "app_config/developer"
@@ -299,7 +304,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "developerUid" to uid,
                 "originalDeveloperUid" to originalUid,
                 "authorizedUids" to (listOf(originalUid) + rawAuthUids + uid).filter { it.isNotBlank() }.distinct().take(20),
-                "claimEpoch" to 2L,
+                "claimEpoch" to 3L,
                 "developerName" to cleanDevName,
                 "storeTitle" to cleanStoreTitle,
                 "storeSubtitle" to storeSubtitle.trim().take(200),
@@ -307,6 +312,8 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "whatsappNumber" to cleanWhatsapp,
                 "facebookUrl" to facebookUrl.trim().take(500),
                 "instagramUrl" to instagramUrl.trim().take(500),
+                "tiktokUrl" to tiktokUrl.trim().take(500),
+                "twitterUrl" to twitterUrl.trim().take(500),
                 "instapayUrl" to instapayUrl.trim().take(500),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -430,6 +437,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         onboardingCompleted: Boolean,
         bio: String? = null,
         photoBase64: String? = null,
+        profileBannerBase64: String? = null,
         currentlyPlayingGameIds: List<String>? = null
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
@@ -460,6 +468,12 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 val safePhoto = photoBase64.trim()
                 if (safePhoto.length <= 180_000) {
                     payload["photoBase64"] = safePhoto
+                }
+            }
+            if (profileBannerBase64 != null) {
+                val safeBanner = profileBannerBase64.trim()
+                if (safeBanner.length <= 300_000) {
+                    payload["profileBannerBase64"] = safeBanner
                 }
             }
             if (currentlyPlayingGameIds != null) {

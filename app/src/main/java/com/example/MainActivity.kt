@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -39,6 +41,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -64,6 +67,7 @@ import com.example.i18n.stringsFor
 import com.example.ui.components.AmbientLiquidGlassBackground
 import com.example.ui.components.FloatingGlassNavBar
 import com.example.ui.components.MainNavTab
+import com.example.ui.components.MinimalBottomStatusIcon
 import com.example.ui.components.ZavioSkeletonLedgerScreen
 import com.example.ui.screens.AiDiscoveryScreen
 import com.example.ui.screens.AuthOnboardingScreen
@@ -81,6 +85,7 @@ import com.example.ui.screens.OfficialInstallScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SocialFeedScreen
 import com.example.ui.screens.StoreAndSupportScreen
+import com.example.ui.screens.StoreControlSettingsScreen
 import com.example.ui.screens.SupportThreadChatScreen
 import com.example.ui.screens.SupportTicketsScreen
 import com.example.ui.screens.TradeChatRoomScreen
@@ -288,6 +293,7 @@ private fun AuthenticatedGamePulseShell(
     val devConfigState by viewModel.developerConfigState.collectAsStateWithLifecycle()
     val userProfileState by viewModel.userProfileState.collectAsStateWithLifecycle()
     val allGames by viewModel.allCatalogGames.collectAsStateWithLifecycle()
+    val isDiscoveringOnlineGames by viewModel.isDiscoveringOnlineGames.collectAsStateWithLifecycle()
     val savedGamesState by viewModel.savedGamesState.collectAsStateWithLifecycle()
     val storeItemsState by viewModel.storeItemsState.collectAsStateWithLifecycle()
     val aiChatMessages by viewModel.aiChatMessages.collectAsStateWithLifecycle()
@@ -329,9 +335,16 @@ private fun AuthenticatedGamePulseShell(
     var skeletonRetryTick by remember { mutableIntStateOf(0) }
     var allowOfflineCacheView by remember { mutableStateOf(false) }
 
+    var wasOffline by remember { mutableStateOf(!isOnline) }
     LaunchedEffect(isOnline) {
         if (isOnline) {
             allowOfflineCacheView = false
+            if (wasOffline) {
+                wasOffline = false
+                viewModel.retryFailedStreams()
+            }
+        } else {
+            wasOffline = true
         }
     }
 
@@ -367,6 +380,28 @@ private fun AuthenticatedGamePulseShell(
         bootstrapTimedOut = true
     }
 
+    val hasCodeError = remember(
+        isOnline,
+        isBootstrapping,
+        devConfigState,
+        userProfileState,
+        communityPostsState,
+        storeItemsState,
+        savedGamesState,
+        userThreadsState,
+        tradeChatsState
+    ) {
+        isOnline && !isBootstrapping && (
+            devConfigState is DataState.Error ||
+                userProfileState is DataState.Error ||
+                communityPostsState is DataState.Error ||
+                storeItemsState is DataState.Error ||
+                savedGamesState is DataState.Error ||
+                userThreadsState is DataState.Error ||
+                tradeChatsState is DataState.Error
+            )
+    }
+
     GamePulseTheme(
         isArabic = language == AppLanguage.ARABIC,
         isDarkTheme = isDarkTheme
@@ -380,20 +415,23 @@ private fun AuthenticatedGamePulseShell(
                 (isBootstrapping || devConfigState is DataState.Loading || userProfileState is DataState.Loading) &&
                     !bootstrapTimedOut
 
-            if (isStillBootstrapping && !welcomeDismissed) {
-                AmbientLiquidGlassBackground {
-                    ZavioSkeletonLedgerScreen(
-                        isOffline = !isOnline,
-                        retryTick = skeletonRetryTick,
-                        onRetry = { skeletonRetryTick += 1 }
-                    )
-                }
+            if (!isOnline) {
+                // App-wide offline skeleton shimmer (never displays pre-cached content while offline)
+                ZavioSkeletonLedgerScreen(
+                    isOffline = true,
+                    retryTick = skeletonRetryTick
+                )
+            } else if (isStillBootstrapping && !welcomeDismissed) {
+                ZavioSkeletonLedgerScreen(
+                    isOffline = false,
+                    retryTick = skeletonRetryTick
+                )
             } else if (!welcomeDismissed && userProfile?.onboardingCompleted != true) {
                 if (isDeveloper) {
                     DeveloperWelcomeScreen(
                         developerConfig = devConfig,
                         isSaving = isSavingDevConfig,
-                        onSaveAndEnter = { devName, storeTitle, storeSubtitle, storeUrl, whatsapp, fb, ig, instapay ->
+                        onSaveAndEnter = { devName, storeTitle, storeSubtitle, storeUrl, whatsapp, fb, ig, tiktok, twitter, instapay ->
                             viewModel.saveDeveloperWelcomeConfig(
                                 devName = devName,
                                 storeTitle = storeTitle,
@@ -402,6 +440,8 @@ private fun AuthenticatedGamePulseShell(
                                 whatsappNumber = whatsapp,
                                 facebookUrl = fb,
                                 instagramUrl = ig,
+                                tiktokUrl = tiktok,
+                                twitterUrl = twitter,
                                 instapayUrl = instapay,
                                 onDone = {}
                             )
@@ -476,42 +516,36 @@ private fun AuthenticatedGamePulseShell(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             composable(MainNavTab.HOME.route) {
-                                if (!isOnline && !allowOfflineCacheView && allGames.isEmpty()) {
-                                    ZavioSkeletonLedgerScreen(
-                                        isOffline = true,
-                                        retryTick = skeletonRetryTick,
-                                        onRetry = { skeletonRetryTick += 1 },
-                                        onViewOfflineCache = { allowOfflineCacheView = true }
-                                    )
-                                } else {
-                                    HomeScreen(
-                                        games = allGames,
-                                        developerConfig = devConfig,
-                                        isDeveloper = isDeveloper,
-                                        onOpenSettings = { navController.navigate("settings") },
-                                        onOpenGameDetail = { gameId ->
-                                            navController.navigate("game_detail/$gameId")
-                                        },
-                                        onOpenAiSearch = { searchTerm ->
-                                            if (searchTerm.isNotBlank()) {
-                                                val specs = DeviceAnalyzer.inspectHardware(context)
-                                                viewModel.launchAiDiscoveryFromSearch(searchTerm, specs)
-                                            }
-                                            navController.navigate(MainNavTab.AI_HUB.route) {
-                                                popUpTo(MainNavTab.HOME.route) { saveState = true }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
-                                        },
-                                        onOpenStoreSupport = {
-                                            navController.navigate("store_support") {
-                                                popUpTo(MainNavTab.HOME.route) { saveState = true }
-                                                launchSingleTop = true
-                                                restoreState = true
-                                            }
+                                HomeScreen(
+                                    games = allGames,
+                                    developerConfig = devConfig,
+                                    isDeveloper = isDeveloper,
+                                    isOnline = isOnline,
+                                    isLoadingMoreOnlineGames = isDiscoveringOnlineGames,
+                                    onLoadMoreOnlineGames = { viewModel.loadMoreOnlineGames() },
+                                    onOpenSettings = { navController.navigate("settings") },
+                                    onOpenGameDetail = { gameId ->
+                                        navController.navigate("game_detail/$gameId")
+                                    },
+                                    onOpenAiSearch = { searchTerm ->
+                                        if (searchTerm.isNotBlank()) {
+                                            val specs = DeviceAnalyzer.inspectHardware(context)
+                                            viewModel.launchAiDiscoveryFromSearch(searchTerm, specs)
                                         }
-                                    )
-                                }
+                                        navController.navigate(MainNavTab.AI_HUB.route) {
+                                            popUpTo(MainNavTab.HOME.route) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    },
+                                    onOpenStoreSupport = {
+                                        navController.navigate("store_support") {
+                                            popUpTo(MainNavTab.HOME.route) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
+                                    }
+                                )
                             }
 
                             composable(MainNavTab.COMMUNITY.route) {
@@ -619,8 +653,9 @@ private fun AuthenticatedGamePulseShell(
                                 val targetIsDev = if (isOwn) {
                                     isDeveloper
                                 } else {
+                                    val configuredDevUid = devConfig?.developerUid.orEmpty()
                                     viewedAuthorFallbackIsDev ||
-                                        (!devConfig?.developerUid.isNullOrBlank() && targetUid == devConfig?.developerUid)
+                                        (configuredDevUid.isNotBlank() && targetUid == configuredDevUid)
                                 }
                                 val targetRegion = if (isOwn) {
                                     creatorRegion
@@ -645,7 +680,7 @@ private fun AuthenticatedGamePulseShell(
                                     fallbackPhotoBase64 = viewedAuthorFallbackPhoto,
                                     onOpenEditAccount = {
                                         if (isOwn) {
-                                            navController.navigate("settings")
+                                            navController.navigate("settings?page=edit_account")
                                         }
                                     },
                                     onOpenGameDetail = { gameId ->
@@ -784,7 +819,7 @@ private fun AuthenticatedGamePulseShell(
                                     onOpenMySupportChats = { navController.navigate("support_tickets") },
                                     onOpenNewTicket = { navController.navigate("new_ticket") },
                                     onOpenDeveloperInbox = { navController.navigate("developer_inbox") },
-                                    onOpenDeveloperSettings = { navController.navigate("developer_settings") }
+                                    onOpenDeveloperSettings = { navController.navigate("store_control_settings") }
                                 )
                             }
 
@@ -988,19 +1023,61 @@ private fun AuthenticatedGamePulseShell(
                                 )
                             }
 
+                            composable("store_control_settings") {
+                                StoreControlSettingsScreen(
+                                    developerConfig = devConfig,
+                                    storeItemsState = storeItemsState,
+                                    isSaving = isSavingDevConfig,
+                                    onSaveStoreIdentity = { title, sub, url, done ->
+                                        viewModel.saveStoreSettingsOnly(
+                                            storeTitle = title,
+                                            storeSubtitle = sub,
+                                            storeUrl = url,
+                                            onDone = done
+                                        )
+                                    },
+                                    onSaveStoreCategories = { categories, done ->
+                                        viewModel.saveDeveloperStoreCategories(categories, done)
+                                    },
+                                    onSaveStoreItem = { itemId, title, gameTitle, gameIconUrl, category, priceText, description, accountProvider, inStock, done ->
+                                        viewModel.saveStoreItem(
+                                            itemId = itemId,
+                                            title = title,
+                                            gameTitle = gameTitle,
+                                            gameIconUrl = gameIconUrl,
+                                            category = category,
+                                            priceText = priceText,
+                                            description = description,
+                                            accountProvider = accountProvider,
+                                            inStock = inStock,
+                                            onDone = done
+                                        )
+                                    },
+                                    onToggleStoreItemStock = { item ->
+                                        viewModel.toggleStoreItemInStock(item)
+                                    },
+                                    onDeleteStoreItem = { itemId ->
+                                        viewModel.deleteStoreItem(itemId)
+                                    },
+                                    onResolveGameIcon = { rawGameName, onResult ->
+                                        viewModel.resolveGameIconForListing(rawGameName, onResult)
+                                    },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
+
                             composable("developer_settings") {
                                 DeveloperStoreSettingsScreen(
                                     developerConfig = devConfig,
                                     isSaving = isSavingDevConfig,
-                                    onSave = { name, title, sub, url, wa, fb, ig, instapay ->
-                                        viewModel.saveDeveloperWelcomeConfig(
+                                    onSaveDeveloperOnly = { name, wa, fb, ig, tiktok, twitter, instapay ->
+                                        viewModel.saveDeveloperProfileOnly(
                                             devName = name,
-                                            storeTitle = title,
-                                            storeSubtitle = sub,
-                                            storeUrl = url,
                                             whatsappNumber = wa,
                                             facebookUrl = fb,
                                             instagramUrl = ig,
+                                            tiktokUrl = tiktok,
+                                            twitterUrl = twitter,
                                             instapayUrl = instapay
                                         ) {
                                             navController.popBackStack()
@@ -1010,8 +1087,18 @@ private fun AuthenticatedGamePulseShell(
                                 )
                             }
 
-                            composable("settings") {
+                            composable(
+                                route = "settings?page={page}",
+                                arguments = listOf(
+                                    navArgument("page") {
+                                        type = NavType.StringType
+                                        defaultValue = "hub"
+                                    }
+                                )
+                            ) { backStack ->
+                                val initialSettingsPage = backStack.arguments?.getString("page") ?: "hub"
                                 SettingsScreen(
+                                    initialPage = initialSettingsPage,
                                     displayName = userProfile?.displayName ?: displayName,
                                     email = resolvedEmail.ifBlank { email },
                                     isDeveloper = isDeveloper,
@@ -1029,7 +1116,7 @@ private fun AuthenticatedGamePulseShell(
                                         }
                                     },
                                     onRegionChange = { viewModel.setCreatorRegion(it) },
-                                    onUpdateAccount = { newName, newRegion, platforms, genres, bio, photoB64, playingIds, done ->
+                                    onUpdateAccount = { newName, newRegion, platforms, genres, bio, photoB64, bannerB64, playingIds, done ->
                                         viewModel.updateUserAccountDetails(
                                             displayName = newName,
                                             creatorRegion = newRegion,
@@ -1037,6 +1124,7 @@ private fun AuthenticatedGamePulseShell(
                                             favoriteGenres = genres,
                                             bio = bio,
                                             photoBase64 = photoB64,
+                                            profileBannerBase64 = bannerB64,
                                             currentlyPlayingGameIds = playingIds,
                                             onDone = done
                                         )
@@ -1060,6 +1148,22 @@ private fun AuthenticatedGamePulseShell(
                                     onRefreshDeveloperAccess = { viewModel.refreshDeveloperAccess() }
                                 )
                             }
+                        }
+                    }
+
+                    if (hasCodeError) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .navigationBarsPadding()
+                                .padding(bottom = if (showFloatingNavBar) 92.dp else 18.dp),
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            MinimalBottomStatusIcon(
+                                isOffline = false,
+                                hasCodeError = true,
+                                onClick = { viewModel.retryFailedStreams() }
+                            )
                         }
                     }
 

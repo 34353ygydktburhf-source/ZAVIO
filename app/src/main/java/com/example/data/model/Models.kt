@@ -15,6 +15,8 @@ object DeveloperDefaults {
     const val WHATSAPP_NUMBER = "201063006506"
     const val FACEBOOK_URL = "https://www.facebook.com/share/p/1U38UkuyTM/"
     const val INSTAGRAM_URL = "https://www.instagram.com/alord_store0?knvt=bnAzc2NyNXpleGN0"
+    const val TIKTOK_URL = "https://www.tiktok.com/"
+    const val TWITTER_URL = "https://x.com/"
     const val INSTAPAY_URL = "https://ipn.eg/S/abdullahmustafasaab/instapay/3rCqDi"
 
     val VERIFIED_DEVELOPER_EMAILS = setOf(
@@ -58,6 +60,12 @@ fun DeveloperConfig?.resolvedFacebookUrl(): String =
 
 fun DeveloperConfig?.resolvedInstagramUrl(): String =
     this?.instagramUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.INSTAGRAM_URL
+
+fun DeveloperConfig?.resolvedTiktokUrl(): String =
+    this?.tiktokUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.TIKTOK_URL
+
+fun DeveloperConfig?.resolvedTwitterUrl(): String =
+    this?.twitterUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.TWITTER_URL
 
 fun DeveloperConfig?.resolvedInstapayUrl(): String =
     this?.instapayUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.INSTAPAY_URL
@@ -104,6 +112,8 @@ data class DeveloperConfig(
     val whatsappNumber: String = "",
     val facebookUrl: String = "",
     val instagramUrl: String = "",
+    val tiktokUrl: String = "",
+    val twitterUrl: String = "",
     val instapayUrl: String = "",
     val storeCategories: List<StoreCategorySpec> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -140,6 +150,7 @@ data class UserProfile(
     val displayName: String = "",
     val bio: String = "",
     val photoBase64: String = "",
+    val profileBannerBase64: String = "",
     val currentlyPlayingGameIds: List<String> = emptyList(),
     val preferredLanguage: String = "en",
     val creatorRegion: String = "both",

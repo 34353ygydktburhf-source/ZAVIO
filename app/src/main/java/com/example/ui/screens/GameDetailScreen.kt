@@ -2,9 +2,12 @@ package com.example.ui.screens
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
@@ -45,6 +48,7 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -76,6 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -663,8 +668,12 @@ fun GameDetailScreen(
             }
         }
 
-        // 5. SVG Pulse Telemetry Card + Game Summary
+        // 5. Game Summary + Always-Visible Active Players & Revenue + Collapsible Accordions (Awards & Records, Pro Strategies)
         item {
+            var expandAwardsSection by remember(game.id) { mutableStateOf(false) }
+            var expandStrategiesSection by remember(game.id) { mutableStateOf(false) }
+            val strategiesList = if (strings.isArabic) game.strategiesAr else game.strategies
+
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -683,149 +692,165 @@ fun GameDetailScreen(
                     color = palette.textSecondary
                 )
 
-                Surface(
-                    shape = RoundedCornerShape(20.dp),
-                    color = palette.glassFill,
-                    border = BorderStroke(0.75.dp, palette.glassBorder),
-                    modifier = Modifier.fillMaxWidth()
+                // Always-Visible Active Players & Revenue Wave Card
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(palette.glassFill)
+                        .border(0.85.dp, palette.glassBorder, RoundedCornerShape(20.dp))
+                        .testTag("game_active_players_revenue_card")
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(68.dp)
-                                .align(Alignment.BottomCenter)
-                        ) {
-                            val w = size.width
-                            val h = size.height
-                            val wave = Path().apply {
-                                moveTo(0f, h * 0.72f)
-                                cubicTo(w * 0.18f, h * 0.25f, w * 0.34f, h * 0.85f, w * 0.52f, h * 0.42f)
-                                cubicTo(w * 0.68f, h * 0.12f, w * 0.84f, h * 0.58f, w, h * 0.22f)
-                            }
-                            drawPath(
-                                path = wave,
-                                brush = Brush.horizontalGradient(
-                                    listOf(
-                                        ElectricCyan.copy(alpha = 0.28f),
-                                        EmeraldPulse.copy(alpha = 0.36f)
-                                    )
-                                ),
-                                style = Stroke(width = 3f, cap = StrokeCap.Round)
-                            )
+                    Canvas(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(64.dp)
+                            .align(Alignment.BottomCenter)
+                    ) {
+                        val w = size.width
+                        val h = size.height
+                        val wave = Path().apply {
+                            moveTo(0f, h * 0.72f)
+                            cubicTo(w * 0.18f, h * 0.25f, w * 0.34f, h * 0.85f, w * 0.52f, h * 0.42f)
+                            cubicTo(w * 0.68f, h * 0.12f, w * 0.84f, h * 0.58f, w, h * 0.22f)
                         }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            MetricTile(
-                                icon = Icons.Rounded.Groups,
-                                label = strings.activePlayersLabel,
-                                value = if (strings.isArabic) game.activePlayersAr else game.activePlayersText,
-                                accent = ElectricCyan,
-                                modifier = Modifier.weight(1f)
-                            )
-                            MetricTile(
-                                icon = Icons.Rounded.Paid,
-                                label = strings.revenueLabel,
-                                value = if (strings.isArabic) game.revenueAr else game.revenueText,
-                                accent = EmeraldPulse,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        drawPath(
+                            path = wave,
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    ElectricCyan.copy(alpha = 0.28f),
+                                    EmeraldPulse.copy(alpha = 0.36f)
+                                )
+                            ),
+                            style = Stroke(width = 3f, cap = StrokeCap.Round)
+                        )
                     }
-                }
-            }
-        }
-
-        // 6. Custom SVG Trophy Awards & World Records
-        item {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HorizontalDivider(color = palette.glassBorder)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_zavio_trophy),
-                        contentDescription = null,
-                        tint = SunsetAmber,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = strings.awardsAndRecordsTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = palette.textPrimary
-                    )
-                }
-                Text(
-                    text = "${strings.awardsLabel}: ${if (strings.isArabic) game.awardsSummaryAr else game.awardsSummary}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textPrimary
-                )
-                Text(
-                    text = "${strings.worldRecordsLabel}: ${if (strings.isArabic) game.recordsSummaryAr else game.recordsSummary}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textSecondary
-                )
-            }
-        }
-
-        // 7. Strategies & Pro Tips
-        item {
-            val strategiesList = if (strings.isArabic) game.strategiesAr else game.strategies
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HorizontalDivider(color = palette.glassBorder)
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lightbulb,
-                        contentDescription = null,
-                        tint = if (isInstalled) EmeraldPulse else ElectricCyan,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = strings.strategiesTitle,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = palette.textPrimary
-                    )
-                }
-                strategiesList.forEachIndexed { idx, tip ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 3.dp),
-                        verticalAlignment = Alignment.Top
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = ElectricCyan.copy(alpha = 0.14f),
-                            modifier = Modifier.size(24.dp)
+                        MetricTile(
+                            icon = Icons.Rounded.Groups,
+                            label = strings.activePlayersLabel,
+                            value = if (strings.isArabic) game.activePlayersAr else game.activePlayersText,
+                            accent = ElectricCyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricTile(
+                            icon = Icons.Rounded.Paid,
+                            label = strings.revenueLabel,
+                            value = if (strings.isArabic) game.revenueAr else game.revenueText,
+                            accent = EmeraldPulse,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                // Compact Stacked Accordion Container (ONLY Awards & Records + Pro Strategies collapse by default)
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = palette.glassFill,
+                    border = BorderStroke(0.85.dp, palette.glassBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Accordion 1: Awards & World Records
+                        GameDetailAccordionSection(
+                            title = strings.awardsAndRecordsTitle,
+                            subtitleCollapsed = if (strings.isArabic) "اضغط لعرض الجوائز والأرقام" else "Tap to view awards & records",
+                            accent = SunsetAmber,
+                            expanded = expandAwardsSection,
+                            onToggle = { expandAwardsSection = !expandAwardsSection },
+                            testTag = "game_accordion_awards",
+                            leadingIcon = {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_zavio_trophy),
+                                    contentDescription = null,
+                                    tint = SunsetAmber,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
                                 Text(
-                                    text = "${idx + 1}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = ElectricCyan
+                                    text = "${strings.awardsLabel}: ${if (strings.isArabic) game.awardsSummaryAr else game.awardsSummary}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = "${strings.worldRecordsLabel}: ${if (strings.isArabic) game.recordsSummaryAr else game.recordsSummary}",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = palette.textSecondary
                                 )
                             }
                         }
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = tip,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textPrimary
-                        )
+
+                        HorizontalDivider(thickness = 0.6.dp, color = palette.glassBorder)
+
+                        // Accordion 2: Strategies & Pro Tips
+                        GameDetailAccordionSection(
+                            title = strings.strategiesTitle,
+                            subtitleCollapsed = if (strings.isArabic) {
+                                "${strategiesList.size} خطط ونصائح احترافية"
+                            } else {
+                                "${strategiesList.size} pro tips & strategies"
+                            },
+                            accent = if (isInstalled) EmeraldPulse else ElectricCyan,
+                            expanded = expandStrategiesSection,
+                            onToggle = { expandStrategiesSection = !expandStrategiesSection },
+                            testTag = "game_accordion_strategies",
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lightbulb,
+                                    contentDescription = null,
+                                    tint = if (isInstalled) EmeraldPulse else ElectricCyan,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                strategiesList.forEachIndexed { idx, tip ->
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = ElectricCyan.copy(alpha = 0.14f),
+                                            modifier = Modifier.size(24.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text(
+                                                    text = "${idx + 1}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = ElectricCyan
+                                                )
+                                            }
+                                        }
+                                        Spacer(Modifier.width(10.dp))
+                                        Text(
+                                            text = tip,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = palette.textPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -1092,3 +1117,91 @@ fun GameDetailScreen(
         }
     }
 }
+
+@Composable
+private fun GameDetailAccordionSection(
+    title: String,
+    subtitleCollapsed: String,
+    accent: Color,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    testTag: String,
+    leadingIcon: @Composable () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val palette = ZavioTheme.colors
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "accordion_chevron_$testTag"
+    )
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .testTag(testTag),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(accent.copy(alpha = if (palette.isDark) 0.16f else 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                leadingIcon()
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.textPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!expanded && subtitleCollapsed.isNotBlank()) {
+                    Text(
+                        text = subtitleCollapsed,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = if (expanded) accent.copy(alpha = 0.18f) else palette.surfaceElevated,
+                modifier = Modifier.size(30.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = if (expanded) accent else palette.textSecondary,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .rotate(chevronRotation)
+                    )
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = expanded,
+            enter = expandVertically(animationSpec = tween(240)) + fadeIn(animationSpec = tween(200)),
+            exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(150))
+        ) {
+            content()
+        }
+    }
+}
+

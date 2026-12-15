@@ -100,6 +100,9 @@ fun HomeScreen(
     games: List<GameDossier>,
     @Suppress("UNUSED_PARAMETER") developerConfig: DeveloperConfig?,
     isDeveloper: Boolean,
+    isOnline: Boolean = true,
+    isLoadingMoreOnlineGames: Boolean = false,
+    onLoadMoreOnlineGames: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onOpenGameDetail: (String) -> Unit,
     onOpenAiSearch: (String) -> Unit,
@@ -113,8 +116,7 @@ fun HomeScreen(
     var activeSearchFilter by remember { mutableStateOf<SearchQuickCategory?>(null) }
     var isSearchExpanded by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
-    var infiniteBatchCount by remember { mutableIntStateOf(2) }
-    var isGeneratingMore by remember { mutableStateOf(false) }
+    var infiniteBatchCount by remember { mutableIntStateOf(1) }
     val sessionSeed = remember { Random.nextInt() }
 
     val listState = rememberLazyListState()
@@ -196,20 +198,27 @@ fun HomeScreen(
             val layoutInfo = listState.layoutInfo
             val total = layoutInfo.totalItemsCount
             val lastVisible = layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-            total > 4 && lastVisible >= total - 3
+            total > 3 && lastVisible >= total - 4
         }
     }
 
-    LaunchedEffect(shouldLoadMore, selectedSection, activeSearchFilter) {
+    // Automatically prefetch first batch of live internet games when online
+    LaunchedEffect(isOnline) {
+        if (isOnline && games.none { it.id.startsWith("online_") }) {
+            onLoadMoreOnlineGames()
+        }
+    }
+
+    LaunchedEffect(shouldLoadMore, selectedSection, activeSearchFilter, isOnline, isLoadingMoreOnlineGames) {
         if (shouldLoadMore &&
             selectedSection == TapTapTopSection.DISCOVER &&
             activeSearchFilter == null &&
-            !isGeneratingMore
+            isOnline &&
+            !isLoadingMoreOnlineGames
         ) {
-            isGeneratingMore = true
-            delay(260)
+            onLoadMoreOnlineGames()
+            delay(300)
             infiniteBatchCount += 1
-            isGeneratingMore = false
         }
     }
 
@@ -274,7 +283,7 @@ fun HomeScreen(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(top = topFeedPadding, bottom = 114.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
                     item(key = "home_top_section_tabs") {
                         val sectionTabs = listOf(
@@ -617,10 +626,6 @@ fun HomeScreen(
                                 )
                             }
                         }
-                        HorizontalDivider(
-                            color = palette.glassBorder.copy(alpha = 0.45f),
-                            modifier = Modifier.padding(start = 56.dp, end = 16.dp)
-                        )
                     }
                 } else {
                     itemsIndexed(sectionGames, key = { _, g -> "feed_${selectedSection.name}_${g.id}" }) { index, game ->

@@ -113,6 +113,7 @@ import com.example.i18n.CreatorRegion
 import com.example.i18n.stringsFor
 import com.example.ui.components.AmbientLiquidGlassBackground
 import com.example.ui.components.GlassPrimaryButton
+import com.example.ui.components.IllustratedLegalPolicyDialog
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
 import com.example.ui.theme.CyberViolet
@@ -153,7 +154,6 @@ fun AuthOnboardingScreen(
     var isSigningIn by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
     var policyModalType by remember { mutableStateOf<String?>(null) } // "terms" | "privacy"
-    var langMenuExpanded by remember { mutableStateOf(false) }
 
     val selectedPlatforms = remember { mutableStateListOf("ANDROID", "PC") }
     val selectedGenres = remember { mutableStateListOf("Strategy", "Action RPG", "Battle Royale") }
@@ -197,35 +197,9 @@ fun AuthOnboardingScreen(
     }
 
     if (policyModalType != null) {
-        val isTerms = policyModalType == "terms"
-        AlertDialog(
-            onDismissRequest = { policyModalType = null },
-            containerColor = palette.surfaceCard,
-            title = {
-                Text(
-                    text = if (isTerms) strings.termsLinkText else strings.privacyLinkText,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary
-                )
-            },
-            text = {
-                Text(
-                    text = if (isTerms) strings.termsModalBody else strings.privacyModalBody,
-                    style = MaterialTheme.typography.bodyMedium.copy(lineHeight = 22.sp),
-                    color = palette.textSecondary
-                )
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = { policyModalType = null }
-                ) {
-                    Text(
-                        text = strings.closeLabel,
-                        color = CyberViolet,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+        IllustratedLegalPolicyDialog(
+            isTerms = policyModalType == "terms",
+            onDismiss = { policyModalType = null }
         )
     }
 
@@ -519,7 +493,7 @@ fun AuthOnboardingScreen(
                     }
                 }
 
-                // Top Language Selector Pill rendered LAST (highest Z-order) so clicks are NEVER intercepted!
+                // Top Direct Language Icon Toggle (no popup menu — single tap switches AR <-> EN)
                 val isRtl = layoutDir == LayoutDirection.Rtl
                 Box(
                     modifier = Modifier
@@ -527,80 +501,30 @@ fun AuthOnboardingScreen(
                         .statusBarsPadding()
                         .padding(horizontal = 18.dp, vertical = 12.dp)
                 ) {
-                    Box(
-                        modifier = Modifier.align(
-                            if (isRtl) Alignment.TopStart else Alignment.TopEnd
-                        )
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = Color(0xCC130E26),
-                            border = BorderStroke(1.dp, Color(0x889F7EFF)),
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clip(CircleShape)
-                                .clickable { langMenuExpanded = true }
-                                .testTag("onboarding_lang_toggle")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Language,
-                                    contentDescription = strings.languageSection,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = if (selectedLanguage == AppLanguage.ARABIC) {
-                                        strings.arabicLabel
-                                    } else {
-                                        strings.englishLabel
-                                    },
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = Color.White
-                                )
-                                Icon(
-                                    imageVector = Icons.Rounded.KeyboardArrowDown,
-                                    contentDescription = null,
-                                    tint = Color(0xFFC4B5FD),
-                                    modifier = Modifier.size(18.dp)
-                                )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xCC130E26),
+                        border = BorderStroke(1.dp, Color(0x889F7EFF)),
+                        modifier = Modifier
+                            .align(if (isRtl) Alignment.TopStart else Alignment.TopEnd)
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable {
+                                val next = if (selectedLanguage == AppLanguage.ARABIC) {
+                                    AppLanguage.ENGLISH
+                                } else {
+                                    AppLanguage.ARABIC
+                                }
+                                onLanguageChange(next)
                             }
-                        }
-
-                        DropdownMenu(
-                            expanded = langMenuExpanded,
-                            onDismissRequest = { langMenuExpanded = false },
-                            containerColor = Color(0xFF161129)
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = strings.arabicLabel,
-                                        color = if (selectedLanguage == AppLanguage.ARABIC) Color(0xFFB388FF) else Color.White,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                },
-                                onClick = {
-                                    langMenuExpanded = false
-                                    onLanguageChange(AppLanguage.ARABIC)
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = strings.englishLabel,
-                                        color = if (selectedLanguage == AppLanguage.ENGLISH) Color(0xFFB388FF) else Color.White,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                },
-                                onClick = {
-                                    langMenuExpanded = false
-                                    onLanguageChange(AppLanguage.ENGLISH)
-                                }
+                            .testTag("onboarding_lang_toggle")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = strings.languageSection,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }

@@ -1,9 +1,19 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +27,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -29,18 +40,24 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,9 +75,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -70,6 +92,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 import com.example.R
 import com.example.data.model.GameDossier
 import com.example.data.repository.AiChatMessage
@@ -110,6 +137,8 @@ fun AiDiscoveryScreen(
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
     var inputText by remember { mutableStateOf("") }
+    var activePlanMessageId by remember { mutableStateOf<String?>(null) }
+    var activePlanTitle by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val density = LocalDensity.current
     val isImeOpen = WindowInsets.ime.getBottom(density) > 0
@@ -228,8 +257,13 @@ fun AiDiscoveryScreen(
                         buildCardLabel = strings.aiBuildCardBtn,
                         openCardLabel = strings.aiViewCardBtn,
                         onRetry = { prompt -> onRetryMessage(msg.id, prompt) },
-                        onBuildCard = { title -> onBuildInlineDossier(msg.id, title) },
-                        onOpenGame = onOpenGameDetail
+                        onOpenPlanPopup = { title ->
+                            activePlanMessageId = msg.id
+                            activePlanTitle = title
+                            if (msg.attachedDossier == null && buildingCardMessageId != msg.id) {
+                                onBuildInlineDossier(msg.id, title)
+                            }
+                        }
                     )
                 }
             }
@@ -434,6 +468,24 @@ fun AiDiscoveryScreen(
             }
         }
     }
+
+    val activePlanMessage = activePlanMessageId?.let { targetId ->
+        messages.firstOrNull { it.id == targetId }
+    }
+    if (activePlanMessageId != null && activePlanMessage != null) {
+        AiTailoredPlanDialog(
+            message = activePlanMessage,
+            fallbackTitle = activePlanTitle,
+            isBuilding = buildingCardMessageId == activePlanMessage.id,
+            isArabic = strings.isArabic,
+            openCardLabel = strings.aiViewCardBtn,
+            onDismiss = { activePlanMessageId = null },
+            onOpenGameDetail = { gameId ->
+                activePlanMessageId = null
+                onOpenGameDetail(gameId)
+            }
+        )
+    }
 }
 
 @Composable
@@ -445,8 +497,7 @@ private fun ModernAiChatBubble(
     buildCardLabel: String,
     openCardLabel: String,
     onRetry: (String) -> Unit,
-    onBuildCard: (String) -> Unit,
-    onOpenGame: (String) -> Unit
+    onOpenPlanPopup: (String) -> Unit
 ) {
     val palette = ZavioTheme.colors
     if (message.isUser) {
@@ -587,239 +638,590 @@ private fun ModernAiChatBubble(
                     }
 
                     val attached = message.attachedDossier
+                    val suggestedTitle = message.suggestedGameTitle?.takeIf { it.isNotBlank() }
+                    if (attached != null || suggestedTitle != null) {
+                        val displayName = when {
+                            attached != null -> if (isArabic) attached.titleAr else attached.title
+                            knownCatalogGame != null -> if (isArabic) knownCatalogGame.titleAr else knownCatalogGame.title
+                            else -> suggestedTitle.orEmpty()
+                        }
+                        val triggerTitle = suggestedTitle ?: attached?.title.orEmpty()
+                        val isReady = attached != null && !message.deviceStrategyNote.isNullOrBlank()
+                        val pillAccent = when {
+                            isReady -> EmeraldPulse
+                            knownCatalogGame != null || attached != null -> ElectricCyan
+                            else -> CyberViolet
+                        }
+                        val ctaText = when {
+                            isReady -> if (isArabic) "عرض خطة $displayName التفاعلية" else "View Interactive Plan: $displayName"
+                            attached != null || knownCatalogGame != null ->
+                                if (isArabic) "افتح خطة جهازك لـ $displayName" else "Open Phone Plan: $displayName"
+                            else -> "$buildCardLabel: $displayName"
+                        }
+
+                        // Compact interactive trigger in chat — full plan opens in an animated illustrated popup!
+                        Surface(
+                            shape = RoundedCornerShape(15.dp),
+                            color = pillAccent.copy(alpha = 0.13f),
+                            border = BorderStroke(0.85.dp, pillAccent.copy(alpha = 0.44f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(15.dp))
+                                .clickable { onOpenPlanPopup(triggerTitle) }
+                                .testTag(if (attached != null) "ai_attached_dossier_card" else "ai_build_card_cta")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                if (attached != null) {
+                                    GameIconImage(
+                                        game = attached,
+                                        size = 34.dp,
+                                        shape = RoundedCornerShape(9.dp)
+                                    )
+                                } else if (isBuildingCard) {
+                                    CircularProgressIndicator(
+                                        color = pillAccent,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                } else {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(34.dp)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .background(pillAccent.copy(alpha = 0.18f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = if (knownCatalogGame != null) Icons.Rounded.Devices else Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = pillAccent,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = ctaText,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = if (isArabic) {
+                                            "اضغط لفتح النافذة التفاعلية بالرسومات والخطوات"
+                                        } else {
+                                            "Tap to open animated visual plan popup"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                    contentDescription = openCardLabel,
+                                    tint = pillAccent,
+                                    modifier = Modifier.size(17.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiTailoredPlanDialog(
+    message: AiChatMessage,
+    fallbackTitle: String,
+    isBuilding: Boolean,
+    isArabic: Boolean,
+    openCardLabel: String,
+    onDismiss: () -> Unit,
+    onOpenGameDetail: (String) -> Unit
+) {
+    val palette = ZavioTheme.colors
+    val attached = message.attachedDossier
+    val displayTitle = when {
+        attached != null -> if (isArabic) attached.titleAr else attached.title
+        fallbackTitle.isNotBlank() -> fallbackTitle
+        else -> message.suggestedGameTitle.orEmpty()
+    }
+    val displayGenre = attached?.let { if (isArabic) it.genreAr else it.genre }.orEmpty()
+
+    var appeared by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appeared = true }
+    val dialogScale by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0.90f,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
+        label = "ai_plan_dialog_scale"
+    )
+    val dialogAlpha by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(durationMillis = 220),
+        label = "ai_plan_dialog_alpha"
+    )
+
+    val infiniteTransition = rememberInfiniteTransition(label = "ai_plan_visual_motion")
+    val orbitAngle by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "plan_orbit_angle"
+    )
+    val pulseFactor by infiniteTransition.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "plan_pulse"
+    )
+    val wavePhase by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "plan_wave_phase"
+    )
+
+    val parsedSteps = remember(message.deviceStrategyNote, attached, isArabic) {
+        val raw = message.deviceStrategyNote.orEmpty().trim()
+        val lines = raw
+            .split("\n")
+            .map { it.trim().trimStart('•', '-', '*', '1', '2', '3', '4', '5', '6', '.', ')', ' ') }
+            .filter { it.length >= 4 }
+        when {
+            lines.size >= 2 -> lines.take(6)
+            raw.isNotBlank() -> listOf(raw)
+            attached != null -> (if (isArabic) attached.strategiesAr else attached.strategies).take(4)
+            else -> emptyList()
+        }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = palette.surfaceCard,
+            border = BorderStroke(
+                1.dp,
+                Brush.linearGradient(
+                    listOf(
+                        ElectricCyan.copy(alpha = 0.65f),
+                        CyberViolet.copy(alpha = 0.45f),
+                        EmeraldPulse.copy(alpha = 0.55f)
+                    )
+                )
+            ),
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .padding(horizontal = 20.dp, vertical = 24.dp)
+                .widthIn(max = 420.dp)
+                .fillMaxWidth()
+                .graphicsLayer {
+                    scaleX = dialogScale
+                    scaleY = dialogScale
+                    alpha = dialogAlpha
+                }
+                .testTag("ai_plan_popup_dialog")
+        ) {
+            Column(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                // 1. Animated Tactical Radar & Waveform Graphic Header
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(148.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = if (palette.isDark) {
+                                    listOf(Color(0xFF0E1B30), Color(0xFF131A2C), palette.surfaceCard)
+                                } else {
+                                    listOf(Color(0xFFE7F2FF), Color(0xFFF1F5FF), palette.surfaceCard)
+                                }
+                            )
+                        )
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val cx = size.width * 0.5f
+                        val cy = size.height * 0.50f
+                        val baseRadius = size.minDimension * 0.30f
+
+                        // Pulsing concentric tactical rings
+                        for (i in 1..3) {
+                            val r = baseRadius * (0.68f + i * 0.34f) * (if (i == 3) pulseFactor else 1f)
+                            drawCircle(
+                                color = ElectricCyan.copy(alpha = (0.24f - i * 0.055f).coerceAtLeast(0.05f)),
+                                radius = r,
+                                center = Offset(cx, cy),
+                                style = Stroke(width = 1.5.dp.toPx())
+                            )
+                        }
+
+                        // Orbiting tactical nodes
+                        val rad1 = (orbitAngle * PI / 180.0).toFloat()
+                        val orbitR1 = baseRadius * 1.36f
+                        drawCircle(
+                            color = ElectricCyan,
+                            radius = 4.dp.toPx(),
+                            center = Offset(cx + cos(rad1) * orbitR1, cy + sin(rad1) * orbitR1)
+                        )
+                        val rad2 = ((orbitAngle + 180f) * PI / 180.0).toFloat()
+                        val orbitR2 = baseRadius * 1.04f
+                        drawCircle(
+                            color = EmeraldPulse,
+                            radius = 3.5.dp.toPx(),
+                            center = Offset(cx + cos(rad2) * orbitR2, cy + sin(rad2) * orbitR2)
+                        )
+
+                        // Smooth live performance wave across the bottom of the header
+                        val wavePath = Path()
+                        val steps = 36
+                        val waveBaseY = size.height * 0.84f
+                        for (i in 0..steps) {
+                            val t = i.toFloat() / steps
+                            val x = t * size.width
+                            val y = waveBaseY + sin(t * 2.5f * PI.toFloat() + wavePhase) * 8.dp.toPx()
+                            if (i == 0) wavePath.moveTo(x, y) else wavePath.lineTo(x, y)
+                        }
+                        drawPath(
+                            path = wavePath,
+                            brush = Brush.horizontalGradient(
+                                listOf(
+                                    ElectricCyan.copy(alpha = 0.25f),
+                                    CyberViolet.copy(alpha = 0.55f),
+                                    EmeraldPulse.copy(alpha = 0.45f)
+                                )
+                            ),
+                            style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+
+                    // Close Button Top-End
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surfaceCard.copy(alpha = 0.85f),
+                        border = BorderStroke(0.75.dp, palette.borderDim),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp)
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onDismiss)
+                            .testTag("ai_plan_popup_close_btn")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = if (isArabic) "إغلاق" else "Close",
+                                tint = palette.textPrimary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    // Rating pill Top-Start if available
                     if (attached != null) {
-                        val cardTitle = if (isArabic) attached.titleAr else attached.title
-                        val cardGenre = if (isArabic) attached.genreAr else attached.genre
+                        Surface(
+                            shape = CircleShape,
+                            color = EmeraldPulse.copy(alpha = 0.16f),
+                            border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(12.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_zavio_star),
+                                    contentDescription = null,
+                                    tint = SunsetAmber,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = String.format(Locale.US, "%.1f", attached.rating),
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = EmeraldPulse
+                                )
+                            }
+                        }
+                    }
+
+                    // Centered Game Icon / Mascot inside the animated radar
+                    Box(
+                        modifier = Modifier.align(Alignment.Center),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (attached != null) {
+                            GameIconImage(
+                                game = attached,
+                                size = 66.dp,
+                                shape = RoundedCornerShape(18.dp)
+                            )
+                        } else {
+                            ZavioMoodMascot(
+                                mood = ZavioMood.STORYWEAVER,
+                                size = 64.dp
+                            )
+                        }
+                    }
+                }
+
+                // 2. Plan Title, Device Telemetry & Animated Visual Steps
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            text = displayTitle.ifBlank { if (isArabic) "خطة اللعب الذكية" else "Smart Game Plan" },
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (attached != null && displayGenre.isNotBlank()) {
+                            Text(
+                                text = "${attached.developer} • $displayGenre",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    // Hardware & Mode Chips
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = ElectricCyan.copy(alpha = 0.13f),
+                            border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.35f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Devices,
+                                    contentDescription = null,
+                                    tint = ElectricCyan,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = message.hardwareBadge?.takeIf { it.isNotBlank() }
+                                        ?: (if (isArabic) "مخصصة لجهازك" else "Tailored to Device"),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = ElectricCyan,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = CyberViolet.copy(alpha = 0.13f),
+                            border = BorderStroke(0.75.dp, CyberViolet.copy(alpha = 0.35f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Speed,
+                                    contentDescription = null,
+                                    tint = CyberViolet,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isArabic) "تحسين الأداء واللعب" else "Pro Optimization",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = CyberViolet
+                                )
+                            }
+                        }
+                    }
+
+                    // Strategy Body (Loading Animation OR Illustrated Strategy Steps)
+                    if (isBuilding || (attached == null && parsedSteps.isEmpty()) || (attached != null && message.deviceStrategyNote.isNullOrBlank())) {
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = palette.surfaceElevated,
                             border = BorderStroke(0.75.dp, palette.borderDim),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(18.dp))
-                                .clickable { onOpenGame(attached.id) }
-                                .testTag("ai_attached_dossier_card")
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.padding(16.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                // Top Header Row: Crisp Icon + Full Bilingual Title + Rating Pill
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    GameIconImage(
-                                        game = attached,
-                                        size = 54.dp,
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                                    ) {
-                                        Text(
-                                            text = cardTitle,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = palette.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = "${attached.developer} • $cardGenre",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = palette.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = EmeraldPulse.copy(alpha = 0.14f),
-                                        border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.35f))
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                painter = painterResource(id = R.drawable.ic_zavio_star),
-                                                contentDescription = null,
-                                                tint = SunsetAmber,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                            Text(
-                                                text = String.format(Locale.US, "%.1f", attached.rating),
-                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                                color = EmeraldPulse
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Phone-Tailored Strategy Box
-                                Surface(
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = ElectricCyan.copy(alpha = 0.08f),
-                                    border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.24f)),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Column(
-                                        modifier = Modifier.padding(12.dp),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Devices,
-                                                contentDescription = null,
-                                                tint = ElectricCyan,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = if (isArabic) "خطة مخصصة لجهازك" else "Tailored for Your Phone",
-                                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                                color = ElectricCyan,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            if (!message.hardwareBadge.isNullOrBlank()) {
-                                                Text(
-                                                    text = message.hardwareBadge,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = palette.textSecondary,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                        }
-
-                                        val strategyText = message.deviceStrategyNote
-                                        if (strategyText.isNullOrBlank()) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                modifier = Modifier.padding(vertical = 2.dp)
-                                            ) {
-                                                CircularProgressIndicator(
-                                                    color = ElectricCyan,
-                                                    strokeWidth = 2.dp,
-                                                    modifier = Modifier.size(14.dp)
-                                                )
-                                                Text(
-                                                    text = if (isArabic) {
-                                                        "جارٍ إعداد خطة مناسبة لمواصفات هاتفك..."
-                                                    } else {
-                                                        "Tailoring settings & strategy for your phone..."
-                                                    },
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = palette.textSecondary
-                                                )
-                                            }
-                                        } else {
-                                            Text(
-                                                text = strategyText,
-                                                style = MaterialTheme.typography.bodySmall.copy(lineHeight = 19.sp),
-                                                color = palette.textPrimary
-                                            )
-                                        }
-                                    }
-                                }
-
-                                // Full-Width Clean Action Button
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = EmeraldPulse.copy(alpha = 0.16f),
-                                    border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
+                                ZavioTypingDotsWave(dotColor = ElectricCyan)
+                                Text(
+                                    text = if (isArabic) {
+                                        "جارٍ تصميم خطة تفاعلية مخصصة لمواصفات هاتفك..."
+                                    } else {
+                                        "Crafting a visual plan tailored to your device..."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = palette.textSecondary
+                                )
+                                ZavioShimmerThinkingLines(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(42.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .clickable { onOpenGame(attached.id) }
-                                        .testTag("ai_open_game_dossier_button")
+                                        .height(48.dp),
+                                    accent = ElectricCyan
+                                )
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 260.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            parsedSteps.forEachIndexed { idx, stepText ->
+                                val stepAccent = when (idx % 3) {
+                                    0 -> ElectricCyan
+                                    1 -> EmeraldPulse
+                                    else -> CyberViolet
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = palette.surfaceElevated,
+                                    border = BorderStroke(0.75.dp, stepAccent.copy(alpha = 0.28f)),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Row(
-                                        modifier = Modifier.fillMaxSize(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.Center
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(26.dp)
+                                                .clip(CircleShape)
+                                                .background(stepAccent.copy(alpha = 0.16f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (parsedSteps.size == 1) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Lightbulb,
+                                                    contentDescription = null,
+                                                    tint = stepAccent,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = "${idx + 1}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                                    color = stepAccent
+                                                )
+                                            }
+                                        }
                                         Text(
-                                            text = openCardLabel,
-                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = EmeraldPulse
-                                        )
-                                        Spacer(Modifier.width(6.dp))
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                            contentDescription = null,
-                                            tint = EmeraldPulse,
-                                            modifier = Modifier.size(16.dp)
+                                            text = stepText,
+                                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 20.sp),
+                                            color = palette.textPrimary,
+                                            modifier = Modifier.weight(1f)
                                         )
                                     }
                                 }
                             }
                         }
-                    } else if (!message.suggestedGameTitle.isNullOrBlank()) {
-                        val gameTitle = message.suggestedGameTitle
-                        val knownName = if (knownCatalogGame != null) {
-                            if (isArabic) knownCatalogGame.titleAr else knownCatalogGame.title
-                        } else gameTitle
-                        val pillAccent = if (knownCatalogGame != null) ElectricCyan else CyberViolet
-                        val ctaText = if (knownCatalogGame != null) {
-                            if (isArabic) "خطة لجهازك وملف $knownName" else "Phone Plan & Profile: $knownName"
-                        } else {
-                            "$buildCardLabel: $gameTitle"
-                        }
+                    }
 
+                    // Bottom Action Buttons
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = pillAccent.copy(alpha = 0.12f),
-                            border = BorderStroke(0.75.dp, pillAccent.copy(alpha = 0.42f)),
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(0.75.dp, palette.borderDim),
                             modifier = Modifier
-                                .fillMaxWidth()
+                                .height(48.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .clickable(enabled = !isBuildingCard) { onBuildCard(gameTitle) }
-                                .testTag("ai_build_card_cta")
+                                .clickable(onClick = onDismiss)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            Box(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                contentAlignment = Alignment.Center
                             ) {
-                                if (isBuildingCard) {
-                                    CircularProgressIndicator(
-                                        color = pillAccent,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                } else {
+                                Text(
+                                    text = if (isArabic) "إغلاق" else "Close",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.textPrimary
+                                )
+                            }
+                        }
+
+                        if (attached != null) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = EmeraldPulse,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable { onOpenGameDetail(attached.id) }
+                                    .testTag("ai_open_game_dossier_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.Center
+                                ) {
                                     Icon(
-                                        imageVector = if (knownCatalogGame != null) Icons.Rounded.Devices else Icons.Rounded.AutoAwesome,
+                                        imageVector = Icons.Rounded.CheckCircle,
                                         contentDescription = null,
-                                        tint = pillAccent,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = Color.Black,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(
+                                        text = openCardLabel,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.Black,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = ctaText,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                                    color = palette.textPrimary,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                    contentDescription = null,
-                                    tint = pillAccent,
-                                    modifier = Modifier.size(16.dp)
-                                )
                             }
                         }
                     }

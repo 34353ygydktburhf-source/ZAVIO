@@ -183,17 +183,45 @@ internal fun buildInterleavedDiscoverFeed(
 
     val rng = Random(seed)
     val gapSchedule = mutableListOf<Int>()
-    val gapPool = listOf(3, 5, 4, 8, 6, 14, 5, 20, 3, 10)
+    val gapPool = listOf(3, 5, 4, 7, 6, 9, 5, 8, 4, 6)
     val shuffledOrder = gapPool.shuffled(rng)
 
+    // Deduplicate input list first while preserving distinct games
+    val uniqueGames = games.distinctBy { it.id }
     val cardStream = mutableListOf<GameDossier>()
-    val totalPasses = (batchCount * 2).coerceAtLeast(2)
-    for (pass in 0 until totalPasses) {
-        val shift = (pass * 3) % games.size
-        val rotated = games.drop(shift) + games.take(shift)
-        cardStream.addAll(
-            if (pass == 0) rotated else rotated.shuffled(Random(seed + pass * 31))
-        )
+    val totalPasses = if (uniqueGames.size >= 24) 1 else batchCount.coerceIn(1, 2)
+
+    fun appendWithoutConsecutiveDuplicates(candidates: List<GameDossier>) {
+        val pending = candidates.toMutableList()
+        while (pending.isNotEmpty()) {
+            val lastId = cardStream.lastOrNull()?.id
+            val pickIdx = pending.indexOfFirst { it.id != lastId }
+            if (pickIdx >= 0) {
+                cardStream.add(pending.removeAt(pickIdx))
+            } else {
+                // Only happens if uniqueGames.size == 1
+                break
+            }
+        }
+    }
+
+    if (uniqueGames.size == 1) {
+        cardStream.add(uniqueGames.first())
+    } else {
+        // First pass: show curated games smoothly interleaved with newly discovered online games
+        val onlineGames = uniqueGames.filter { it.id.startsWith("online_") }
+        val baseGames = uniqueGames.filterNot { it.id.startsWith("online_") }
+        val orderedFirstPass = mutableListOf<GameDossier>()
+        val shuffledBase = baseGames.shuffled(Random(seed))
+        // Keep base catalog fresh at the top, then seamlessly flow into all newly discovered online games
+        orderedFirstPass.addAll(shuffledBase)
+        orderedFirstPass.addAll(onlineGames)
+        appendWithoutConsecutiveDuplicates(orderedFirstPass)
+
+        for (pass in 1 until totalPasses) {
+            val nextBatch = uniqueGames.shuffled(Random(seed + pass * 47))
+            appendWithoutConsecutiveDuplicates(nextBatch)
+        }
     }
 
     var idxSchedule = 0
@@ -771,12 +799,6 @@ internal fun TapTapFeedGameCard(
                 }
             }
         }
-
-        Spacer(Modifier.height(10.dp))
-        HorizontalDivider(
-            thickness = 0.75.dp,
-            color = palette.borderDim.copy(alpha = 0.4f)
-        )
     }
 }
 

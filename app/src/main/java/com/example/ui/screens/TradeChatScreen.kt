@@ -418,13 +418,13 @@ fun TradeChatRoomScreen(
                             .background(palette.surfaceElevated),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (!chat?.gameIconUrl.isNullOrBlank()) {
+                        if (chat != null && chat.gameIconUrl.isNotBlank()) {
                             SubcomposeAsyncImage(
                                 model = ImageRequest.Builder(context)
-                                    .data(chat?.gameIconUrl)
+                                    .data(chat.gameIconUrl)
                                     .crossfade(true)
                                     .build(),
-                                contentDescription = chat?.gameTitle,
+                                contentDescription = chat.gameTitle,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize(),
                                 error = {

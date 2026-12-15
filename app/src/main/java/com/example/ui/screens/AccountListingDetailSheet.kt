@@ -85,6 +85,7 @@ import com.example.i18n.LocalAppStrings
 import com.example.ui.components.GameIconUrlAvatar
 import com.example.ui.components.GlassPill
 import com.example.ui.components.GlassPrimaryButton
+import com.example.ui.components.smoothBlurSwipePage
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
@@ -300,6 +301,7 @@ fun AccountListingDetailSheet(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .smoothBlurSwipePage(pagerState, page)
                                     .clickable { fullscreenPhotoIndex = page }
                             )
                         }
@@ -850,6 +852,7 @@ internal fun FullscreenPhotoGalleryDialog(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .fillMaxSize()
+                            .smoothBlurSwipePage(pagerState, page)
                             .padding(horizontal = 8.dp, vertical = 56.dp)
                     )
                 }

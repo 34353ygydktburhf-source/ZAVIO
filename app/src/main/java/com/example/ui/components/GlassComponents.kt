@@ -8,6 +8,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -51,18 +53,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.ElectricCyan
+import kotlin.math.absoluteValue
 import com.example.ui.theme.ZavioTheme
 
 /**
@@ -372,30 +380,34 @@ fun FloatingGlassNavBar(
     )
 
     val pillShape = RoundedCornerShape(30.dp)
-    val capsuleColor = if (palette.isDark) Color(0xE8141824) else Color(0xFCFFFFFF)
+    // Use 100% opaque surface in Light Mode so drop shadows never bleed through or ghost behind sliding pills
+    val capsuleColor = if (palette.isDark) Color(0xFF141824) else Color(0xFFFFFFFF)
     val capsuleBorder = if (palette.isDark) {
         BorderStroke(
             width = 1.dp,
             brush = Brush.verticalGradient(
-                0.0f to Color.White.copy(alpha = 0.42f),
+                0.0f to Color.White.copy(alpha = 0.38f),
                 0.5f to Color.White.copy(alpha = 0.14f),
-                1.0f to Color.White.copy(alpha = 0.26f)
+                1.0f to Color.White.copy(alpha = 0.24f)
             )
         )
     } else {
-        BorderStroke(width = 1.dp, color = Color(0x1E0F172A))
+        BorderStroke(width = 1.dp, color = Color(0xFFDCE4F0))
     }
 
     val indicatorColor = if (palette.isDark) {
-        Color.White.copy(alpha = 0.15f)
+        Color(0xFF262D40)
     } else {
-        palette.accentBlue.copy(alpha = 0.13f)
+        Color(0xFFE7F0FF)
     }
     val indicatorBorderColor = if (palette.isDark) {
-        Color.White.copy(alpha = 0.28f)
+        Color.White.copy(alpha = 0.24f)
     } else {
-        palette.accentBlue.copy(alpha = 0.24f)
+        Color(0xFFBDD4FF)
     }
+
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current
 
     Row(
         modifier = modifier
@@ -405,12 +417,13 @@ fun FloatingGlassNavBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Capsule bottom bar with clean Surface elevation (no translucent shadow bleed in Light Mode)
+        // Capsule bottom bar with GPU-accelerated sliding indicator and zero ghosting in Light & Dark modes
         Surface(
             modifier = Modifier.weight(1f),
             shape = pillShape,
             color = capsuleColor,
-            shadowElevation = if (palette.isDark) 10.dp else 6.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (palette.isDark) 10.dp else 4.dp,
             border = capsuleBorder
         ) {
             BoxWithConstraints(
@@ -420,9 +433,9 @@ fun FloatingGlassNavBar(
                         if (palette.isDark) {
                             Modifier.background(
                                 Brush.verticalGradient(
-                                    0.0f to Color.White.copy(alpha = 0.08f),
+                                    0.0f to Color.White.copy(alpha = 0.06f),
                                     0.45f to Color.Transparent,
-                                    1.0f to Color.White.copy(alpha = 0.04f)
+                                    1.0f to Color.White.copy(alpha = 0.03f)
                                 )
                             )
                         } else {
@@ -433,27 +446,31 @@ fun FloatingGlassNavBar(
             ) {
                 val tabCount = tabs.size.coerceAtLeast(1)
                 val slotWidth = maxWidth / tabCount
+                val slotWidthPx = with(density) { slotWidth.toPx() }
                 val targetIndex = if (selectedIndex >= 0) selectedIndex else lastValidIndex
-                val indicatorOffset by animateDpAsState(
-                    targetValue = slotWidth * targetIndex,
+                val animatedIndex by animateFloatAsState(
+                    targetValue = targetIndex.toFloat(),
                     animationSpec = spring(
-                        dampingRatio = 0.84f,
-                        stiffness = 430f
+                        dampingRatio = 0.85f,
+                        stiffness = 440f
                     ),
-                    label = "sliding_tab_offset"
+                    label = "sliding_tab_index"
                 )
 
-                // Always mounted sliding pill (RTL-aware offset + smooth alpha fade when Store is active)
+                // GPU-only sliding pill (zero relayouts per frame, identical fluidity in Light & Dark modes)
                 Box(
                     modifier = Modifier
-                        .offset(x = indicatorOffset)
                         .width(slotWidth)
                         .height(50.dp)
-                        .graphicsLayer { alpha = indicatorAlpha }
+                        .graphicsLayer {
+                            val dir = if (isRtl) -1f else 1f
+                            translationX = dir * animatedIndex * slotWidthPx
+                            alpha = indicatorAlpha
+                        }
                         .clip(RoundedCornerShape(25.dp))
                         .background(indicatorColor)
                         .border(
-                            width = 0.75.dp,
+                            width = 0.85.dp,
                             color = indicatorBorderColor,
                             shape = RoundedCornerShape(25.dp)
                         )
@@ -469,21 +486,25 @@ fun FloatingGlassNavBar(
                         val activeColor = if (palette.isDark) Color.White else palette.accentBlue
                         val tint by animateColorAsState(
                             targetValue = if (selected) activeColor else palette.textSecondary,
-                            animationSpec = spring(stiffness = 430f),
+                            animationSpec = spring(stiffness = 440f),
                             label = "tab_tint"
                         )
                         val iconScale by animateFloatAsState(
-                            targetValue = if (selected) 1.08f else 0.96f,
-                            animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+                            targetValue = if (selected) 1.07f else 0.96f,
+                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
                             label = "tab_scale"
                         )
+                        val tabInteractionSource = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(50.dp)
                                 .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(25.dp))
-                                .clickable { onTabSelected(tab) }
+                                .clickable(
+                                    interactionSource = tabInteractionSource,
+                                    indication = null
+                                ) { onTabSelected(tab) }
                                 .testTag("nav_${tab.route}"),
                             contentAlignment = Alignment.Center
                         ) {
@@ -497,7 +518,10 @@ fun FloatingGlassNavBar(
                                     tint = tint,
                                     modifier = Modifier
                                         .size(21.dp)
-                                        .scale(iconScale)
+                                        .graphicsLayer {
+                                            scaleX = iconScale
+                                            scaleY = iconScale
+                                        }
                                 )
                                 Spacer(Modifier.height(2.dp))
                                 Text(
@@ -520,10 +544,10 @@ fun FloatingGlassNavBar(
         val storeFillColor by animateColorAsState(
             targetValue = when {
                 isStoreSelected && palette.isDark -> Color(0xFF172844)
-                isStoreSelected && !palette.isDark -> Color(0xFFEAF3FF)
+                isStoreSelected && !palette.isDark -> Color(0xFFE7F0FF)
                 else -> capsuleColor
             },
-            animationSpec = spring(stiffness = 430f),
+            animationSpec = spring(stiffness = 440f),
             label = "store_btn_fill"
         )
         val storeBorder = if (isStoreSelected) {
@@ -533,19 +557,19 @@ fun FloatingGlassNavBar(
         }
         val storeScale by animateFloatAsState(
             targetValue = if (isStoreSelected) 1.07f else 1f,
-            animationSpec = spring(dampingRatio = 0.80f, stiffness = 460f),
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
             label = "store_btn_scale"
         )
 
         Surface(
+            onClick = onStoreClick,
             modifier = Modifier
                 .size(56.dp)
-                .clip(CircleShape)
-                .clickable(onClick = onStoreClick)
                 .testTag("floating_store_button"),
             shape = CircleShape,
             color = storeFillColor,
-            shadowElevation = if (palette.isDark) 10.dp else 6.dp,
+            tonalElevation = 0.dp,
+            shadowElevation = if (palette.isDark) 10.dp else 4.dp,
             border = storeBorder
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -556,7 +580,10 @@ fun FloatingGlassNavBar(
                         tint = if (isStoreSelected) palette.accentBlue else palette.textPrimary,
                         modifier = Modifier
                             .size(23.dp)
-                            .scale(storeScale)
+                            .graphicsLayer {
+                                scaleX = storeScale
+                                scaleY = storeScale
+                            }
                     )
                     if (unreadDeveloperCount > 0) {
                         Box(
@@ -571,4 +598,34 @@ fun FloatingGlassNavBar(
             }
         }
     }
+}
+
+/**
+ * Smooth OS-like depth, subtle blur, and frosted transition when swiping between photos
+ * in a HorizontalPager without opening fullscreen.
+ */
+@Composable
+fun Modifier.smoothBlurSwipePage(
+    pagerState: PagerState,
+    page: Int
+): Modifier {
+    val pageOffset = ((pagerState.currentPage - page) + pagerState.currentPageOffsetFraction)
+        .absoluteValue
+        .coerceIn(0f, 1f)
+    val scale = 1f - (pageOffset * 0.055f)
+    val pageAlpha = 1f - (pageOffset * 0.28f)
+    val blurRadius = (pageOffset * 9f).dp
+    return this
+        .graphicsLayer {
+            scaleX = scale
+            scaleY = scale
+            alpha = pageAlpha
+        }
+        .blur(radius = blurRadius)
+        .drawWithContent {
+            drawContent()
+            if (pageOffset > 0.01f) {
+                drawRect(Color.Black.copy(alpha = pageOffset * 0.14f))
+            }
+        }
 }

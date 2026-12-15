@@ -102,6 +102,7 @@ import com.example.i18n.LocalAppStrings
 import com.example.ui.components.GameIconUrlAvatar
 import com.example.ui.components.GlassPill
 import com.example.ui.components.GlassPrimaryButton
+import com.example.ui.components.smoothBlurSwipePage
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
@@ -455,6 +456,7 @@ fun AccountListingCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxSize()
+                            .smoothBlurSwipePage(pagerState, page)
                             .clickable { fullscreenPhotoPage = page }
                     )
                 }
@@ -972,6 +974,7 @@ fun AccountListingCard(
 @Composable
 fun CreateAdminPostSheet(
     catalogGames: List<GameDossier>,
+    onResolveGameIcon: (rawGameName: String, onResult: (ResolvedGameIcon) -> Unit) -> Unit = { _, _ -> },
     onDismiss: () -> Unit,
     onPublish: (
         gameId: String,
@@ -990,11 +993,29 @@ fun CreateAdminPostSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var chosenTopic by remember { mutableStateOf("ANNOUNCEMENT") }
     var chosenGame by remember { mutableStateOf<GameDossier?>(null) }
+    var customGameName by remember { mutableStateOf("") }
+    var resolvedCustomIcon by remember { mutableStateOf<ResolvedGameIcon?>(null) }
+    var isResolvingCustomIcon by remember { mutableStateOf(false) }
     var headline by remember { mutableStateOf("") }
     var postBody by remember { mutableStateOf("") }
     val selectedImagesBase64 = remember { mutableStateListOf<String>() }
     var isEncodingImages by remember { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(customGameName, chosenGame) {
+        val clean = customGameName.trim()
+        if (chosenGame != null || clean.length < 3) {
+            resolvedCustomIcon = null
+            isResolvingCustomIcon = false
+            return@LaunchedEffect
+        }
+        delay(550L)
+        isResolvingCustomIcon = true
+        onResolveGameIcon(clean) { result ->
+            resolvedCustomIcon = result
+            isResolvingCustomIcon = false
+        }
+    }
 
     suspend fun appendEncodedUris(uris: List<android.net.Uri>) {
         if (uris.isEmpty()) return
@@ -1060,10 +1081,102 @@ fun CreateAdminPostSheet(
             }
 
             Text(
-                text = strings.pickGameOptional,
+                text = if (strings.isArabic) {
+                    "ربط بلعبة (اختياري — اكتب اسم أي لعبة حتى لو غير موجودة)"
+                } else {
+                    "Link a game (Optional — type any game even if unlisted)"
+                },
                 style = MaterialTheme.typography.labelMedium,
                 color = palette.textSecondary
             )
+            OutlinedTextField(
+                value = customGameName,
+                onValueChange = { typed ->
+                    customGameName = typed
+                    val matched = catalogGames.firstOrNull {
+                        it.title.equals(typed.trim(), ignoreCase = true) ||
+                            it.titleAr.equals(typed.trim(), ignoreCase = true)
+                    }
+                    chosenGame = matched
+                },
+                placeholder = {
+                    Text(
+                        if (strings.isArabic) "مثال: PUBG أو أي لعبة أخرى..." else "e.g. PUBG or any other game...",
+                        color = palette.textSecondary
+                    )
+                },
+                singleLine = true,
+                trailingIcon = {
+                    if (customGameName.isNotBlank()) {
+                        IconButton(onClick = {
+                            customGameName = ""
+                            chosenGame = null
+                            resolvedCustomIcon = null
+                        }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = if (strings.isArabic) "مسح" else "Clear",
+                                tint = palette.textSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = ElectricCyan,
+                    unfocusedBorderColor = palette.glassBorder,
+                    focusedTextColor = palette.textPrimary,
+                    unfocusedTextColor = palette.textPrimary,
+                    focusedContainerColor = palette.surfaceElevated,
+                    unfocusedContainerColor = palette.surfaceElevated
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("admin_post_game_input")
+            )
+            if (isResolvingCustomIcon || resolvedCustomIcon != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ElectricCyan.copy(alpha = 0.12f),
+                    border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (isResolvingCustomIcon) {
+                            CircularProgressIndicator(
+                                color = ElectricCyan,
+                                modifier = Modifier.size(20.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Text(
+                                text = strings.resolvingGameIcon,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.textSecondary
+                            )
+                        } else if (resolvedCustomIcon != null) {
+                            GameIconUrlAvatar(
+                                gameTitle = resolvedCustomIcon?.canonicalTitle ?: customGameName,
+                                iconUrl = resolvedCustomIcon?.iconUrl.orEmpty(),
+                                size = 36.dp,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            Text(
+                                text = resolvedCustomIcon?.canonicalTitle?.ifBlank { customGameName } ?: customGameName,
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(catalogGames.take(12), key = { it.id }) { g ->
                     val label = if (strings.isArabic) g.titleAr else g.title
@@ -1071,7 +1184,16 @@ fun CreateAdminPostSheet(
                         text = label,
                         accentColor = ElectricCyan,
                         selected = chosenGame?.id == g.id,
-                        onClick = { chosenGame = if (chosenGame?.id == g.id) null else g }
+                        onClick = {
+                            if (chosenGame?.id == g.id) {
+                                chosenGame = null
+                                customGameName = ""
+                            } else {
+                                chosenGame = g
+                                customGameName = label
+                                resolvedCustomIcon = null
+                            }
+                        }
                     )
                 }
             }
@@ -1191,8 +1313,10 @@ fun CreateAdminPostSheet(
                 enabled = postBody.isNotBlank() && !isEncodingImages && !isSubmitting,
                 onClick = {
                     isSubmitting = true
-                    val gId = chosenGame?.id.orEmpty()
-                    val gTitle = chosenGame?.let { if (strings.isArabic) it.titleAr else it.title }.orEmpty()
+                    val gId = chosenGame?.id ?: resolvedCustomIcon?.gameId.orEmpty()
+                    val gTitle = chosenGame?.let { if (strings.isArabic) it.titleAr else it.title }
+                        ?: resolvedCustomIcon?.canonicalTitle?.ifBlank { customGameName.trim() }
+                        ?: customGameName.trim()
                     onPublish(gId, gTitle, headline, chosenTopic, postBody, selectedImagesBase64.toList()) { success ->
                         isSubmitting = false
                         if (success) onDismiss()

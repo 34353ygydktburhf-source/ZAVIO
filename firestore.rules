@@ -28,19 +28,19 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/app_config/developer);
     }
 
-    function devConfigData() {
-      return get(/databases/$(database)/documents/app_config/developer).data;
+    function matchesDeveloperConfig(cfg) {
+      return cfg != null && cfg.data != null && (
+        (('developerUid' in cfg.data) && cfg.data.developerUid == request.auth.uid) ||
+        (('originalDeveloperUid' in cfg.data) && cfg.data.originalDeveloperUid == request.auth.uid) ||
+        (('authorizedUids' in cfg.data) && cfg.data.authorizedUids is list &&
+          request.auth.uid in cfg.data.authorizedUids)
+      );
     }
 
     function isDeveloperIdentity() {
       return isSignedIn() && (
         isVerifiedDeveloperEmail() ||
-        (devConfigExists() && (
-          (('developerUid' in devConfigData()) && devConfigData().developerUid == request.auth.uid) ||
-          (('originalDeveloperUid' in devConfigData()) && devConfigData().originalDeveloperUid == request.auth.uid) ||
-          (('authorizedUids' in devConfigData()) && devConfigData().authorizedUids is list &&
-            request.auth.uid in devConfigData().authorizedUids)
-        ))
+        (devConfigExists() && matchesDeveloperConfig(get(/databases/$(database)/documents/app_config/developer)))
       );
     }
 
@@ -62,6 +62,7 @@ service cloud.firestore {
         && incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 80
         && (!('bio' in incoming()) || (incoming().bio is string && incoming().bio.size() <= 240))
         && (!('photoBase64' in incoming()) || (incoming().photoBase64 is string && incoming().photoBase64.size() <= 180000))
+        && (!('profileBannerBase64' in incoming()) || (incoming().profileBannerBase64 is string && incoming().profileBannerBase64.size() <= 300000))
         && (!('currentlyPlayingGameIds' in incoming()) || (incoming().currentlyPlayingGameIds is list && incoming().currentlyPlayingGameIds.size() <= 12))
         && incoming().preferredLanguage in ['ar', 'en']
         && (!('creatorRegion' in incoming()) || incoming().creatorRegion in ['arab', 'global', 'both', 'ALL', 'ARAB', 'GLOBAL'])
@@ -99,6 +100,8 @@ service cloud.firestore {
         && incoming().whatsappNumber is string && incoming().whatsappNumber.size() >= 4 && incoming().whatsappNumber.size() <= 60
         && (!('facebookUrl' in incoming()) || (incoming().facebookUrl is string && incoming().facebookUrl.size() <= 500))
         && (!('instagramUrl' in incoming()) || (incoming().instagramUrl is string && incoming().instagramUrl.size() <= 500))
+        && (!('tiktokUrl' in incoming()) || (incoming().tiktokUrl is string && incoming().tiktokUrl.size() <= 500))
+        && (!('twitterUrl' in incoming()) || (incoming().twitterUrl is string && incoming().twitterUrl.size() <= 500))
         && (!('instapayUrl' in incoming()) || (incoming().instapayUrl is string && incoming().instapayUrl.size() <= 500))
         && incoming().storeUrl is string && incoming().storeUrl.size() <= 500
         && (!('storeTitle' in incoming()) || (incoming().storeTitle is string && incoming().storeTitle.size() <= 100))
@@ -276,10 +279,10 @@ service cloud.firestore {
         && (!('authorizedUids' in incoming()) || request.auth.uid in incoming().authorizedUids);
       allow update: if isValidDeveloperConfigShape() && (
         (
-          // One-time claim for the very first sign-in after this update if claimEpoch < 2.
+          // One-time claim for the very first sign-in after this update if claimEpoch < 3.
           isSignedIn()
-          && (!('claimEpoch' in existing()) || existing().claimEpoch < 2)
-          && ('claimEpoch' in incoming()) && incoming().claimEpoch == 2
+          && (!('claimEpoch' in existing()) || existing().claimEpoch < 3)
+          && ('claimEpoch' in incoming()) && incoming().claimEpoch == 3
           && incoming().developerUid == request.auth.uid
           && (!('originalDeveloperUid' in incoming()) || incoming().originalDeveloperUid == request.auth.uid)
           && (!('authorizedUids' in incoming()) || request.auth.uid in incoming().authorizedUids)

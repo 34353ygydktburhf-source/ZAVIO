@@ -36,12 +36,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -472,7 +472,7 @@ fun NewSupportTicketScreen(
 
             GlassPrimaryButton(
                 text = strings.sendViaWhatsappToo,
-                icon = Icons.Rounded.Chat,
+                icon = Icons.AutoMirrored.Rounded.Chat,
                 accentGradient = listOf(EmeraldPulse, EmeraldPulse),
                 onClick = {
                     val text = buildString {

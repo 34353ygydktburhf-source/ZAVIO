@@ -220,6 +220,13 @@ internal fun MyProfileShowcasePage(
         CreatorRegion.BOTH -> strings.regionBoth
     }
 
+    val decodedBanner = remember(userProfile?.profileBannerBase64) {
+        val b64 = userProfile?.profileBannerBase64
+        if (!b64.isNullOrBlank()) {
+            ImageUtils.decodeBase64ToImageBitmap(b64)
+        } else null
+    }
+
     Column(modifier = Modifier.fillMaxSize()) {
         GlassPageHeader(
             title = if (isOwnProfile) strings.myProfileTitle else strings.playerProfileTitle,
@@ -284,7 +291,14 @@ internal fun MyProfileShowcasePage(
                                 .fillMaxWidth()
                                 .height(186.dp)
                         ) {
-                            if (coverGame != null) {
+                            if (decodedBanner != null) {
+                                Image(
+                                    bitmap = decodedBanner,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else if (coverGame != null) {
                                 GameBannerImage(
                                     game = coverGame,
                                     contentDescription = coverGame.title,
@@ -898,6 +912,7 @@ internal fun EditAccountSubPage(
     initialName: String,
     initialBio: String,
     initialPhotoBase64: String,
+    initialBannerBase64: String = "",
     initialRegion: CreatorRegion,
     initialPlatforms: List<String>,
     initialGenres: List<String>,
@@ -911,6 +926,7 @@ internal fun EditAccountSubPage(
         genres: List<String>,
         bio: String,
         photoBase64: String,
+        profileBannerBase64: String,
         currentlyPlayingGameIds: List<String>
     ) -> Unit,
     onBack: () -> Unit
@@ -923,7 +939,9 @@ internal fun EditAccountSubPage(
     var editedName by remember(initialName) { mutableStateOf(initialName) }
     var editedBio by remember(initialBio) { mutableStateOf(initialBio) }
     var editedPhotoBase64 by remember(initialPhotoBase64) { mutableStateOf(initialPhotoBase64) }
+    var editedBannerBase64 by remember(initialBannerBase64) { mutableStateOf(initialBannerBase64) }
     var isEncodingPhoto by remember { mutableStateOf(false) }
+    var isEncodingBanner by remember { mutableStateOf(false) }
     var editedRegion by remember(initialRegion) { mutableStateOf(initialRegion) }
     var gameFilterQuery by remember { mutableStateOf("") }
 
@@ -957,6 +975,26 @@ internal fun EditAccountSubPage(
         }
     }
 
+    val bannerPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            isEncodingBanner = true
+            scope.launch {
+                val res = ImageUtils.encodeUriToJpegBase64(
+                    context = context,
+                    uri = uri,
+                    maxDimPx = 720,
+                    maxBase64Chars = 280_000
+                )
+                res.onSuccess { b64 ->
+                    editedBannerBase64 = b64
+                }
+                isEncodingBanner = false
+            }
+        }
+    }
+
     val filteredGames = remember(allGames, gameFilterQuery) {
         val q = gameFilterQuery.trim()
         if (q.isEmpty()) allGames.take(18)
@@ -976,11 +1014,61 @@ internal fun EditAccountSubPage(
         unfocusedContainerColor = palette.surfaceElevated
     )
 
+    val suggestedBannerGames = remember(editedPlayingIds.toList(), allGames) {
+        editedPlayingIds.mapNotNull { gid -> allGames.firstOrNull { it.id == gid } }
+    }
+    val autoBannerGame = suggestedBannerGames.firstOrNull()
+    val canSaveNow = editedName.trim().isNotEmpty() && !isEncodingPhoto && !isEncodingBanner
+
     Column(modifier = Modifier.fillMaxSize()) {
         GlassPageHeader(
             title = strings.editAccountTitle,
             onBack = onBack,
-            backContentDescription = strings.backLabel
+            backContentDescription = strings.backLabel,
+            trailingContent = {
+                Surface(
+                    shape = CircleShape,
+                    color = if (canSaveNow) ElectricCyan else palette.surfaceElevated,
+                    border = BorderStroke(
+                        0.85.dp,
+                        if (canSaveNow) ElectricCyan else palette.borderDim
+                    ),
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .clickable(enabled = canSaveNow) {
+                            onSave(
+                                editedName,
+                                editedRegion,
+                                editedPlatforms.toList(),
+                                editedGenres.toList(),
+                                editedBio,
+                                editedPhotoBase64,
+                                editedBannerBase64,
+                                editedPlayingIds.toList()
+                            )
+                        }
+                        .testTag("save_account_changes_top_btn")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = strings.saveChangesBtn,
+                            tint = if (canSaveNow) Color.Black else palette.textMuted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = if (strings.isArabic) "حفظ" else "Save",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (canSaveNow) Color.Black else palette.textMuted
+                        )
+                    }
+                }
+            }
         )
 
         Column(
@@ -998,6 +1086,261 @@ internal fun EditAccountSubPage(
                     .fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // Profile Banner Picker Section
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(22.dp),
+                    color = palette.surfaceCard,
+                    border = BorderStroke(0.75.dp, palette.borderDim)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = if (strings.isArabic) "بانر البروفايل (غلاف الخلفية)" else "Profile Cover Banner",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary
+                            )
+                            Surface(
+                                shape = CircleShape,
+                                color = if (editedBannerBase64.isNotBlank()) {
+                                    ElectricCyan.copy(alpha = 0.14f)
+                                } else {
+                                    CyberViolet.copy(alpha = 0.14f)
+                                }
+                            ) {
+                                Text(
+                                    text = if (editedBannerBase64.isNotBlank()) {
+                                        if (strings.isArabic) "صورة مخصصة" else "Custom"
+                                    } else {
+                                        if (strings.isArabic) "تلقائي من ألعابك" else "Auto from Games"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = if (editedBannerBase64.isNotBlank()) ElectricCyan else CyberViolet,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(126.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.surfaceElevated)
+                                .clickable(enabled = !isEncodingBanner) {
+                                    bannerPickerLauncher.launch(
+                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                    )
+                                }
+                                .testTag("profile_banner_preview_box"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val decodedBannerPreview = remember(editedBannerBase64) {
+                                if (editedBannerBase64.isNotBlank()) ImageUtils.decodeBase64ToImageBitmap(editedBannerBase64) else null
+                            }
+                            if (decodedBannerPreview != null) {
+                                Image(
+                                    bitmap = decodedBannerPreview,
+                                    contentDescription = if (strings.isArabic) "معاينة بانر البروفايل" else "Profile banner preview",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else if (autoBannerGame != null) {
+                                GameBannerImage(
+                                    game = autoBannerGame,
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(
+                                                    Color.Black.copy(alpha = 0.12f),
+                                                    Color.Black.copy(alpha = 0.65f)
+                                                )
+                                            )
+                                        )
+                                )
+                                Row(
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = ElectricCyan,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = if (strings.isArabic) {
+                                            "مقترح تلقائياً: ${autoBannerGame.titleAr}"
+                                        } else {
+                                            "Auto-suggested: ${autoBannerGame.title}"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            } else {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 16.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        tint = palette.textMuted,
+                                        modifier = Modifier.size(26.dp)
+                                    )
+                                    Text(
+                                        text = if (strings.isArabic) {
+                                            "أضف صورة خاصة للبنر أو اختر ألعابك لاقتراح بانر تلقائي"
+                                        } else {
+                                            "Upload a custom banner or add games for an auto-suggested cover"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                            if (isEncodingBanner) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.Black.copy(alpha = 0.45f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    CircularProgressIndicator(color = ElectricCyan, modifier = Modifier.size(28.dp))
+                                }
+                            }
+                        }
+
+                        if (editedBannerBase64.isBlank() && suggestedBannerGames.size > 1) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = if (strings.isArabic) "اختيار سريع من بنرات ألعابك:" else "Quick-pick from your games:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(suggestedBannerGames, key = { it.id }) { game ->
+                                        val isActive = game.id == autoBannerGame?.id
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isActive) ElectricCyan.copy(alpha = 0.16f) else palette.surfaceElevated,
+                                            border = BorderStroke(
+                                                0.75.dp,
+                                                if (isActive) ElectricCyan else palette.borderDim
+                                            ),
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .clickable {
+                                                    editedPlayingIds.remove(game.id)
+                                                    editedPlayingIds.add(0, game.id)
+                                                }
+                                        ) {
+                                            Text(
+                                                text = if (strings.isArabic) game.titleAr else game.title,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = if (isActive) ElectricCyan else palette.textPrimary,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = ElectricCyan.copy(alpha = 0.16f),
+                                border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.45f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(CircleShape)
+                                    .clickable(enabled = !isEncodingBanner) {
+                                        bannerPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    }
+                                    .testTag("pick_profile_banner_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AddPhotoAlternate,
+                                        contentDescription = null,
+                                        tint = ElectricCyan,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (strings.isArabic) "اختر صورة البنر" else "Pick Banner Photo",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.textPrimary
+                                    )
+                                }
+                            }
+
+                            if (editedBannerBase64.isNotBlank()) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = NeonRose.copy(alpha = 0.16f),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clip(CircleShape)
+                                        .clickable { editedBannerBase64 = "" }
+                                        .testTag("remove_profile_banner_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = NeonRose,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = if (strings.isArabic) "إزالة والعودة للتلقائي" else "Use Auto",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = NeonRose
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Profile Photo Picker Section
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -1513,6 +1856,7 @@ internal fun EditAccountSubPage(
                             editedGenres.toList(),
                             editedBio,
                             editedPhotoBase64,
+                            editedBannerBase64,
                             editedPlayingIds.toList()
                         )
                     },

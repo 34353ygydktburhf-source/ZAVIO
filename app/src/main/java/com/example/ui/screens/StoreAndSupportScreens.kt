@@ -42,6 +42,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCircleOutline
@@ -49,7 +50,6 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Category
-import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Forum
@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Loyalty
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.CircularProgressIndicator
@@ -117,6 +118,8 @@ import com.example.data.model.resolvedStoreCategories
 import com.example.data.model.resolvedStoreSubtitle
 import com.example.data.model.resolvedStoreTitle
 import com.example.data.model.resolvedStoreUrl
+import com.example.data.model.resolvedTiktokUrl
+import com.example.data.model.resolvedTwitterUrl
 import com.example.data.model.resolvedWhatsappNumber
 import com.example.data.repository.ResolvedGameIcon
 import com.example.i18n.LocalAppStrings
@@ -188,13 +191,9 @@ fun StoreAndSupportScreen(
         selectedCategory = null
     }
 
-    val context = LocalContext.current
     val storeItems = (storeItemsState as? DataState.Success)?.data.orEmpty()
     val categorySpecs = remember(developerConfig) { developerConfig.resolvedStoreCategories() }
     val storeBrandTitle = developerConfig.resolvedStoreTitle()
-    val storeBrandSubtitle = developerConfig.resolvedStoreSubtitle()
-    val storeUrl = developerConfig.resolvedStoreUrl()
-    val whatsappNumber = developerConfig.resolvedWhatsappNumber()
 
     val rechargeGameEntries = remember(storeItems, allGames) {
         val defaultTopUpTitles = listOf(
@@ -256,108 +255,27 @@ fun StoreAndSupportScreen(
                 contentPadding = PaddingValues(top = landingTopPadding + 14.dp, bottom = 140.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // Storefront Trust & Direct Links Card
+                // Pure Storefront Hero Banner ONLY (all store edits live inside Edit Store)
                 item {
                     Surface(
                         shape = RoundedCornerShape(22.dp),
-                        color = palette.surfaceCard,
-                        border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.28f)),
+                        color = Color(0xFF0E081C),
+                        border = BorderStroke(0.9.dp, CyberViolet.copy(alpha = 0.45f)),
+                        shadowElevation = if (palette.isDark) 6.dp else 4.dp,
                         modifier = Modifier
                             .padding(horizontal = 16.dp)
                             .fillMaxWidth()
+                            .aspectRatio(1774f / 603f)
+                            .testTag("store_hero_banner_card")
                     ) {
-                        Box(
+                        Image(
+                            painter = painterResource(id = R.drawable.img_store_banner),
+                            contentDescription = storeBrandTitle,
+                            contentScale = ContentScale.Crop,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(
-                                            EmeraldPulse.copy(alpha = 0.12f),
-                                            ElectricCyan.copy(alpha = 0.06f),
-                                            Color.Transparent
-                                        )
-                                    )
-                                )
-                                .padding(14.dp)
-                        ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = EmeraldPulse.copy(alpha = 0.16f),
-                                        modifier = Modifier.size(42.dp)
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Verified,
-                                                contentDescription = null,
-                                                tint = EmeraldPulse,
-                                                modifier = Modifier.size(22.dp)
-                                            )
-                                        }
-                                    }
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = storeBrandTitle,
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = palette.textPrimary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = storeBrandSubtitle,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = palette.textSecondary,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    if (!isDeveloper) {
-                                        GlassPill(
-                                            text = strings.chatOnWhatsapp,
-                                            icon = Icons.Rounded.Chat,
-                                            accentColor = EmeraldPulse,
-                                            selected = false,
-                                            onClick = { DeviceAnalyzer.openWhatsAppChat(context, whatsappNumber, "") }
-                                        )
-                                    }
-                                    if (storeUrl.isNotBlank()) {
-                                        GlassPill(
-                                            text = strings.visitOfficialStore,
-                                            icon = Icons.Rounded.ShoppingBag,
-                                            accentColor = ElectricCyan,
-                                            selected = false,
-                                            onClick = { DeviceAnalyzer.openExternalUrl(context, storeUrl) }
-                                        )
-                                    }
-                                    if (isDeveloper) {
-                                        GlassPill(
-                                            text = strings.storeManageSectionsBtn,
-                                            icon = Icons.Rounded.Category,
-                                            accentColor = CyberViolet,
-                                            selected = false,
-                                            modifier = Modifier.testTag("store_manage_sections_btn"),
-                                            onClick = { showManageSectionsSheet = true }
-                                        )
-                                        GlassPill(
-                                            text = strings.editDeveloperStore,
-                                            icon = Icons.Rounded.Edit,
-                                            accentColor = SunsetAmber,
-                                            selected = false,
-                                            onClick = onOpenDeveloperSettings
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                                .fillMaxSize()
+                                .testTag("store_hero_banner_image")
+                        )
                     }
                 }
 
@@ -437,89 +355,24 @@ fun StoreAndSupportScreen(
                     }
                 }
 
-                // Developer Admin Console (Developer Only — NOT shown to regular players)
+                // Standalone Store Control Entry (Isolated from App & Developer settings)
                 if (isDeveloper) {
                     item {
-                        Column(
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = palette.surfaceCard,
+                            border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.35f)),
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
-                                .fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .fillMaxWidth()
                         ) {
-                            Text(
-                                text = strings.welcomeDevBadge,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = SunsetAmber,
-                                modifier = Modifier.padding(horizontal = 4.dp)
+                            StoreGroupedActionRow(
+                                icon = Icons.Rounded.Tune,
+                                iconTint = EmeraldPulse,
+                                title = if (strings.isArabic) "إعدادات التحكم بالمتجر" else "Store Control Settings",
+                                onClick = onOpenDeveloperSettings,
+                                modifier = Modifier.testTag("store_edit_developer_store_row")
                             )
-                            Surface(
-                                shape = RoundedCornerShape(22.dp),
-                                color = palette.surfaceCard,
-                                border = BorderStroke(0.75.dp, palette.borderDim)
-                            ) {
-                                Column(modifier = Modifier.fillMaxWidth()) {
-                                    StoreGroupedActionRow(
-                                        icon = Icons.Rounded.Inbox,
-                                        iconTint = SunsetAmber,
-                                        title = strings.openDeveloperInbox,
-                                        badgeText = if (unreadInboxCount > 0) unreadInboxCount.toString() else null,
-                                        badgeColor = SunsetAmber,
-                                        onClick = onOpenDeveloperInbox,
-                                        modifier = Modifier.testTag("open_developer_inbox_button")
-                                    )
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 54.dp),
-                                        thickness = 0.5.dp,
-                                        color = palette.borderDim
-                                    )
-                                    StoreGroupedActionRow(
-                                        icon = Icons.Rounded.AddCircleOutline,
-                                        iconTint = CyberViolet,
-                                        title = strings.addGameBtn,
-                                        badgeText = "AI",
-                                        badgeColor = CyberViolet,
-                                        onClick = onOpenAddDeveloperGame
-                                    )
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 54.dp),
-                                        thickness = 0.5.dp,
-                                        color = palette.borderDim
-                                    )
-                                    StoreGroupedActionRow(
-                                        icon = Icons.Rounded.Add,
-                                        iconTint = EmeraldPulse,
-                                        title = strings.addStoreOffer,
-                                        badgeText = "+",
-                                        badgeColor = EmeraldPulse,
-                                        onClick = {
-                                            editingOffer = null
-                                            showAddOfferSheet = true
-                                        }
-                                    )
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 54.dp),
-                                        thickness = 0.5.dp,
-                                        color = palette.borderDim
-                                    )
-                                    StoreGroupedActionRow(
-                                        icon = Icons.Rounded.Category,
-                                        iconTint = CyberViolet,
-                                        title = strings.storeManageSectionsTitle,
-                                        onClick = { showManageSectionsSheet = true }
-                                    )
-                                    HorizontalDivider(
-                                        modifier = Modifier.padding(start = 54.dp),
-                                        thickness = 0.5.dp,
-                                        color = palette.borderDim
-                                    )
-                                    StoreGroupedActionRow(
-                                        icon = Icons.Rounded.Edit,
-                                        iconTint = ElectricCyan,
-                                        title = strings.editDeveloperStore,
-                                        onClick = onOpenDeveloperSettings
-                                    )
-                                }
-                            }
                         }
                     }
                 }
@@ -533,62 +386,20 @@ fun StoreAndSupportScreen(
                     .onSizeChanged { landingHeaderHeightPx = it.height },
                 trailingContent = {
                     if (isDeveloper) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Surface(
+                            shape = CircleShape,
+                            color = EmeraldPulse.copy(alpha = 0.16f),
+                            border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .size(48.dp)
+                                .testTag("store_header_edit_store_button")
                         ) {
-                            Surface(
-                                shape = CircleShape,
-                                color = CyberViolet.copy(alpha = 0.16f),
-                                border = BorderStroke(0.75.dp, CyberViolet.copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("store_header_add_game_button")
-                            ) {
-                                IconButton(onClick = onOpenAddDeveloperGame) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.AddCircleOutline,
-                                        contentDescription = strings.addGameBtn,
-                                        tint = CyberViolet
-                                    )
-                                }
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = SunsetAmber.copy(alpha = 0.14f),
-                                border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("store_header_dev_inbox_button")
-                            ) {
-                                IconButton(onClick = onOpenDeveloperInbox) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Inbox,
-                                        contentDescription = strings.openDeveloperInbox,
-                                        tint = SunsetAmber
-                                    )
-                                }
-                            }
-                            Surface(
-                                shape = CircleShape,
-                                color = EmeraldPulse.copy(alpha = 0.16f),
-                                border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.45f)),
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("add_store_offer_button")
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        editingOffer = null
-                                        showAddOfferSheet = true
-                                    }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = strings.addStoreOffer,
-                                        tint = EmeraldPulse
-                                    )
-                                }
+                            IconButton(onClick = onOpenDeveloperSettings) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Tune,
+                                    contentDescription = if (strings.isArabic) "إعدادات التحكم بالمتجر" else "Store Control Settings",
+                                    tint = EmeraldPulse
+                                )
                             }
                         }
                     }
@@ -1575,7 +1386,7 @@ private fun matchGameForStoreItem(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-private fun StoreOfferEditorSheet(
+internal fun StoreOfferEditorSheet(
     initial: StoreItem?,
     categories: List<StoreCategorySpec>,
     defaultGameTitle: String = "",
@@ -1601,11 +1412,11 @@ private fun StoreOfferEditorSheet(
     }
     var resolvedIcon by remember {
         mutableStateOf(
-            if (!initial?.gameIconUrl.isNullOrBlank()) {
+            if (initial != null && initial.gameIconUrl.isNotBlank()) {
                 ResolvedGameIcon(
                     gameId = "",
-                    canonicalTitle = initial?.gameTitle.orEmpty(),
-                    iconUrl = initial?.gameIconUrl.orEmpty()
+                    canonicalTitle = initial.gameTitle,
+                    iconUrl = initial.gameIconUrl
                 )
             } else {
                 null
@@ -1815,7 +1626,7 @@ private fun StoreOfferEditorSheet(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ManageStoreSectionsSheet(
+internal fun ManageStoreSectionsSheet(
     initialCategories: List<StoreCategorySpec>,
     onDismiss: () -> Unit,
     onSave: (List<StoreCategorySpec>) -> Unit
@@ -2118,7 +1929,7 @@ private fun StoreOrderConfirmSheet(
             )
             GlassPrimaryButton(
                 text = strings.submitOrderBtn,
-                icon = Icons.Rounded.Chat,
+                icon = Icons.AutoMirrored.Rounded.Chat,
                 accentGradient = listOf(EmeraldPulse, EmeraldPulse),
                 onClick = { onConfirm(playerIdNote) },
                 modifier = Modifier.fillMaxWidth()
@@ -2128,35 +1939,31 @@ private fun StoreOrderConfirmSheet(
     }
 }
 
+/**
+ * Developer & Official Accounts Settings — strictly isolated from Store settings.
+ * Edits ONLY Developer name, WhatsApp, official social links, and developer support (InstaPay).
+ */
 @Composable
 fun DeveloperStoreSettingsScreen(
     developerConfig: DeveloperConfig?,
     isSaving: Boolean = false,
-    onSave: (
+    onSaveDeveloperOnly: (
         devName: String,
-        storeTitle: String,
-        storeSubtitle: String,
-        storeUrl: String,
         whatsapp: String,
         facebookUrl: String,
         instagramUrl: String,
+        tiktokUrl: String,
+        twitterUrl: String,
         instapayUrl: String
     ) -> Unit,
     onBack: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
-    var devName by remember(developerConfig, strings.isArabic) {
-        mutableStateOf(developerConfig.resolvedDeveloperName(strings.isArabic))
-    }
-    var storeTitle by remember(developerConfig) {
-        mutableStateOf(developerConfig.resolvedStoreTitle())
-    }
-    var storeSubtitle by remember(developerConfig) {
-        mutableStateOf(developerConfig.resolvedStoreSubtitle())
-    }
-    var storeUrl by remember(developerConfig) {
-        mutableStateOf(developerConfig.resolvedStoreUrl())
+    val isAr = strings.isArabic
+
+    var devName by remember(developerConfig, isAr) {
+        mutableStateOf(developerConfig.resolvedDeveloperName(isAr))
     }
     var whatsapp by remember(developerConfig) {
         mutableStateOf(developerConfig.resolvedWhatsappNumber())
@@ -2166,6 +1973,12 @@ fun DeveloperStoreSettingsScreen(
     }
     var instagramUrl by remember(developerConfig) {
         mutableStateOf(developerConfig.resolvedInstagramUrl())
+    }
+    var tiktokUrl by remember(developerConfig) {
+        mutableStateOf(developerConfig.resolvedTiktokUrl())
+    }
+    var twitterUrl by remember(developerConfig) {
+        mutableStateOf(developerConfig.resolvedTwitterUrl())
     }
     var instapayUrl by remember(developerConfig) {
         mutableStateOf(developerConfig.resolvedInstapayUrl())
@@ -2185,7 +1998,8 @@ fun DeveloperStoreSettingsScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         GlassPageHeader(
-            title = strings.editDeveloperStore,
+            title = if (isAr) "إعدادات المطور والحسابات الرسمية" else "Developer & Official Accounts",
+            subtitle = if (isAr) "بيانات المطور وروابط التواصل والدعم فقط" else "Developer identity & official links only",
             onBack = onBack,
             backContentDescription = strings.backLabel
         )
@@ -2255,33 +2069,6 @@ fun DeveloperStoreSettingsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
-                        value = storeTitle,
-                        onValueChange = { storeTitle = it; validationError = null },
-                        label = { Text(strings.devStoreTitleLabel) },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = storeSubtitle,
-                        onValueChange = { storeSubtitle = it },
-                        label = { Text(strings.devStoreSubtitleLabel) },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = storeUrl,
-                        onValueChange = { storeUrl = it },
-                        label = { Text(strings.devStoreUrlLabel) },
-                        singleLine = true,
-                        colors = fieldColors,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
                         value = whatsapp,
                         onValueChange = { whatsapp = it; validationError = null },
                         label = { Text(strings.devWhatsappLabel) },
@@ -2303,6 +2090,24 @@ fun DeveloperStoreSettingsScreen(
                         value = instagramUrl,
                         onValueChange = { instagramUrl = it },
                         label = { Text(strings.devInstagramLabel) },
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = tiktokUrl,
+                        onValueChange = { tiktokUrl = it },
+                        label = { Text(if (isAr) "رابط حساب تيك توك (TikTok)" else "TikTok URL") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = twitterUrl,
+                        onValueChange = { twitterUrl = it },
+                        label = { Text(if (isAr) "رابط حساب إكس / تويتر (X)" else "X (Twitter) URL") },
                         singleLine = true,
                         colors = fieldColors,
                         shape = RoundedCornerShape(14.dp),
@@ -2331,27 +2136,25 @@ fun DeveloperStoreSettingsScreen(
 
             GlassPrimaryButton(
                 text = if (isSaving) {
-                    if (strings.isArabic) "جارٍ حفظ التعديلات..." else "Saving changes..."
+                    if (isAr) "جارٍ حفظ بيانات المطور..." else "Saving developer settings..."
                 } else {
-                    strings.saveChangesBtn
+                    if (isAr) "حفظ إعدادات المطور" else "Save Developer Settings"
                 },
                 icon = Icons.Rounded.Verified,
                 enabled = !isSaving,
                 onClick = {
                     when {
                         devName.trim().isEmpty() -> validationError = strings.devNameValidationError
-                        storeTitle.trim().isEmpty() -> validationError = strings.storeTitleValidationError
                         whatsapp.trim().length < 4 -> validationError = strings.devWhatsappValidationError
                         else -> {
                             validationError = null
-                            onSave(
+                            onSaveDeveloperOnly(
                                 devName,
-                                storeTitle,
-                                storeSubtitle,
-                                storeUrl,
                                 whatsapp,
                                 facebookUrl,
                                 instagramUrl,
+                                tiktokUrl,
+                                twitterUrl,
                                 instapayUrl
                             )
                         }

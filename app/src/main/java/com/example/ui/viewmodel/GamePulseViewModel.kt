@@ -24,6 +24,7 @@ import com.example.data.model.UserProfile
 import com.example.data.model.isAuthorizedDeveloperEmail
 import com.example.data.model.isDeveloperUid
 import com.example.data.model.toGameDossier
+import com.example.data.network.OnlineGameDiscoveryService
 import com.example.data.repository.AiChatMessage
 import com.example.data.repository.AiGameRepository
 import com.example.data.repository.GamePulseRepository
@@ -38,6 +39,7 @@ import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -125,6 +127,10 @@ class GamePulseViewModel(
     private val _activePostIdForComments = MutableStateFlow<String?>(null)
 
     private val _persistedDiscoveredGames = MutableStateFlow(localStore.loadDiscoveredGames())
+    private val _onlineDiscoveredGames = MutableStateFlow<List<GameDossier>>(emptyList())
+    private val _isDiscoveringOnlineGames = MutableStateFlow(false)
+    val isDiscoveringOnlineGames: StateFlow<Boolean> = _isDiscoveringOnlineGames.asStateFlow()
+    private var onlineDiscoveryPage = 0
     private val _localFavorites = MutableStateFlow(localStore.loadLocalFavorites(currentUserId))
     private val _optimisticSavedOverrides = MutableStateFlow<Map<String, Boolean>>(emptyMap())
 
@@ -150,18 +156,50 @@ class GamePulseViewModel(
     val viewedAuthorProfileState: StateFlow<DataState<UserProfile?>> = _viewedAuthorProfileState.asStateFlow()
 
     private var lastSyncedDevKey: String? = null
+    private val _streamRetryTrigger = MutableStateFlow(0)
+
+    fun retryFailedStreams() {
+        _streamRetryTrigger.value += 1
+    }
+
+    private fun <T> Flow<T>.toResilientDataState(
+        streamName: String,
+        fallbackErrorMessage: String,
+        refreshAuthOnPermissionDenied: Boolean = false
+    ): Flow<DataState<T>> = this
+        .map<T, DataState<T>> { DataState.Success(it) }
+        .retryWhen { cause, attempt ->
+            val fsErr = unwrapFirestoreError(cause)
+            val isRecoverable = fsErr != null && fsErr.code in setOf(
+                FirebaseFirestoreException.Code.UNAVAILABLE,
+                FirebaseFirestoreException.Code.DEADLINE_EXCEEDED,
+                FirebaseFirestoreException.Code.ABORTED,
+                FirebaseFirestoreException.Code.RESOURCE_EXHAUSTED,
+                FirebaseFirestoreException.Code.PERMISSION_DENIED
+            )
+            if (isRecoverable && attempt < 3) {
+                delay(650L * (attempt + 1))
+                if (refreshAuthOnPermissionDenied && fsErr.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
+                    runCatching { syncAuthClaimsAndDeveloperConfig(forceRefreshToken = false) }
+                }
+                true
+            } else {
+                false
+            }
+        }
+        .catch { error ->
+            val fsErr = unwrapFirestoreError(error)
+            if (fsErr == null && error is CancellationException) throw error
+            val root = fsErr ?: error
+            Log.w(TAG, "Error observing $streamName", root)
+            emit(DataState.Error(root.message ?: fallbackErrorMessage))
+        }
 
     val developerConfigState: StateFlow<DataState<DeveloperConfig?>> =
-        repository.observeDeveloperConfig(currentUserId)
-            .map<DeveloperConfig?, DataState<DeveloperConfig?>> { DataState.Success(it) }
-            .catch { error ->
-                val fsErr = unwrapFirestoreError(error)
-                if (fsErr == null && error is CancellationException) throw error
-                val root = fsErr ?: error
-                Log.w(TAG, "Error observing developer config", root)
-                emit(DataState.Error(root.message ?: "Failed to load developer configuration"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+        _streamRetryTrigger.flatMapLatest {
+            repository.observeDeveloperConfig(currentUserId)
+                .toResilientDataState("developer config", "Failed to load developer configuration")
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val isDeveloperState: StateFlow<Boolean> = combine(
         developerConfigState,
@@ -180,38 +218,27 @@ class GamePulseViewModel(
     )
 
     val userProfileState: StateFlow<DataState<UserProfile?>> =
-        repository.observeUserProfile(currentUserId)
-            .map<UserProfile?, DataState<UserProfile?>> { profile ->
-                if (profile != null) {
-                    _language.value = AppLanguage.fromCode(profile.preferredLanguage)
-                    _creatorRegion.value = CreatorRegion.fromCode(profile.creatorRegion)
-                    if (profile.onboardingCompleted) {
-                        localStore.setOnboardingCompleted(currentUserId, true)
-                        _welcomeDismissed.value = true
+        _streamRetryTrigger.flatMapLatest {
+            repository.observeUserProfile(currentUserId)
+                .map { profile ->
+                    if (profile != null) {
+                        _language.value = AppLanguage.fromCode(profile.preferredLanguage)
+                        _creatorRegion.value = CreatorRegion.fromCode(profile.creatorRegion)
+                        if (profile.onboardingCompleted) {
+                            localStore.setOnboardingCompleted(currentUserId, true)
+                            _welcomeDismissed.value = true
+                        }
                     }
+                    profile
                 }
-                DataState.Success(profile)
-            }
-            .catch { error ->
-                val fsErr = unwrapFirestoreError(error)
-                if (fsErr == null && error is CancellationException) throw error
-                val root = fsErr ?: error
-                Log.w(TAG, "Error observing user profile", root)
-                emit(DataState.Error(root.message ?: "Failed to load profile"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+                .toResilientDataState("user profile", "Failed to load profile")
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val savedGamesState: StateFlow<DataState<List<SavedGame>>> =
-        repository.observeSavedGames(currentUserId)
-            .map<List<SavedGame>, DataState<List<SavedGame>>> { DataState.Success(it) }
-            .catch { error ->
-                val fsErr = unwrapFirestoreError(error)
-                if (fsErr == null && error is CancellationException) throw error
-                val root = fsErr ?: error
-                Log.w(TAG, "Error observing saved games", root)
-                emit(DataState.Error(root.message ?: "Failed to load saved games"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+        _streamRetryTrigger.flatMapLatest {
+            repository.observeSavedGames(currentUserId)
+                .toResilientDataState("saved games", "Failed to load saved games")
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val effectiveSavedIds: StateFlow<Set<String>> = combine(
         savedGamesState,
@@ -228,34 +255,30 @@ class GamePulseViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), emptySet())
 
     val storeItemsState: StateFlow<DataState<List<StoreItem>>> =
-        repository.observeStoreItems(currentUserId)
-            .map<List<StoreItem>, DataState<List<StoreItem>>> { DataState.Success(it) }
-            .catch { error ->
-                val fsErr = unwrapFirestoreError(error)
-                if (fsErr == null && error is CancellationException) throw error
-                val root = fsErr ?: error
-                Log.w(TAG, "Error observing store items", root)
-                emit(DataState.Error(root.message ?: "Failed to load store offers"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+        _streamRetryTrigger.flatMapLatest {
+            repository.observeStoreItems(currentUserId)
+                .toResilientDataState("store items", "Failed to load store offers")
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val catalogGamesState: StateFlow<DataState<List<SavedGame>>> =
-        repository.observeCatalogGames(currentUserId)
-            .map<List<SavedGame>, DataState<List<SavedGame>>> { DataState.Success(it) }
-            .catch { error ->
-                val fsErr = unwrapFirestoreError(error)
-                if (fsErr == null && error is CancellationException) throw error
-                Log.w(TAG, "Error observing global catalog_games", fsErr ?: error)
-                emit(DataState.Success(emptyList()))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+        _streamRetryTrigger.flatMapLatest {
+            repository.observeCatalogGames(currentUserId)
+                .map<List<SavedGame>, DataState<List<SavedGame>>> { DataState.Success(it) }
+                .catch { error ->
+                    val fsErr = unwrapFirestoreError(error)
+                    if (fsErr == null && error is CancellationException) throw error
+                    Log.w(TAG, "Error observing global catalog_games", fsErr ?: error)
+                    emit(DataState.Success(emptyList()))
+                }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val allCatalogGames: StateFlow<List<GameDossier>> = combine(
         savedGamesState,
         catalogGamesState,
         _localFavorites,
-        _persistedDiscoveredGames
-    ) { savedState, catalogState, localFavs, discovered ->
+        _persistedDiscoveredGames,
+        _onlineDiscoveredGames
+    ) { savedState, catalogState, localFavs, discovered, onlineDiscovered ->
         val savedList = (savedState as? DataState.Success)?.data.orEmpty().map { it.toGameDossier() }
         val devCatalogList = (catalogState as? DataState.Success)?.data.orEmpty().map { it.toGameDossier() }
         val merged = LinkedHashMap<String, GameDossier>()
@@ -292,44 +315,29 @@ class GamePulseViewModel(
                 )
             }
         }
+        // 5. Continuously discovered real online games
+        onlineDiscovered.forEach { if (!merged.containsKey(it.id)) merged[it.id] = it }
         merged.values.toList()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), GlobalGamesCatalog.games)
 
     val userThreadsState: StateFlow<DataState<List<SupportThread>>> =
-        repository.observeUserSupportThreads(currentUserId)
-            .map<List<SupportThread>, DataState<List<SupportThread>>> { DataState.Success(it) }
-            .catch { error ->
-                val fsErr = unwrapFirestoreError(error)
-                if (fsErr == null && error is CancellationException) throw error
-                val root = fsErr ?: error
-                Log.w(TAG, "Error observing user threads", root)
-                emit(DataState.Error(root.message ?: "Failed to load support messages"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+        _streamRetryTrigger.flatMapLatest {
+            repository.observeUserSupportThreads(currentUserId)
+                .toResilientDataState("user threads", "Failed to load support messages")
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val developerInboxState: StateFlow<DataState<List<SupportThread>>> =
-        combine(isDeveloperState, _isBootstrapping) { isDev, bootstrapping ->
+        combine(isDeveloperState, _isBootstrapping, _streamRetryTrigger) { isDev, bootstrapping, _ ->
             Pair(isDev, bootstrapping)
         }.flatMapLatest { (isDev, bootstrapping) ->
             when {
                 isDev && bootstrapping -> flowOf(DataState.Loading)
                 isDev -> repository.observeDeveloperInboxThreads(currentUserId)
-                    .map<List<SupportThread>, DataState<List<SupportThread>>> { DataState.Success(it) }
-                    .retryWhen { cause, attempt ->
-                        val fsErr = unwrapFirestoreError(cause)
-                        if (attempt < 2 && fsErr?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                            delay(650L * (attempt + 1))
-                            runCatching { syncAuthClaimsAndDeveloperConfig(forceRefreshToken = false) }
-                            true
-                        } else false
-                    }
-                    .catch { error ->
-                        val fsErr = unwrapFirestoreError(error)
-                        if (fsErr == null && error is CancellationException) throw error
-                        val root = fsErr ?: error
-                        Log.w(TAG, "Error observing developer inbox", root)
-                        emit(DataState.Error(root.message ?: "Failed to load developer inbox"))
-                    }
+                    .toResilientDataState(
+                        streamName = "developer inbox",
+                        fallbackErrorMessage = "Failed to load developer inbox",
+                        refreshAuthOnPermissionDenied = true
+                    )
                 else -> flowOf(DataState.Success(emptyList()))
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
@@ -342,40 +350,21 @@ class GamePulseViewModel(
                 flowOf(DataState.Success(emptyList()))
             } else {
                 repository.observeThreadMessages(threadId, currentUserId, isDev)
-                    .map<List<SupportMessage>, DataState<List<SupportMessage>>> { DataState.Success(it) }
-                    .catch { error ->
-                        val fsErr = unwrapFirestoreError(error)
-                        if (fsErr == null && error is CancellationException) throw error
-                        val root = fsErr ?: error
-                        Log.w(TAG, "Error observing thread messages", root)
-                        emit(DataState.Error(root.message ?: "Failed to load messages"))
-                    }
+                    .toResilientDataState("thread messages", "Failed to load messages")
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val communityPostsState: StateFlow<DataState<List<CommunityPost>>> =
-        repository.observeCommunityPosts(currentUserId)
-            .map<List<CommunityPost>, DataState<List<CommunityPost>>> { DataState.Success(it) }
-            .catch { error ->
-                val fsErr = unwrapFirestoreError(error)
-                if (fsErr == null && error is CancellationException) throw error
-                val root = fsErr ?: error
-                Log.w(TAG, "Error observing community posts", root)
-                emit(DataState.Error(root.message ?: "Failed to load community feed"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+        _streamRetryTrigger.flatMapLatest {
+            repository.observeCommunityPosts(currentUserId)
+                .toResilientDataState("community posts", "Failed to load community feed")
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val communityLikesState: StateFlow<DataState<List<CommunityLike>>> =
-        repository.observeCommunityLikes(currentUserId)
-            .map<List<CommunityLike>, DataState<List<CommunityLike>>> { DataState.Success(it) }
-            .catch { error ->
-                val fsErr = unwrapFirestoreError(error)
-                if (fsErr == null && error is CancellationException) throw error
-                val root = fsErr ?: error
-                Log.w(TAG, "Error observing community likes", root)
-                emit(DataState.Error(root.message ?: "Failed to load likes"))
-            }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
+        _streamRetryTrigger.flatMapLatest {
+            repository.observeCommunityLikes(currentUserId)
+                .toResilientDataState("community likes", "Failed to load likes")
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val activePostCommentsState: StateFlow<DataState<List<CommunityComment>>> =
         _activePostIdForComments.flatMapLatest { postId ->
@@ -383,22 +372,15 @@ class GamePulseViewModel(
                 flowOf(DataState.Success(emptyList()))
             } else {
                 repository.observePostComments(postId, currentUserId)
-                    .map<List<CommunityComment>, DataState<List<CommunityComment>>> { DataState.Success(it) }
-                    .catch { error ->
-                        val fsErr = unwrapFirestoreError(error)
-                        if (fsErr == null && error is CancellationException) throw error
-                        val root = fsErr ?: error
-                        Log.w(TAG, "Error observing post comments", root)
-                        emit(DataState.Error(root.message ?: "Failed to load comments"))
-                    }
+                    .toResilientDataState("post comments", "Failed to load comments")
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
     val tradeChatsState: StateFlow<DataState<List<TradeChat>>> =
-        combine(isDeveloperState, _isBootstrapping) { isDev, bootstrapping ->
+        combine(isDeveloperState, _isBootstrapping, _streamRetryTrigger) { isDev, bootstrapping, _ ->
             Pair(isDev, bootstrapping)
         }.flatMapLatest { (isDev, bootstrapping) ->
-            if (isDev && bootstrapping) {
+            if (bootstrapping) {
                 flowOf(DataState.Loading)
             } else {
                 val flowSource = if (isDev) {
@@ -406,23 +388,11 @@ class GamePulseViewModel(
                 } else {
                     repository.observeUserTradeChats(currentUserId)
                 }
-                flowSource
-                    .map<List<TradeChat>, DataState<List<TradeChat>>> { DataState.Success(it) }
-                    .retryWhen { cause, attempt ->
-                        val fsErr = unwrapFirestoreError(cause)
-                        if (isDev && attempt < 2 && fsErr?.code == FirebaseFirestoreException.Code.PERMISSION_DENIED) {
-                            delay(650L * (attempt + 1))
-                            runCatching { syncAuthClaimsAndDeveloperConfig(forceRefreshToken = false) }
-                            true
-                        } else false
-                    }
-                    .catch { error ->
-                        val fsErr = unwrapFirestoreError(error)
-                        if (fsErr == null && error is CancellationException) throw error
-                        val root = fsErr ?: error
-                        Log.w(TAG, "Error observing trade chats", root)
-                        emit(DataState.Error(root.message ?: "Failed to load trade chats"))
-                    }
+                flowSource.toResilientDataState(
+                    streamName = "trade chats",
+                    fallbackErrorMessage = "Failed to load trade chats",
+                    refreshAuthOnPermissionDenied = isDev
+                )
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
@@ -636,6 +606,7 @@ class GamePulseViewModel(
         favoriteGenres: List<String>,
         bio: String? = null,
         photoBase64: String? = null,
+        profileBannerBase64: String? = null,
         currentlyPlayingGameIds: List<String>? = null,
         onDone: () -> Unit = {}
     ) {
@@ -653,6 +624,7 @@ class GamePulseViewModel(
                 onboardingCompleted = existingProfile?.onboardingCompleted ?: true,
                 bio = bio,
                 photoBase64 = photoBase64,
+                profileBannerBase64 = profileBannerBase64,
                 currentlyPlayingGameIds = currentlyPlayingGameIds
             )
             if (res.isSuccess) {
@@ -692,6 +664,8 @@ class GamePulseViewModel(
         whatsappNumber: String,
         facebookUrl: String,
         instagramUrl: String,
+        tiktokUrl: String = "",
+        twitterUrl: String = "",
         instapayUrl: String,
         onDone: () -> Unit
     ) {
@@ -712,7 +686,7 @@ class GamePulseViewModel(
         _isSavingDevConfig.value = true
         viewModelScope.launch {
             try {
-                // Ensure claimEpoch == 2 is established before saving developer config
+                // Ensure claimEpoch == 3 is established before saving developer config
                 syncAuthClaimsAndDeveloperConfig(forceRefreshToken = false)
                 val existingEmail = (developerConfigState.value as? DataState.Success)?.data?.developerEmail.orEmpty()
                 val resolvedDevEmail = _resolvedEmail.value.ifBlank { existingEmail }
@@ -725,6 +699,8 @@ class GamePulseViewModel(
                     whatsappNumber = whatsappNumber,
                     facebookUrl = facebookUrl,
                     instagramUrl = instagramUrl,
+                    tiktokUrl = tiktokUrl,
+                    twitterUrl = twitterUrl,
                     instapayUrl = instapayUrl
                 )
                 if (res.isSuccess) {
@@ -738,6 +714,115 @@ class GamePulseViewModel(
                 } else {
                     _statusMessage.value = res.exceptionOrNull()?.localizedMessage
                         ?: if (isAr) "تعذر حفظ بيانات المطور" else "Failed to update settings"
+                }
+            } finally {
+                _isSavingDevConfig.value = false
+            }
+        }
+    }
+
+    /** Updates ONLY Store identity fields while leaving Developer profile & official links untouched. */
+    fun saveStoreSettingsOnly(
+        storeTitle: String,
+        storeSubtitle: String,
+        storeUrl: String,
+        onDone: () -> Unit
+    ) {
+        val isAr = _language.value == AppLanguage.ARABIC
+        if (storeTitle.trim().isEmpty()) {
+            _statusMessage.value = if (isAr) "يرجى إدخال اسم المتجر" else "Please enter store title"
+            return
+        }
+        if (_isSavingDevConfig.value) return
+        _isSavingDevConfig.value = true
+        viewModelScope.launch {
+            try {
+                syncAuthClaimsAndDeveloperConfig(forceRefreshToken = false)
+                val current = (developerConfigState.value as? DataState.Success)?.data
+                val resolvedDevEmail = _resolvedEmail.value.ifBlank { current?.developerEmail.orEmpty() }
+                val res = repository.updateDeveloperStoreConfig(
+                    developerEmail = resolvedDevEmail,
+                    developerName = current?.developerName?.takeIf { it.isNotBlank() }
+                        ?: DeveloperDefaults.DEVELOPER_NAME,
+                    storeTitle = storeTitle,
+                    storeSubtitle = storeSubtitle,
+                    storeUrl = storeUrl,
+                    whatsappNumber = current?.whatsappNumber?.takeIf { it.length >= 4 }
+                        ?: DeveloperDefaults.WHATSAPP_NUMBER,
+                    facebookUrl = current?.facebookUrl ?: DeveloperDefaults.FACEBOOK_URL,
+                    instagramUrl = current?.instagramUrl ?: DeveloperDefaults.INSTAGRAM_URL,
+                    tiktokUrl = current?.tiktokUrl ?: DeveloperDefaults.TIKTOK_URL,
+                    twitterUrl = current?.twitterUrl ?: DeveloperDefaults.TWITTER_URL,
+                    instapayUrl = current?.instapayUrl ?: DeveloperDefaults.INSTAPAY_URL
+                )
+                if (res.isSuccess) {
+                    _statusMessage.value = if (isAr) {
+                        "تم حفظ إعدادات المتجر"
+                    } else {
+                        "Store settings saved"
+                    }
+                    onDone()
+                } else {
+                    _statusMessage.value = res.exceptionOrNull()?.localizedMessage
+                        ?: if (isAr) "تعذر حفظ إعدادات المتجر" else "Failed to save store settings"
+                }
+            } finally {
+                _isSavingDevConfig.value = false
+            }
+        }
+    }
+
+    /** Updates ONLY Developer profile & official social/support links while leaving Store settings untouched. */
+    fun saveDeveloperProfileOnly(
+        devName: String,
+        whatsappNumber: String,
+        facebookUrl: String,
+        instagramUrl: String,
+        tiktokUrl: String,
+        twitterUrl: String,
+        instapayUrl: String,
+        onDone: () -> Unit
+    ) {
+        val isAr = _language.value == AppLanguage.ARABIC
+        if (devName.trim().isEmpty()) {
+            _statusMessage.value = if (isAr) "يرجى إدخال اسم المطور" else "Please enter developer name"
+            return
+        }
+        if (whatsappNumber.trim().length < 4) {
+            _statusMessage.value = if (isAr) "يرجى إدخال رقم واتساب صحيح (4 أرقام على الأقل)" else "Please enter a valid WhatsApp number (at least 4 characters)"
+            return
+        }
+        if (_isSavingDevConfig.value) return
+        _isSavingDevConfig.value = true
+        viewModelScope.launch {
+            try {
+                syncAuthClaimsAndDeveloperConfig(forceRefreshToken = false)
+                val current = (developerConfigState.value as? DataState.Success)?.data
+                val resolvedDevEmail = _resolvedEmail.value.ifBlank { current?.developerEmail.orEmpty() }
+                val res = repository.updateDeveloperStoreConfig(
+                    developerEmail = resolvedDevEmail,
+                    developerName = devName,
+                    storeTitle = current?.storeTitle?.takeIf { it.isNotBlank() }
+                        ?: DeveloperDefaults.STORE_TITLE,
+                    storeSubtitle = current?.storeSubtitle ?: DeveloperDefaults.STORE_SUBTITLE,
+                    storeUrl = current?.storeUrl ?: DeveloperDefaults.STORE_URL,
+                    whatsappNumber = whatsappNumber,
+                    facebookUrl = facebookUrl,
+                    instagramUrl = instagramUrl,
+                    tiktokUrl = tiktokUrl,
+                    twitterUrl = twitterUrl,
+                    instapayUrl = instapayUrl
+                )
+                if (res.isSuccess) {
+                    _statusMessage.value = if (isAr) {
+                        "تم حفظ إعدادات المطور"
+                    } else {
+                        "Developer settings saved"
+                    }
+                    onDone()
+                } else {
+                    _statusMessage.value = res.exceptionOrNull()?.localizedMessage
+                        ?: if (isAr) "تعذر حفظ بيانات المطور" else "Failed to update developer settings"
                 }
             } finally {
                 _isSavingDevConfig.value = false
@@ -1483,17 +1568,30 @@ class GamePulseViewModel(
         val authorName = (developerConfigState.value as? DataState.Success)?.data?.developerName
             ?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME
         val authorPhoto = (userProfileState.value as? DataState.Success)?.data?.photoBase64.orEmpty()
-        val matched = findCatalogGameByTitle(gameTitle)
+        val trimmedGameTitle = gameTitle.trim()
+        val matched = if (trimmedGameTitle.isNotBlank()) findCatalogGameByTitle(trimmedGameTitle) else null
         val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3)
         viewModelScope.launch {
+            val resolved = if (trimmedGameTitle.isNotBlank() && matched == null) {
+                aiRepository.resolveGameIconByName(trimmedGameTitle, allCatalogGames.value)
+            } else {
+                null
+            }
+            val finalGameId = gameId.ifBlank { matched?.id ?: resolved?.gameId.orEmpty() }
+            val finalGameTitle = when {
+                trimmedGameTitle.isBlank() -> "ZAVIO"
+                matched != null -> trimmedGameTitle
+                else -> resolved?.canonicalTitle?.ifBlank { trimmedGameTitle } ?: trimmedGameTitle
+            }
+            val finalGameIconUrl = matched?.iconUrl ?: resolved?.iconUrl.orEmpty()
             val res = repository.createCommunityPost(
                 postSection = "ADMIN_POST",
                 authorName = authorName,
                 authorPhotoBase64 = authorPhoto,
                 isDeveloper = true,
-                gameId = gameId.ifBlank { matched?.id.orEmpty() },
-                gameTitle = gameTitle.ifBlank { "ZAVIO" },
-                gameIconUrl = matched?.iconUrl.orEmpty(),
+                gameId = finalGameId,
+                gameTitle = finalGameTitle,
+                gameIconUrl = finalGameIconUrl,
                 title = title,
                 topic = topic,
                 body = body,
@@ -1526,17 +1624,30 @@ class GamePulseViewModel(
             resolvedPlayerDisplayName()
         }
         val authorPhoto = (userProfileState.value as? DataState.Success)?.data?.photoBase64.orEmpty()
-        val matched = findCatalogGameByTitle(gameTitle)
+        val trimmedGameTitle = gameTitle.trim()
+        val matched = if (trimmedGameTitle.isNotBlank()) findCatalogGameByTitle(trimmedGameTitle) else null
         val cleanImages = imagesBase64.filter { it.isNotBlank() }.take(3)
         viewModelScope.launch {
+            val resolved = if (trimmedGameTitle.isNotBlank() && matched == null) {
+                aiRepository.resolveGameIconByName(trimmedGameTitle, allCatalogGames.value)
+            } else {
+                null
+            }
+            val finalGameId = gameId.ifBlank { matched?.id ?: resolved?.gameId.orEmpty() }
+            val finalGameTitle = when {
+                trimmedGameTitle.isBlank() -> "ZAVIO"
+                matched != null -> trimmedGameTitle
+                else -> resolved?.canonicalTitle?.ifBlank { trimmedGameTitle } ?: trimmedGameTitle
+            }
+            val finalGameIconUrl = matched?.iconUrl ?: resolved?.iconUrl.orEmpty()
             val res = repository.createCommunityPost(
                 postSection = "PLAYER_POST",
                 authorName = authorName,
                 authorPhotoBase64 = authorPhoto,
                 isDeveloper = isDev,
-                gameId = gameId.ifBlank { matched?.id.orEmpty() },
-                gameTitle = gameTitle.ifBlank { "ZAVIO" },
-                gameIconUrl = matched?.iconUrl.orEmpty(),
+                gameId = finalGameId,
+                gameTitle = finalGameTitle,
+                gameIconUrl = finalGameIconUrl,
                 title = title,
                 topic = topic,
                 body = body,
@@ -1844,6 +1955,42 @@ class GamePulseViewModel(
                 }
             } else {
                 _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to close mediation"
+            }
+        }
+    }
+
+    fun loadMoreOnlineGames() {
+        if (_isDiscoveringOnlineGames.value) return
+        _isDiscoveringOnlineGames.value = true
+        viewModelScope.launch {
+            try {
+                val currentGames = allCatalogGames.value
+                val existingIds = currentGames.map { it.id }.toSet()
+                val existingTitles = currentGames.map {
+                    it.title.lowercase(Locale.US).replace(Regex("[^a-z0-9]"), "")
+                }.toSet()
+                val pageToFetch = onlineDiscoveryPage
+                onlineDiscoveryPage += 1
+                val freshBatch = OnlineGameDiscoveryService.discoverNextBatch(
+                    page = pageToFetch,
+                    existingIds = existingIds,
+                    existingNormalizedTitles = existingTitles,
+                    batchSize = 10
+                )
+                if (freshBatch.isNotEmpty()) {
+                    val currentOnline = _onlineDiscoveredGames.value
+                    val seen = currentOnline.map { it.id }.toHashSet()
+                    val toAdd = freshBatch.filter { it.id !in seen }
+                    if (toAdd.isNotEmpty()) {
+                        _onlineDiscoveredGames.value = currentOnline + toAdd
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Online game discovery batch failed", e)
+            } finally {
+                _isDiscoveringOnlineGames.value = false
             }
         }
     }

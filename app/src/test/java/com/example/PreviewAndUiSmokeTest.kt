@@ -23,6 +23,7 @@ import com.example.ui.components.MainNavTab
 import com.example.data.model.UserProfile
 import com.example.ui.screens.AiDiscoveryScreen
 import com.example.ui.screens.AuthOnboardingScreen
+import com.example.ui.screens.DeveloperStoreSettingsScreen
 import com.example.ui.screens.DeveloperWelcomeScreen
 import com.example.ui.screens.GameDetailScreen
 import com.example.ui.screens.HomeScreen
@@ -31,6 +32,7 @@ import com.example.ui.screens.NewUserWelcomeScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SocialFeedScreen
 import com.example.ui.screens.StoreAndSupportScreen
+import com.example.ui.screens.StoreControlSettingsScreen
 import com.example.ui.theme.GamePulseTheme
 import com.example.ui.viewmodel.DataState
 import org.junit.Assert.assertEquals
@@ -226,7 +228,7 @@ class PreviewAndUiSmokeTest {
                     )
                     DeveloperWelcomeScreen(
                         developerConfig = null,
-                        onSaveAndEnter = { _, _, _, _, _, _, _, _ -> }
+                        onSaveAndEnter = { _, _, _, _, _, _, _, _, _, _ -> }
                     )
                     FloatingGlassNavBar(
                         currentRoute = MainNavTab.HOME.route,
@@ -365,11 +367,11 @@ class PreviewAndUiSmokeTest {
         composeRule.onNodeWithTag("dev_social_instagram_btn").assertExists()
         composeRule.onNodeWithTag("dev_support_heart_dollar_btn").assertExists()
 
-        // Verify App Info card + dynamic version + About dialog
+        // Verify App Info card + About dialog reveals dynamic version badge on click
         composeRule.onNodeWithTag("app_info_card").performScrollTo().assertExists()
-        composeRule.onNodeWithTag("app_version_badge").assertExists()
         composeRule.onNodeWithTag("about_app_info_btn").performScrollTo().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("app_version_badge").assertExists()
         composeRule.onNodeWithTag("about_app_dialog_close_btn").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
     }
@@ -410,5 +412,55 @@ class PreviewAndUiSmokeTest {
         composeRule.onNodeWithTag("open_edit_account_button").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_card_edit_pill").assertDoesNotExist()
         composeRule.onNodeWithTag("profile_platforms_interests_card").performScrollTo().assertExists()
+    }
+
+    @Test
+    fun storeControlAndDeveloperSettings_renderCleanlyAndStayIsolated() {
+        composeRule.setContent {
+            GamePulseTheme(isArabic = true, isDarkTheme = true) {
+                CompositionLocalProvider(
+                    LocalAppStrings provides stringsFor(AppLanguage.ARABIC),
+                    LocalAppLanguage provides AppLanguage.ARABIC
+                ) {
+                    StoreControlSettingsScreen(
+                        developerConfig = null,
+                        storeItemsState = DataState.Success(emptyList()),
+                        onSaveStoreIdentity = { _, _, _, done -> done() },
+                        onSaveStoreCategories = { _, done -> done() },
+                        onSaveStoreItem = { _, _, _, _, _, _, _, _, _, done -> done() },
+                        onToggleStoreItemStock = {},
+                        onDeleteStoreItem = {},
+                        onResolveGameIcon = { _, _ -> },
+                        onBack = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("store_control_hero_card").assertExists()
+        composeRule.onNodeWithTag("store_control_add_offer_btn").assertExists()
+        composeRule.onNodeWithTag("store_control_manage_sections_btn").assertExists()
+        composeRule.onNodeWithTag("store_control_save_identity_btn").assertExists()
+    }
+
+    @Test
+    fun developerSettingsScreen_rendersDeveloperOnlyFieldsCleanly() {
+        composeRule.setContent {
+            GamePulseTheme(isArabic = true, isDarkTheme = true) {
+                CompositionLocalProvider(
+                    LocalAppStrings provides stringsFor(AppLanguage.ARABIC),
+                    LocalAppLanguage provides AppLanguage.ARABIC
+                ) {
+                    DeveloperStoreSettingsScreen(
+                        developerConfig = null,
+                        onSaveDeveloperOnly = { _, _, _, _, _, _, _ -> },
+                        onBack = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("save_dev_store_settings_btn").assertExists()
+        composeRule.onNodeWithTag("store_control_title_input").assertDoesNotExist()
     }
 }

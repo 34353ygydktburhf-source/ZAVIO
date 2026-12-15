@@ -13,6 +13,9 @@ import java.util.concurrent.ConcurrentHashMap
 
 private const val TAG = "GameArtworkResolver"
 
+/** Cache revision bumped so every existing game resolves a brand-new high-res widescreen banner. */
+const val ARTWORK_BANNER_VERSION = "v3_fresh_banners"
+
 data class GameArtwork(
     val iconUrl: String = "",
     val bannerUrl: String = "",
@@ -22,16 +25,23 @@ data class GameArtwork(
 object GameArtworkResolver {
     private val cache = ConcurrentHashMap<String, GameArtwork>()
 
+    fun cacheKeyFor(game: GameDossier): String =
+        "${ARTWORK_BANNER_VERSION}_${game.id}_${game.title}".lowercase()
+
     fun getCached(cacheKey: String): GameArtwork? = cache[cacheKey]
 
     suspend fun resolveForGame(game: GameDossier): GameArtwork {
-        val key = "${game.id}_${game.title}".lowercase()
+        val key = cacheKeyFor(game)
         cache[key]?.let { existing ->
-            if (existing.iconUrl.isNotBlank() || existing.bannerUrl.isNotBlank()) {
+            if (existing.iconUrl.isNotBlank() && existing.bannerUrl.isNotBlank()) {
                 return existing
             }
         }
-        if (game.iconUrl.isNotBlank() && game.bannerUrl.isNotBlank()) {
+        // Preserve custom developer-uploaded / base64 / live-discovered banners directly
+        val hasCustomUploadedBanner = game.bannerUrl.startsWith("data:image", ignoreCase = true) ||
+            game.id.startsWith("online_") ||
+            game.aiGenerated
+        if (hasCustomUploadedBanner && game.iconUrl.isNotBlank() && game.bannerUrl.isNotBlank()) {
             val direct = GameArtwork(game.iconUrl, game.bannerUrl)
             cache[key] = direct
             return direct
@@ -39,24 +49,31 @@ object GameArtworkResolver {
 
         val resolved = withContext(Dispatchers.IO) {
             var icon = game.iconUrl
-            var banner = game.bannerUrl
+            var banner = if (hasCustomUploadedBanner) game.bannerUrl else ""
             val shots = mutableListOf<String>()
 
-            // 1. Try Steam CDN directly if Steam app URL is present
+            // 1. Steam CDN + full-HD screenshots (prioritize library_hero & alternate full-res screenshot #2/#3)
             val steamId = extractSteamAppId(game.altStoreUrl) ?: extractSteamAppId(game.officialWebUrl)
             if (steamId != null) {
+                val steamHero = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$steamId/library_hero.jpg"
                 val steamHeader = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$steamId/header.jpg"
-                if (banner.isBlank()) banner = steamHeader
-                if (icon.isBlank()) icon = steamHeader
                 val steamArt = fetchSteamAppDetails(steamId)
                 if (steamArt != null) {
-                    if (steamArt.bannerUrl.isNotBlank()) banner = steamArt.bannerUrl
-                    if (steamArt.iconUrl.isNotBlank()) icon = steamArt.iconUrl
+                    if (banner.isBlank()) {
+                        // Pick alternate full-HD screenshot (index 1 or 2) instead of old index 0 thumbnail, or library_hero
+                        banner = steamArt.screenshots.getOrNull(1)
+                            ?: steamArt.screenshots.getOrNull(2)
+                            ?: steamHero
+                    }
+                    if (icon.isBlank()) icon = steamArt.iconUrl.ifBlank { steamHeader }
                     shots.addAll(steamArt.screenshots)
+                } else {
+                    if (banner.isBlank()) banner = steamHero
+                    if (icon.isBlank()) icon = steamHeader
                 }
             }
 
-            // 2. Try Apple App Store exact lookup if App Store ID is present
+            // 2. Apple App Store exact lookup — pick alternate crisp landscape screenshot (index 1 / 2) to replace old banners
             val appleId = extractAppleAppId(game.appStoreUrl)
             if (appleId != null && (icon.isBlank() || banner.isBlank() || shots.isEmpty())) {
                 val itunesArt = fetchItunesLookup(appleId)
@@ -67,7 +84,17 @@ object GameArtworkResolver {
                 }
             }
 
-            // 3. Fallback search by title on iTunes (for mobile/cross-platform)
+            // 3. Cross-check Steam Store by title for fresh widescreen PC/Console cinematic artwork
+            if (banner.isBlank() || icon.isBlank()) {
+                val steamSearch = searchSteam(game.title)
+                if (steamSearch != null) {
+                    if (banner.isBlank()) banner = steamSearch.bannerUrl
+                    if (icon.isBlank()) icon = steamSearch.iconUrl
+                    shots.addAll(steamSearch.screenshots)
+                }
+            }
+
+            // 4. Fallback search by title on iTunes (picks alternate landscape frame)
             if (icon.isBlank() || banner.isBlank()) {
                 val mobilePreferred = GamePlatform.ANDROID in game.platforms || GamePlatform.IOS in game.platforms
                 if (mobilePreferred) {
@@ -80,17 +107,7 @@ object GameArtworkResolver {
                 }
             }
 
-            // 4. Fallback search on Steam Store by title
-            if (banner.isBlank() || icon.isBlank()) {
-                val steamSearch = searchSteam(game.title)
-                if (steamSearch != null) {
-                    if (icon.isBlank()) icon = steamSearch.iconUrl
-                    if (banner.isBlank()) banner = steamSearch.bannerUrl
-                    shots.addAll(steamSearch.screenshots)
-                }
-            }
-
-            // 5. Fallback Wikipedia official image (great for GTA VI & unreleased console titles)
+            // 5. Fallback Wikipedia official artwork (great for unreleased console titles like GTA VI)
             if (banner.isBlank() || icon.isBlank()) {
                 val wikiArt = fetchWikipediaImage(game.title)
                 if (wikiArt != null) {
@@ -99,9 +116,12 @@ object GameArtworkResolver {
                 }
             }
 
+            val finalBanner = banner.ifBlank { game.bannerUrl }.ifBlank { icon }
+            val finalIcon = icon.ifBlank { game.iconUrl }.ifBlank { finalBanner }
+
             GameArtwork(
-                iconUrl = icon.ifBlank { banner },
-                bannerUrl = banner.ifBlank { icon },
+                iconUrl = finalIcon,
+                bannerUrl = finalBanner,
                 screenshots = shots.distinct()
             )
         }
@@ -154,7 +174,13 @@ object GameArtworkResolver {
                     phoneShots.optString(i).takeIf { it.isNotBlank() }?.let { screenshots.add(it) }
                 }
             }
-            val banner = screenshots.firstOrNull { isLikelyLandscape(it) }
+            val landscapeShots = screenshots.filter { isLikelyLandscape(it) }
+            // Deliberately select fresh alternate landscape frame (index 2 or 1 instead of old index 0)
+            val banner = landscapeShots.getOrNull(2)
+                ?: landscapeShots.getOrNull(1)
+                ?: screenshots.getOrNull(2)
+                ?: screenshots.getOrNull(1)
+                ?: landscapeShots.firstOrNull()
                 ?: screenshots.firstOrNull()
                 ?: icon
             GameArtwork(iconUrl = icon, bannerUrl = banner, screenshots = screenshots)
@@ -165,7 +191,6 @@ object GameArtworkResolver {
     }
 
     private fun isLikelyLandscape(url: String): Boolean {
-        // iTunes screenshot URLs often contain dimensions like 2732x2048bb or 552x414bb
         val match = Regex("(\\d+)x(\\d+)").find(url) ?: return false
         val w = match.groupValues[1].toIntOrNull() ?: return false
         val h = match.groupValues[2].toIntOrNull() ?: return false
@@ -181,12 +206,15 @@ object GameArtworkResolver {
             if (items.length() == 0) return null
             val id = items.getJSONObject(0).optInt("id", 0)
             if (id <= 0) return null
+            val hero = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$id/library_hero.jpg"
             val header = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$id/header.jpg"
-            val capsule = "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$id/capsule_231x87.jpg"
             val details = fetchSteamAppDetails(id.toString())
+            val freshBanner = details?.screenshots?.getOrNull(1)
+                ?: details?.screenshots?.getOrNull(2)
+                ?: hero
             GameArtwork(
-                iconUrl = details?.iconUrl?.ifBlank { capsule } ?: header,
-                bannerUrl = details?.bannerUrl?.ifBlank { header } ?: header,
+                iconUrl = details?.iconUrl?.ifBlank { header } ?: header,
+                bannerUrl = freshBanner,
                 screenshots = details?.screenshots.orEmpty()
             )
         } catch (e: Exception) {
@@ -206,14 +234,20 @@ object GameArtworkResolver {
             val shots = mutableListOf<String>()
             val arr = data.optJSONArray("screenshots")
             if (arr != null) {
-                for (i in 0 until minOf(arr.length(), 4)) {
-                    val shot = arr.optJSONObject(i)?.optString("path_thumbnail").orEmpty()
+                for (i in 0 until minOf(arr.length(), 6)) {
+                    // Use full-HD path_full instead of low-res path_thumbnail!
+                    val shotObj = arr.optJSONObject(i)
+                    val shot = shotObj?.optString("path_full").orEmpty()
+                        .ifBlank { shotObj?.optString("path_thumbnail").orEmpty() }
                     if (shot.isNotBlank()) shots.add(shot)
                 }
             }
+            val heroBanner = shots.getOrNull(1)
+                ?: shots.getOrNull(2)
+                ?: "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/$appId/library_hero.jpg"
             GameArtwork(
                 iconUrl = header,
-                bannerUrl = shots.firstOrNull() ?: header,
+                bannerUrl = heroBanner,
                 screenshots = shots
             )
         } catch (e: Exception) {
@@ -245,7 +279,7 @@ object GameArtworkResolver {
                 requestMethod = "GET"
                 connectTimeout = 6_000
                 readTimeout = 6_000
-                setRequestProperty("User-Agent", "GamePulse-Android/1.0")
+                setRequestProperty("User-Agent", "ZAVIO-Android/2.0")
                 setRequestProperty("Accept", "application/json")
             }
             if (conn.responseCode in 200..299) {

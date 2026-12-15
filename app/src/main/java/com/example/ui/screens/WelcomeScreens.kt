@@ -60,6 +60,8 @@ import com.example.data.model.resolvedInstapayUrl
 import com.example.data.model.resolvedStoreSubtitle
 import com.example.data.model.resolvedStoreTitle
 import com.example.data.model.resolvedStoreUrl
+import com.example.data.model.resolvedTiktokUrl
+import com.example.data.model.resolvedTwitterUrl
 import com.example.data.model.resolvedWhatsappNumber
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.AmbientLiquidGlassBackground
@@ -267,6 +269,8 @@ fun DeveloperWelcomeScreen(
         whatsapp: String,
         facebookUrl: String,
         instagramUrl: String,
+        tiktokUrl: String,
+        twitterUrl: String,
         instapayUrl: String
     ) -> Unit
 ) {
@@ -292,6 +296,12 @@ fun DeveloperWelcomeScreen(
     }
     var instagramUrl by remember(developerConfig) {
         mutableStateOf(developerConfig.resolvedInstagramUrl())
+    }
+    var tiktokUrl by remember(developerConfig) {
+        mutableStateOf(developerConfig.resolvedTiktokUrl())
+    }
+    var twitterUrl by remember(developerConfig) {
+        mutableStateOf(developerConfig.resolvedTwitterUrl())
     }
     var instapayUrl by remember(developerConfig) {
         mutableStateOf(developerConfig.resolvedInstapayUrl())
@@ -441,6 +451,24 @@ fun DeveloperWelcomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
+                        value = tiktokUrl,
+                        onValueChange = { tiktokUrl = it },
+                        label = { Text(if (strings.isArabic) "رابط حساب تيك توك (TikTok)" else "TikTok URL") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = twitterUrl,
+                        onValueChange = { twitterUrl = it },
+                        label = { Text(if (strings.isArabic) "رابط حساب إكس / تويتر (X)" else "X (Twitter) URL") },
+                        singleLine = true,
+                        colors = fieldColors,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
                         value = instapayUrl,
                         onValueChange = { instapayUrl = it },
                         label = { Text(strings.devInstapayLabel) },
@@ -469,6 +497,8 @@ fun DeveloperWelcomeScreen(
                         whatsapp,
                         facebookUrl,
                         instagramUrl,
+                        tiktokUrl,
+                        twitterUrl,
                         instapayUrl
                     )
                 },

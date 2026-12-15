@@ -40,14 +40,22 @@ import com.example.util.ImageUtils
 
 @Composable
 fun rememberResolvedArtwork(game: GameDossier): GameArtwork {
-    val cacheKey = remember(game.id, game.title) { "${game.id}_${game.title}".lowercase() }
+    val cacheKey = remember(game.id, game.title) { GameArtworkResolver.cacheKeyFor(game) }
+    val preserveDirectBanner = remember(game.id, game.bannerUrl, game.aiGenerated) {
+        game.bannerUrl.startsWith("data:image", ignoreCase = true) ||
+            game.id.startsWith("online_") ||
+            game.aiGenerated
+    }
     var artwork by remember(cacheKey, game.iconUrl, game.bannerUrl) {
         mutableStateOf(
-            if (game.iconUrl.isNotBlank() && game.bannerUrl.isNotBlank()) {
+            if (preserveDirectBanner && game.iconUrl.isNotBlank() && game.bannerUrl.isNotBlank()) {
                 GameArtwork(iconUrl = game.iconUrl, bannerUrl = game.bannerUrl)
             } else {
                 GameArtworkResolver.getCached(cacheKey)
-                    ?: GameArtwork(iconUrl = game.iconUrl, bannerUrl = game.bannerUrl)
+                    ?: GameArtwork(
+                        iconUrl = game.iconUrl,
+                        bannerUrl = if (preserveDirectBanner) game.bannerUrl else ""
+                    )
             }
         )
     }
@@ -56,7 +64,7 @@ fun rememberResolvedArtwork(game: GameDossier): GameArtwork {
         if (game.iconUrl.isNotBlank() && artwork.iconUrl.isBlank()) {
             artwork = artwork.copy(iconUrl = game.iconUrl)
         }
-        if (game.bannerUrl.isNotBlank() && artwork.bannerUrl.isBlank()) {
+        if (preserveDirectBanner && game.bannerUrl.isNotBlank() && artwork.bannerUrl.isBlank()) {
             artwork = artwork.copy(bannerUrl = game.bannerUrl)
         }
         if (artwork.iconUrl.isBlank() || artwork.bannerUrl.isBlank()) {
@@ -64,7 +72,11 @@ fun rememberResolvedArtwork(game: GameDossier): GameArtwork {
             if (fetched.iconUrl.isNotBlank() || fetched.bannerUrl.isNotBlank()) {
                 artwork = GameArtwork(
                     iconUrl = game.iconUrl.ifBlank { fetched.iconUrl },
-                    bannerUrl = game.bannerUrl.ifBlank { fetched.bannerUrl },
+                    bannerUrl = if (preserveDirectBanner) {
+                        game.bannerUrl.ifBlank { fetched.bannerUrl }
+                    } else {
+                        fetched.bannerUrl.ifBlank { game.bannerUrl }
+                    },
                     screenshots = fetched.screenshots
                 )
             }

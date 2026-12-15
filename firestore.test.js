@@ -3,7 +3,7 @@ const { readFileSync } = require('fs');
 const { describe, it, before, after, beforeEach } = require('node:test');
 
 const PROJECT_ID = 'demo-no-project';
-const DB_ID = 'ai-studio-android-zavio-913724f8-a5e0-4f88-af98-ca13e13ea46a';
+const DB_ID = 'ai-studio-android-zavio-902c0f36-c63a-4da7-bdd8-e10a90c4c875';
 const FIRST_DEV_UID = 'dev_first_primary_uid';
 const SECOND_DEV_UID = 'dev_email_uid';
 const DEV_EMAIL = '34353ygydk@gmail.com';
@@ -45,7 +45,7 @@ function nowTs() {
   return new Date();
 }
 
-function devConfigPayload(uid, originalUid = uid, authorizedUids = [uid], claimEpoch = 2) {
+function devConfigPayload(uid, originalUid = uid, authorizedUids = [uid], claimEpoch = 3) {
   return {
     developerUid: uid,
     originalDeveloperUid: originalUid,
@@ -56,6 +56,8 @@ function devConfigPayload(uid, originalUid = uid, authorizedUids = [uid], claimE
     whatsappNumber: '201063006506',
     facebookUrl: 'https://www.facebook.com/share/p/1U38UkuyTM/',
     instagramUrl: 'https://www.instagram.com/alord_store0',
+    tiktokUrl: 'https://www.tiktok.com/@zavio',
+    twitterUrl: 'https://x.com/zavio',
     instapayUrl: 'https://ipn.eg/S/abdullahmustafasaab/instapay/3rCqDi',
     storeUrl: 'https://www.instagram.com/alord_store0',
     storeTitle: 'Alord Store',
@@ -124,19 +126,53 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
     );
   });
 
-  it('allows one-time first-login claim after update when claimEpoch < 2 then locks out future users', async () => {
+  it('allows one-time first-login claim after update when claimEpoch < 3 then locks out future users', async () => {
     const legacyDevDb = ctx('legacy_uid', 'legacy@example.com', true).firestore(DB_ID);
     const firstPostUpdateDb = ctx(ALICE_UID, 'alice@example.com', true).firestore(DB_ID);
     const secondUserDb = ctx(BOB_UID, 'bob@example.com', true).firestore(DB_ID);
 
-    // Seed pre-update config without claimEpoch == 2
-    await assertSucceeds(legacyDevDb.doc('app_config/developer').set(devConfigPayload('legacy_uid', 'legacy_uid', ['legacy_uid'], 1)));
+    // Seed pre-update config with claimEpoch < 3
+    await assertSucceeds(legacyDevDb.doc('app_config/developer').set(devConfigPayload('legacy_uid', 'legacy_uid', ['legacy_uid'], 2)));
 
-    // First sign-in after update claims developer role and sets claimEpoch = 2
-    await assertSucceeds(firstPostUpdateDb.doc('app_config/developer').set(devConfigPayload(ALICE_UID, ALICE_UID, [ALICE_UID], 2)));
+    // First sign-in after update claims developer role and sets claimEpoch = 3
+    await assertSucceeds(firstPostUpdateDb.doc('app_config/developer').set(devConfigPayload(ALICE_UID, ALICE_UID, [ALICE_UID], 3)));
 
-    // Second user cannot reclaim or overwrite now that claimEpoch == 2
-    await assertFails(secondUserDb.doc('app_config/developer').set(devConfigPayload(BOB_UID, BOB_UID, [BOB_UID], 2)));
+    // Second user cannot reclaim or overwrite now that claimEpoch == 3
+    await assertFails(secondUserDb.doc('app_config/developer').set(devConfigPayload(BOB_UID, BOB_UID, [BOB_UID], 3)));
+  });
+
+  it('allows all app startup list queries for both developer and standard users', async () => {
+    const devDb = ctx(FIRST_DEV_UID, 'primary@example.com', true).firestore(DB_ID);
+    const aliceDb = ctx(ALICE_UID, 'alice@example.com', true).firestore(DB_ID);
+
+    await assertSucceeds(devDb.doc('app_config/developer').set(devConfigPayload(FIRST_DEV_UID)));
+
+    // Startup observers for developer
+    await assertSucceeds(devDb.doc('app_config/developer').get());
+    await assertSucceeds(devDb.doc(`users/${FIRST_DEV_UID}`).get());
+    await assertSucceeds(devDb.collection(`users/${FIRST_DEV_UID}/saved_games`).get());
+    await assertSucceeds(devDb.collection('store_items').get());
+    await assertSucceeds(devDb.collection('catalog_games').get());
+    await assertSucceeds(devDb.collection('community_posts').get());
+    await assertSucceeds(devDb.collection('community_likes').get());
+    await assertSucceeds(devDb.collection('support_threads').where('userId', '==', FIRST_DEV_UID).get());
+    await assertSucceeds(devDb.collection('support_threads').get());
+    await assertSucceeds(devDb.collection('trade_chats').get());
+
+    // Startup observers for regular signed-in user
+    await assertSucceeds(aliceDb.doc('app_config/developer').get());
+    await assertSucceeds(aliceDb.doc(`users/${ALICE_UID}`).get());
+    await assertSucceeds(aliceDb.collection(`users/${ALICE_UID}/saved_games`).get());
+    await assertSucceeds(aliceDb.collection('store_items').get());
+    await assertSucceeds(aliceDb.collection('catalog_games').get());
+    await assertSucceeds(aliceDb.collection('community_posts').get());
+    await assertSucceeds(aliceDb.collection('community_likes').get());
+    await assertSucceeds(aliceDb.collection('support_threads').where('userId', '==', ALICE_UID).get());
+    await assertSucceeds(aliceDb.collection('trade_chats').where('buyerUid', '==', ALICE_UID).get());
+    await assertSucceeds(aliceDb.collection('trade_chats').where('sellerUid', '==', ALICE_UID).get());
+    // Unfiltered list on trade_chats / support_threads MUST still be denied for regular users
+    await assertFails(aliceDb.collection('trade_chats').get());
+    await assertFails(aliceDb.collection('support_threads').get());
   });
 
   it('isolates users/{uid} and allows saving full GameDossier to saved_games with Firestore Timestamps', async () => {
