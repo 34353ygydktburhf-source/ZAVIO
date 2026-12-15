@@ -406,6 +406,24 @@ interface AppStrings {
     val storeNoPackagesForGameTitle: String
     val storePackagePresetLabel: String
     val storeAllGamesSectionTitle: String
+    // Pinning, Ranking, Currency & Profile Showcase
+    val pinPostLabel: String
+    val unpinPostLabel: String
+    val pinnedBadge: String
+    val topDiscussedBadge: String
+    val currencyEgpLabel: String
+    val currencyUsdLabel: String
+    val myProfileTitle: String
+    val bioLabel: String
+    val bioHint: String
+    val currentlyPlayingTitle: String
+    val currentlyPlayingEmpty: String
+    val pickProfilePhotoBtn: String
+    val removePhotoBtn: String
+    val selectPlayingGamesHint: String
+    val savedGamesStatLabel: String
+    val playingGamesStatLabel: String
+    val platformsStatLabel: String
 }
 
 fun stringsFor(language: AppLanguage): AppStrings =
@@ -770,6 +788,23 @@ object ArabicStrings : AppStrings {
     override val storeNoPackagesForGameTitle = "لا توجد باقات مضافة لهذه اللعبة بعد"
     override val storePackagePresetLabel = "القسم أو نوع الباقة"
     override val storeAllGamesSectionTitle = "ألعاب المتجر"
+    override val pinPostLabel = "تثبيت المنشور"
+    override val unpinPostLabel = "إلغاء التثبيت"
+    override val pinnedBadge = "مثبت"
+    override val topDiscussedBadge = "الأكثر تفاعلاً"
+    override val currencyEgpLabel = "ج.م (جنيه)"
+    override val currencyUsdLabel = "$ (دولار)"
+    override val myProfileTitle = "ملفي الشخصي"
+    override val bioLabel = "نبذة عنك"
+    override val bioHint = "اكتب وصفاً قصيراً عنك أو أسلوب لعبك..."
+    override val currentlyPlayingTitle = "ألعابي الحالية والمفضلة"
+    override val currentlyPlayingEmpty = "أضف الألعاب التي تلعبها الآن من تعديل الحساب"
+    override val pickProfilePhotoBtn = "تغيير الصورة"
+    override val removePhotoBtn = "إزالة الصورة"
+    override val selectPlayingGamesHint = "اختر الألعاب التي تلعبها حالياً (حتى 8 ألعاب)"
+    override val savedGamesStatLabel = "المفضلة"
+    override val playingGamesStatLabel = "ألعبها الآن"
+    override val platformsStatLabel = "المنصات"
 }
 
 object EnglishStrings : AppStrings {
@@ -1131,6 +1166,23 @@ object EnglishStrings : AppStrings {
     override val storeNoPackagesForGameTitle = "No packages listed for this game yet"
     override val storePackagePresetLabel = "Package Section / Tier"
     override val storeAllGamesSectionTitle = "Store Games"
+    override val pinPostLabel = "Pin Post"
+    override val unpinPostLabel = "Unpin Post"
+    override val pinnedBadge = "Pinned"
+    override val topDiscussedBadge = "Top Discussed"
+    override val currencyEgpLabel = "EGP (ج.م)"
+    override val currencyUsdLabel = "USD ($)"
+    override val myProfileTitle = "My Profile"
+    override val bioLabel = "Bio / Description"
+    override val bioHint = "Write a short bio about your playstyle or favorite games..."
+    override val currentlyPlayingTitle = "Currently Playing & Favorites"
+    override val currentlyPlayingEmpty = "Add games you play via Edit Profile"
+    override val pickProfilePhotoBtn = "Change Photo"
+    override val removePhotoBtn = "Remove Photo"
+    override val selectPlayingGamesHint = "Pick games you currently play (up to 8)"
+    override val savedGamesStatLabel = "Saved"
+    override val playingGamesStatLabel = "Playing"
+    override val platformsStatLabel = "Platforms"
 }
 
 val LocalAppStrings = compositionLocalOf<AppStrings> { EnglishStrings }

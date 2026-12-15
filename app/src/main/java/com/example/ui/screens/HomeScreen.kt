@@ -266,7 +266,7 @@ fun HomeScreen(
             val topFeedPadding = if (stickyHeaderHeightPx > 0) {
                 with(density) { stickyHeaderHeightPx.toDp() } + 8.dp
             } else {
-                132.dp
+                88.dp
             }
 
             Box(modifier = Modifier.fillMaxSize()) {
@@ -276,6 +276,66 @@ fun HomeScreen(
                     contentPadding = PaddingValues(top = topFeedPadding, bottom = 114.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    item(key = "home_top_section_tabs") {
+                        val sectionTabs = listOf(
+                            TapTapTopSection.DISCOVER to strings.discoverTab,
+                            TapTapTopSection.CHARTS to strings.tabCharts,
+                            TapTapTopSection.ON_DEVICE to strings.filterOnDevice,
+                            TapTapTopSection.IN_DEV to strings.calendarTab,
+                            TapTapTopSection.GAMELIST to strings.gamelistTab
+                        )
+                        LazyRow(
+                            contentPadding = PaddingValues(horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(22.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp, bottom = 4.dp)
+                        ) {
+                            items(sectionTabs, key = { it.first.name }) { (section, label) ->
+                                val isSelected = selectedSection == section
+                                Column(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .clickable {
+                                            selectedSection = section
+                                            activeSearchFilter = null
+                                        }
+                                        .padding(vertical = 2.dp)
+                                        .testTag("home_section_${section.name.lowercase()}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        if (section == TapTapTopSection.ON_DEVICE) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.PhoneAndroid,
+                                                contentDescription = null,
+                                                tint = if (isSelected) EmeraldPulse else palette.textSecondary,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = if (isSelected) palette.textPrimary else palette.textSecondary
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .width(if (isSelected) 34.dp else 0.dp)
+                                            .height(3.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isSelected) EmeraldPulse else Color.Transparent)
+                                    )
+                                }
+                            }
+                        }
+                    }
 
                 val currentFilter = activeSearchFilter
                 if (currentFilter != null) {
@@ -612,7 +672,7 @@ fun HomeScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 6.dp),
+                            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -687,63 +747,6 @@ fun HomeScreen(
                                         tint = if (isDeveloper) SunsetAmber else palette.textPrimary
                                     )
                                 }
-                            }
-                        }
-                    }
-
-                    val sectionTabs = listOf(
-                        TapTapTopSection.DISCOVER to strings.discoverTab,
-                        TapTapTopSection.CHARTS to strings.tabCharts,
-                        TapTapTopSection.ON_DEVICE to strings.filterOnDevice,
-                        TapTapTopSection.IN_DEV to strings.calendarTab,
-                        TapTapTopSection.GAMELIST to strings.gamelistTab
-                    )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(22.dp),
-                        modifier = Modifier.padding(bottom = 6.dp)
-                    ) {
-                        items(sectionTabs, key = { it.first.name }) { (section, label) ->
-                            val isSelected = selectedSection == section
-                            Column(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .clickable {
-                                        selectedSection = section
-                                        activeSearchFilter = null
-                                    }
-                                    .padding(vertical = 2.dp)
-                                    .testTag("home_section_${section.name.lowercase()}"),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    if (section == TapTapTopSection.ON_DEVICE) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.PhoneAndroid,
-                                            contentDescription = null,
-                                            tint = if (isSelected) EmeraldPulse else palette.textSecondary,
-                                            modifier = Modifier.size(15.dp)
-                                        )
-                                    }
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.titleMedium.copy(
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = if (isSelected) palette.textPrimary else palette.textSecondary
-                                    )
-                                }
-                                Spacer(Modifier.height(4.dp))
-                                Box(
-                                    modifier = Modifier
-                                        .width(if (isSelected) 34.dp else 0.dp)
-                                        .height(3.dp)
-                                        .clip(CircleShape)
-                                        .background(if (isSelected) EmeraldPulse else Color.Transparent)
-                                )
                             }
                         }
                     }

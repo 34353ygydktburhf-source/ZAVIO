@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,12 +12,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -40,8 +43,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -67,7 +73,6 @@ import com.example.data.repository.ResolvedGameIcon
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GlassCard
-import com.example.ui.components.GlassPill
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
@@ -104,7 +109,7 @@ fun SocialFeedScreen(
         topic: String,
         body: String,
         imagesBase64: List<String>,
-        onDone: () -> Unit
+        onResult: (Boolean) -> Unit
     ) -> Unit,
     onCreateAdminPost: (
         gameId: String,
@@ -113,7 +118,7 @@ fun SocialFeedScreen(
         topic: String,
         body: String,
         imagesBase64: List<String>,
-        onDone: () -> Unit
+        onResult: (Boolean) -> Unit
     ) -> Unit,
     onCreateAccountListing: (
         rawGameName: String,
@@ -123,13 +128,14 @@ fun SocialFeedScreen(
         whatsapp: String,
         facebook: String,
         otherContact: String,
-        onDone: () -> Unit
+        onResult: (Boolean) -> Unit
     ) -> Unit,
     onResolveGameIcon: (rawGameName: String, onResult: (ResolvedGameIcon) -> Unit) -> Unit,
     onLoadSellerContact: (postId: String) -> Unit,
     onStartTradeChat: (CommunityPost) -> Unit,
     onUpdateListingStatus: (postId: String, newStatus: String) -> Unit,
     onToggleLike: (postId: String, currentlyLiked: Boolean) -> Unit,
+    onTogglePinPost: (postId: String, currentlyPinned: Boolean) -> Unit = { _, _ -> },
     onDeletePost: (postId: String) -> Unit,
     onSelectPostForComments: (String?) -> Unit,
     onAddComment: (postId: String, body: String, onDone: () -> Unit) -> Unit,
@@ -142,16 +148,25 @@ fun SocialFeedScreen(
     var showCreatePlayerSheet by remember { mutableStateOf(false) }
     var showCreateAdminSheet by remember { mutableStateOf(false) }
     var showCreateAccountSheet by remember { mutableStateOf(false) }
-    var activeCommentPost by remember { mutableStateOf<CommunityPost?>(null) }
-    var activeDetailPost by remember { mutableStateOf<CommunityPost?>(null) }
+    var activeCommentPostId by remember { mutableStateOf<String?>(null) }
+    var activeDetailPostId by remember { mutableStateOf<String?>(null) }
     var pendingDeletePostId by remember { mutableStateOf<String?>(null) }
+
+    val listState = rememberLazyListState()
+    LaunchedEffect(activeSection) {
+        listState.scrollToItem(0)
+    }
 
     val posts = (postsState as? DataState.Success)?.data.orEmpty()
     val likes = (likesState as? DataState.Success)?.data.orEmpty()
     val likesByPost = remember(likes) { likes.groupBy { it.postId } }
 
-    val sectionPosts = remember(posts, activeSection) {
-        when (activeSection) {
+    // Engagement + Pinning Ranking Algorithm:
+    // 1. Developer-pinned posts ALWAYS stay pinned at the top.
+    // 2. Remaining posts rank by engagement score (comments weighted 3x + likes weighted 2x),
+    //    then newest timestamp for ties.
+    val sectionPosts = remember(posts, likesByPost, activeSection) {
+        val filtered = when (activeSection) {
             CommunitySectionTab.PLAYER_POST -> posts.filter {
                 it.postSection == "PLAYER_POST" || (it.postSection.isBlank() && it.authorRole != "DEVELOPER")
             }
@@ -162,7 +177,25 @@ fun SocialFeedScreen(
                 it.postSection == "ACCOUNT_LISTING"
             }
         }
+        filtered.sortedWith(
+            compareByDescending<CommunityPost> { it.pinned }
+                .thenByDescending { post ->
+                    val liveLikes = (likesByPost[post.id]?.size ?: 0).toLong().coerceAtLeast(post.likesCount)
+                    (post.commentsCount * 3L) + (liveLikes * 2L)
+                }
+                .thenByDescending { it.createdAt?.seconds ?: 0L }
+        )
     }
+
+    val topDiscussedPostId = remember(sectionPosts, likesByPost) {
+        sectionPosts.firstOrNull { post ->
+            !post.pinned && (
+                post.commentsCount >= 1L ||
+                    ((likesByPost[post.id]?.size ?: 0) >= 2)
+                )
+        }?.id
+    }
+
     val dateFmt = remember { SimpleDateFormat("dd MMM • HH:mm", Locale.getDefault()) }
 
     val density = LocalDensity.current
@@ -170,19 +203,20 @@ fun SocialFeedScreen(
     val topListPadding = if (stickyHeaderHeightPx > 0) {
         with(density) { stickyHeaderHeightPx.toDp() }
     } else {
-        154.dp
+        152.dp
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Zero divider lines — generous 26.dp organic spacing creates clean visual depth between posts
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = topListPadding + 16.dp, bottom = 128.dp),
+            contentPadding = PaddingValues(top = topListPadding + 14.dp, bottom = 128.dp),
             verticalArrangement = Arrangement.spacedBy(26.dp)
         ) {
             when (postsState) {
                 is DataState.Loading -> {
-                    item {
+                    item(key = "community_loading") {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -195,7 +229,7 @@ fun SocialFeedScreen(
                 }
 
                 is DataState.Error -> {
-                    item {
+                    item(key = "community_error") {
                         GlassCard(
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
@@ -212,7 +246,7 @@ fun SocialFeedScreen(
 
                 is DataState.Success -> {
                     if (sectionPosts.isEmpty()) {
-                        item {
+                        item(key = "community_empty_${activeSection.name}") {
                             GlassCard(
                                 modifier = Modifier
                                     .padding(horizontal = 16.dp)
@@ -290,16 +324,18 @@ fun SocialFeedScreen(
                                 isLikedByMe = isLikedByMe,
                                 isOwner = isOwner,
                                 isDeveloper = isDeveloper,
+                                isTopDiscussed = post.id == topDiscussedPostId,
                                 timeText = timeText,
                                 privateContact = sellerContactsByPostId[post.id],
                                 onLoadPrivateContact = { onLoadSellerContact(post.id) },
                                 onToggleLike = { onToggleLike(post.id, isLikedByMe) },
+                                onTogglePin = { onTogglePinPost(post.id, post.pinned) },
                                 onOpenDetail = {
                                     onSelectPostForComments(post.id)
                                     if (isDeveloper || isOwner) {
                                         onLoadSellerContact(post.id)
                                     }
-                                    activeDetailPost = post
+                                    activeDetailPostId = post.id
                                 },
                                 onStartTradeChat = { onStartTradeChat(post) },
                                 onUpdateStatus = { newStatus -> onUpdateListingStatus(post.id, newStatus) },
@@ -327,12 +363,15 @@ fun SocialFeedScreen(
                                 matchedGame = matchedGame,
                                 likeCount = postLikes.size,
                                 isLikedByMe = isLikedByMe,
+                                isDeveloper = isDeveloper,
                                 canDelete = canDelete,
+                                isTopDiscussed = post.id == topDiscussedPostId,
                                 timeText = timeText,
                                 onToggleLike = { onToggleLike(post.id, isLikedByMe) },
+                                onTogglePin = { onTogglePinPost(post.id, post.pinned) },
                                 onOpenComments = {
                                     onSelectPostForComments(post.id)
-                                    activeCommentPost = post
+                                    activeCommentPostId = post.id
                                 },
                                 onDelete = { pendingDeletePostId = post.id },
                                 onOpenGameDetail = onOpenGameDetail
@@ -360,7 +399,9 @@ fun SocialFeedScreen(
                     Text(
                         text = strings.communityTitle,
                         style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.textPrimary
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = strings.tradeChatsSubtitle,
@@ -405,43 +446,53 @@ fun SocialFeedScreen(
                 }
             }
 
-            // 3 Sections: 1) Players (Regular Posts), 2) Admin Posts, 3) Player Accounts
-            Row(
+            // Crisp Segmented 3-Section Tab Bar (zero label truncation in Arabic or English)
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = palette.surfaceElevated.copy(alpha = 0.85f),
+                border = BorderStroke(0.75.dp, palette.borderDim),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
             ) {
-                GlassPill(
-                    text = strings.communitySectionPlayers,
-                    icon = Icons.Rounded.Groups,
-                    accentColor = ElectricCyan,
-                    selected = activeSection == CommunitySectionTab.PLAYER_POST,
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .testTag("community_section_players"),
-                    onClick = { activeSection = CommunitySectionTab.PLAYER_POST }
-                )
-                GlassPill(
-                    text = strings.communitySectionAdmin,
-                    icon = Icons.Rounded.AdminPanelSettings,
-                    accentColor = SunsetAmber,
-                    selected = activeSection == CommunitySectionTab.ADMIN_POST,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("community_section_admin"),
-                    onClick = { activeSection = CommunitySectionTab.ADMIN_POST }
-                )
-                GlassPill(
-                    text = strings.communitySectionAccounts,
-                    icon = Icons.Rounded.Storefront,
-                    accentColor = EmeraldPulse,
-                    selected = activeSection == CommunitySectionTab.ACCOUNT_LISTING,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("community_section_accounts"),
-                    onClick = { activeSection = CommunitySectionTab.ACCOUNT_LISTING }
-                )
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    CommunitySectionSegment(
+                        label = strings.communitySectionPlayers,
+                        icon = Icons.Rounded.Groups,
+                        accentColor = ElectricCyan,
+                        selected = activeSection == CommunitySectionTab.PLAYER_POST,
+                        onClick = { activeSection = CommunitySectionTab.PLAYER_POST },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("community_section_players")
+                    )
+                    CommunitySectionSegment(
+                        label = strings.communitySectionAdmin,
+                        icon = Icons.Rounded.AdminPanelSettings,
+                        accentColor = SunsetAmber,
+                        selected = activeSection == CommunitySectionTab.ADMIN_POST,
+                        onClick = { activeSection = CommunitySectionTab.ADMIN_POST },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("community_section_admin")
+                    )
+                    CommunitySectionSegment(
+                        label = strings.communitySectionAccounts,
+                        icon = Icons.Rounded.Storefront,
+                        accentColor = EmeraldPulse,
+                        selected = activeSection == CommunitySectionTab.ACCOUNT_LISTING,
+                        onClick = { activeSection = CommunitySectionTab.ACCOUNT_LISTING },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("community_section_accounts")
+                    )
+                }
             }
         }
 
@@ -506,15 +557,15 @@ fun SocialFeedScreen(
         )
     }
 
-    val currentPost = activeCommentPost
-    if (currentPost != null) {
+    val currentCommentPost = activeCommentPostId?.let { targetId -> posts.find { it.id == targetId } }
+    if (currentCommentPost != null) {
         val commentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        var commentText by remember { mutableStateOf("") }
+        var commentText by remember(currentCommentPost.id) { mutableStateOf("") }
         val comments = (commentsState as? DataState.Success)?.data.orEmpty()
 
         ModalBottomSheet(
             onDismissRequest = {
-                activeCommentPost = null
+                activeCommentPostId = null
                 onSelectPostForComments(null)
             },
             sheetState = commentSheetState,
@@ -528,11 +579,29 @@ fun SocialFeedScreen(
                     .padding(horizontal = 20.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = strings.commentsTitle,
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = strings.commentsTitle,
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textPrimary
+                    )
+                    if (comments.isNotEmpty()) {
+                        Surface(
+                            shape = CircleShape,
+                            color = ElectricCyan.copy(alpha = 0.16f)
+                        ) {
+                            Text(
+                                text = "${comments.size}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = ElectricCyan,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
 
                 if (commentsState is DataState.Loading) {
                     Box(
@@ -554,7 +623,7 @@ fun SocialFeedScreen(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(220.dp),
+                            .heightIn(min = 120.dp, max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(comments, key = { it.id }) { comment ->
@@ -575,7 +644,7 @@ fun SocialFeedScreen(
                                         Text(
                                             text = comment.authorName,
                                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                            color = ElectricCyan
+                                            color = if (comment.authorRole == "DEVELOPER") SunsetAmber else ElectricCyan
                                         )
                                         if (comment.authorRole == "DEVELOPER") {
                                             Icon(
@@ -625,7 +694,7 @@ fun SocialFeedScreen(
                             .size(48.dp)
                             .clip(CircleShape)
                             .clickable(enabled = commentText.isNotBlank()) {
-                                onAddComment(currentPost.id, commentText) {
+                                onAddComment(currentCommentPost.id, commentText) {
                                     commentText = ""
                                 }
                             }
@@ -644,32 +713,31 @@ fun SocialFeedScreen(
         }
     }
 
-    val selectedDetailTarget = activeDetailPost
-    if (selectedDetailTarget != null) {
-        val livePost = posts.find { it.id == selectedDetailTarget.id } ?: selectedDetailTarget
-        val detailLikes = likesByPost[livePost.id].orEmpty()
+    val liveDetailPost = activeDetailPostId?.let { targetId -> posts.find { it.id == targetId } }
+    if (liveDetailPost != null) {
+        val detailLikes = likesByPost[liveDetailPost.id].orEmpty()
         val isLikedByMe = detailLikes.any { it.userId == currentUserId }
-        val isOwner = livePost.userId == currentUserId
-        val timeText = livePost.createdAt?.toDate()?.let { dateFmt.format(it) }.orEmpty()
+        val isOwner = liveDetailPost.userId == currentUserId
+        val timeText = liveDetailPost.createdAt?.toDate()?.let { dateFmt.format(it) }.orEmpty()
 
         AccountListingDetailSheet(
-            post = livePost,
+            post = liveDetailPost,
             likeCount = detailLikes.size,
             isLikedByMe = isLikedByMe,
             isOwner = isOwner,
             isDeveloper = isDeveloper,
             timeText = timeText,
-            privateContact = sellerContactsByPostId[livePost.id],
+            privateContact = sellerContactsByPostId[liveDetailPost.id],
             commentsState = commentsState,
-            onLoadPrivateContact = { onLoadSellerContact(livePost.id) },
-            onToggleLike = { onToggleLike(livePost.id, isLikedByMe) },
-            onAddComment = { body, onDone -> onAddComment(livePost.id, body, onDone) },
-            onStartTradeChat = { onStartTradeChat(livePost) },
-            onUpdateStatus = { newStatus -> onUpdateListingStatus(livePost.id, newStatus) },
-            onRequestDelete = { pendingDeletePostId = livePost.id },
+            onLoadPrivateContact = { onLoadSellerContact(liveDetailPost.id) },
+            onToggleLike = { onToggleLike(liveDetailPost.id, isLikedByMe) },
+            onAddComment = { body, onDone -> onAddComment(liveDetailPost.id, body, onDone) },
+            onStartTradeChat = { onStartTradeChat(liveDetailPost) },
+            onUpdateStatus = { newStatus -> onUpdateListingStatus(liveDetailPost.id, newStatus) },
+            onRequestDelete = { pendingDeletePostId = liveDetailPost.id },
             onOpenGameDetail = onOpenGameDetail,
             onDismiss = {
-                activeDetailPost = null
+                activeDetailPostId = null
                 onSelectPostForComments(null)
             }
         )
@@ -681,12 +749,63 @@ fun SocialFeedScreen(
             onConfirm = {
                 pendingDeletePostId = null
                 onDeletePost(deleteTargetId)
-                if (activeDetailPost?.id == deleteTargetId) {
-                    activeDetailPost = null
+                if (activeDetailPostId == deleteTargetId) {
+                    activeDetailPostId = null
+                    onSelectPostForComments(null)
+                }
+                if (activeCommentPostId == deleteTargetId) {
+                    activeCommentPostId = null
                     onSelectPostForComments(null)
                 }
             },
             onDismiss = { pendingDeletePostId = null }
         )
+    }
+}
+
+@Composable
+private fun CommunitySectionSegment(
+    label: String,
+    icon: ImageVector,
+    accentColor: Color,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = ZavioTheme.colors
+    val shape = RoundedCornerShape(14.dp)
+    Box(
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(shape)
+            .background(
+                if (selected) accentColor.copy(alpha = if (palette.isDark) 0.18f else 0.14f)
+                else Color.Transparent
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 6.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) accentColor else palette.textSecondary,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
+                ),
+                color = if (selected) palette.textPrimary else palette.textSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false
+            )
+        }
     }
 }

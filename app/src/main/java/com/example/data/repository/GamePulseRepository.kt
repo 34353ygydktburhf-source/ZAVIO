@@ -405,7 +405,10 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         creatorRegion: String,
         favoritePlatforms: List<String>,
         favoriteGenres: List<String>,
-        onboardingCompleted: Boolean
+        onboardingCompleted: Boolean,
+        bio: String? = null,
+        photoBase64: String? = null,
+        currentlyPlayingGameIds: List<String>? = null
     ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val path = "users/$uid"
@@ -428,6 +431,22 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "onboardingCompleted" to onboardingCompleted,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
+            if (bio != null) {
+                payload["bio"] = bio.trim().take(240)
+            }
+            if (photoBase64 != null) {
+                val safePhoto = photoBase64.trim()
+                if (safePhoto.length <= 180_000) {
+                    payload["photoBase64"] = safePhoto
+                }
+            }
+            if (currentlyPlayingGameIds != null) {
+                payload["currentlyPlayingGameIds"] = currentlyPlayingGameIds
+                    .map { it.trim() }
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(12)
+            }
             if (existing == null || !existing.exists() || existing.get("createdAt") == null) {
                 payload["createdAt"] = FieldValue.serverTimestamp()
             }
@@ -1156,6 +1175,9 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "body" to cleanBody,
                 "priceText" to priceText.trim().take(60),
                 "listingStatus" to "AVAILABLE",
+                "pinned" to false,
+                "commentsCount" to 0L,
+                "likesCount" to 0L,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -1216,6 +1238,25 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
             db.collection("community_posts").document(postId).update(
                 mapOf(
                     "listingStatus" to safe,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun togglePinCommunityPost(postId: String, pinned: Boolean): Result<Unit> {
+        val path = "community_posts/$postId"
+        return try {
+            requireUserId()
+            db.collection("community_posts").document(postId).update(
+                mapOf(
+                    "pinned" to pinned,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             ).await()
@@ -1292,6 +1333,14 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                     "createdAt" to FieldValue.serverTimestamp()
                 )
             ).await()
+            runCatching {
+                db.collection("community_posts").document(postId).update(
+                    mapOf(
+                        "commentsCount" to FieldValue.increment(1L),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                ).await()
+            }
             Result.success(Unit)
         } catch (e: CancellationException) {
             throw e

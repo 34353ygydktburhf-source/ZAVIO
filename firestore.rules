@@ -60,6 +60,9 @@ service cloud.firestore {
       return incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'onboardingCompleted', 'updatedAt'])
         && incoming().userId == userId
         && incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 80
+        && (!('bio' in incoming()) || (incoming().bio is string && incoming().bio.size() <= 240))
+        && (!('photoBase64' in incoming()) || (incoming().photoBase64 is string && incoming().photoBase64.size() <= 180000))
+        && (!('currentlyPlayingGameIds' in incoming()) || (incoming().currentlyPlayingGameIds is list && incoming().currentlyPlayingGameIds.size() <= 12))
         && incoming().preferredLanguage in ['ar', 'en']
         && (!('creatorRegion' in incoming()) || incoming().creatorRegion in ['arab', 'global', 'both', 'ALL', 'ARAB', 'GLOBAL'])
         && (!('favoritePlatforms' in incoming()) || (incoming().favoritePlatforms is list && incoming().favoritePlatforms.size() <= 10))
@@ -160,6 +163,9 @@ service cloud.firestore {
           && (incoming().imagesBase64.size() <= 2 || (incoming().imagesBase64[2] is string && incoming().imagesBase64[2].size() <= 180000))
         ))
         && (!('listingStatus' in incoming()) || incoming().listingStatus in ['AVAILABLE', 'IN_ESCROW', 'SOLD'])
+        && (!('pinned' in incoming()) || (incoming().pinned is bool && (incoming().pinned == false || isDeveloperIdentity())))
+        && (!('commentsCount' in incoming()) || (incoming().commentsCount is int && incoming().commentsCount >= 0))
+        && (!('likesCount' in incoming()) || (incoming().likesCount is int && incoming().likesCount >= 0))
         && (!('createdAt' in incoming()) || isTimestampValid(incoming().createdAt))
         && isTimestampValid(incoming().updatedAt);
     }
@@ -328,12 +334,33 @@ service cloud.firestore {
           incoming().postSection != 'ADMIN_POST' ||
           isDeveloperIdentity()
         );
-      allow update: if isSignedIn()
-        && (existing().userId == request.auth.uid || isDeveloperIdentity())
-        && incoming().userId == existing().userId
-        && (!('postSection' in incoming()) || !('postSection' in existing()) || incoming().postSection == existing().postSection)
-        && (!('listingStatus' in incoming()) || incoming().listingStatus in ['AVAILABLE', 'IN_ESCROW', 'SOLD'])
-        && isTimestampValid(incoming().updatedAt);
+      allow update: if isSignedIn() && (
+        (
+          isDeveloperIdentity()
+          && incoming().userId == existing().userId
+          && (!('postSection' in incoming()) || !('postSection' in existing()) || incoming().postSection == existing().postSection)
+          && (!('listingStatus' in incoming()) || incoming().listingStatus in ['AVAILABLE', 'IN_ESCROW', 'SOLD'])
+          && (!('pinned' in incoming()) || incoming().pinned is bool)
+          && isTimestampValid(incoming().updatedAt)
+        ) || (
+          existing().userId == request.auth.uid
+          && incoming().userId == existing().userId
+          && (!('postSection' in incoming()) || !('postSection' in existing()) || incoming().postSection == existing().postSection)
+          && (!('listingStatus' in incoming()) || incoming().listingStatus in ['AVAILABLE', 'IN_ESCROW', 'SOLD'])
+          && (
+            !('pinned' in incoming()) ||
+            (('pinned' in existing()) && incoming().pinned == existing().pinned) ||
+            (!('pinned' in existing()) && incoming().pinned == false)
+          )
+          && isTimestampValid(incoming().updatedAt)
+        ) || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'updatedAt'])
+          && incoming().commentsCount is int
+          && incoming().commentsCount >= 1
+          && (!('commentsCount' in existing()) || incoming().commentsCount == existing().commentsCount + 1)
+          && isTimestampValid(incoming().updatedAt)
+        )
+      );
       allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isDeveloperIdentity());
 
       match /comments/{commentId} {

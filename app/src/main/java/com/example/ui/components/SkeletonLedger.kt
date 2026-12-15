@@ -76,11 +76,11 @@ fun ZavioSkeletonLedgerScreen(
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
 
-    var revealedCount by remember(retryTick) { mutableIntStateOf(0) }
+    var revealedCount by remember(retryTick) { mutableIntStateOf(3) }
     LaunchedEffect(retryTick) {
-        revealedCount = 0
-        for (stage in 1..14) {
-            delay(85L)
+        revealedCount = 3
+        for (stage in 4..14) {
+            delay(65L)
             revealedCount = stage
         }
     }

@@ -94,6 +94,7 @@ import com.example.util.LocalCatalogAndFavoritesStore
 import com.example.util.NetworkObserver
 import com.example.util.ThemePreferences
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -102,6 +103,7 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
@@ -166,24 +168,20 @@ fun GamePulseRootApp() {
     var pendingPlatforms by remember { mutableStateOf(listOf("ANDROID", "PC")) }
     var pendingGenres by remember { mutableStateOf(listOf("Strategy", "Action RPG")) }
 
-    val auth = remember { Firebase.auth }
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val auth = remember(context) {
+        runCatching {
+            if (FirebaseApp.getApps(context).isEmpty()) {
+                FirebaseApp.initializeApp(context)
+            }
+            Firebase.auth
+        }.getOrNull()
+    }
+    val authFlow = remember(auth) { auth?.authStateFlow() ?: flowOf(null) }
+    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = auth?.currentUser)
 
     val hostActivity = remember(context) { context.findActivity() as? ComponentActivity }
     DisposableEffect(hostActivity, isDarkTheme) {
         if (hostActivity != null) {
-            val barStyle = if (isDarkTheme) {
-                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-            } else {
-                SystemBarStyle.light(
-                    android.graphics.Color.TRANSPARENT,
-                    android.graphics.Color.TRANSPARENT
-                )
-            }
-            hostActivity.enableEdgeToEdge(
-                statusBarStyle = barStyle,
-                navigationBarStyle = barStyle
-            )
             WindowCompat.getInsetsController(hostActivity.window, hostActivity.window.decorView).apply {
                 show(WindowInsetsCompat.Type.statusBars())
                 isAppearanceLightStatusBars = !isDarkTheme
@@ -199,22 +197,27 @@ fun GamePulseRootApp() {
     ) {
         val user = currentUser
         if (user == null) {
-            AuthOnboardingScreen(
-                selectedLanguage = pendingLanguage,
-                selectedRegion = pendingRegion,
-                onLanguageChange = { lang ->
-                    pendingLanguage = lang
-                    scope.launch {
-                        ThemePreferences.setAppLanguage(context, lang.code)
-                    }
-                },
-                onRegionChange = { pendingRegion = it },
-                onPlatformsGenresConfirmed = { platforms, genres ->
-                    pendingPlatforms = platforms
-                    pendingGenres = genres
-                },
-                onAuthSuccess = {}
-            )
+            CompositionLocalProvider(
+                LocalAppStrings provides stringsFor(pendingLanguage),
+                LocalAppLanguage provides pendingLanguage
+            ) {
+                AuthOnboardingScreen(
+                    selectedLanguage = pendingLanguage,
+                    selectedRegion = pendingRegion,
+                    onLanguageChange = { lang ->
+                        pendingLanguage = lang
+                        scope.launch {
+                            ThemePreferences.setAppLanguage(context, lang.code)
+                        }
+                    },
+                    onRegionChange = { pendingRegion = it },
+                    onPlatformsGenresConfirmed = { platforms, genres ->
+                        pendingPlatforms = platforms
+                        pendingGenres = genres
+                    },
+                    onAuthSuccess = {}
+                )
+            }
         } else {
             val uid = user.uid
             key(uid) {
@@ -356,7 +359,7 @@ private fun AuthenticatedGamePulseShell(
 
     var bootstrapTimedOut by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        delay(6_500L)
+        delay(2_500L)
         bootstrapTimedOut = true
     }
 
@@ -469,7 +472,7 @@ private fun AuthenticatedGamePulseShell(
                             modifier = Modifier.fillMaxSize()
                         ) {
                             composable(MainNavTab.HOME.route) {
-                                if (!isOnline && !allowOfflineCacheView) {
+                                if (!isOnline && !allowOfflineCacheView && allGames.isEmpty()) {
                                     ZavioSkeletonLedgerScreen(
                                         isOffline = true,
                                         retryTick = skeletonRetryTick,
@@ -518,13 +521,13 @@ private fun AuthenticatedGamePulseShell(
                                     isDeveloper = isDeveloper,
                                     tradeBadgeCount = tradeBadgeCount,
                                     onOpenTradeChatsInbox = { navController.navigate("trade_chats") },
-                                    onCreatePlayerPost = { gameId, gameTitle, title, topic, body, imagesB64, onDone ->
-                                        viewModel.createPlayerPost(gameId, gameTitle, title, topic, body, imagesB64, onDone)
+                                    onCreatePlayerPost = { gameId, gameTitle, title, topic, body, imagesB64, onResult ->
+                                        viewModel.createPlayerPost(gameId, gameTitle, title, topic, body, imagesB64, onResult)
                                     },
-                                    onCreateAdminPost = { gameId, gameTitle, title, topic, body, imagesB64, onDone ->
-                                        viewModel.createAdminPost(gameId, gameTitle, title, topic, body, imagesB64, onDone)
+                                    onCreateAdminPost = { gameId, gameTitle, title, topic, body, imagesB64, onResult ->
+                                        viewModel.createAdminPost(gameId, gameTitle, title, topic, body, imagesB64, onResult)
                                     },
-                                    onCreateAccountListing = { rawGame, price, details, imagesB64, wa, fb, other, onDone ->
+                                    onCreateAccountListing = { rawGame, price, details, imagesB64, wa, fb, other, onResult ->
                                         viewModel.createAccountListing(
                                             rawGameName = rawGame,
                                             priceText = price,
@@ -533,7 +536,7 @@ private fun AuthenticatedGamePulseShell(
                                             whatsappNumber = wa,
                                             facebookUrl = fb,
                                             otherContact = other,
-                                            onCreated = onDone
+                                            onResult = onResult
                                         )
                                     },
                                     onResolveGameIcon = { rawGameName, onResult ->
@@ -552,6 +555,9 @@ private fun AuthenticatedGamePulseShell(
                                     },
                                     onToggleLike = { postId, liked ->
                                         viewModel.toggleCommunityLike(postId, liked)
+                                    },
+                                    onTogglePinPost = { postId, currentlyPinned ->
+                                        viewModel.togglePinCommunityPost(postId, currentlyPinned)
                                     },
                                     onDeletePost = { postId ->
                                         viewModel.deleteCommunityPost(postId)
@@ -928,6 +934,8 @@ private fun AuthenticatedGamePulseShell(
                                     developerConfig = devConfig,
                                     creatorRegion = creatorRegion,
                                     userProfile = userProfile,
+                                    allGames = allGames,
+                                    savedGameIds = savedIds,
                                     isDarkTheme = isDarkTheme,
                                     onThemeChange = onThemeChange,
                                     onLanguageChange = { lang ->
@@ -937,14 +945,20 @@ private fun AuthenticatedGamePulseShell(
                                         }
                                     },
                                     onRegionChange = { viewModel.setCreatorRegion(it) },
-                                    onUpdateAccount = { newName, newRegion, platforms, genres, done ->
+                                    onUpdateAccount = { newName, newRegion, platforms, genres, bio, photoB64, playingIds, done ->
                                         viewModel.updateUserAccountDetails(
                                             displayName = newName,
                                             creatorRegion = newRegion,
                                             favoritePlatforms = platforms,
                                             favoriteGenres = genres,
+                                            bio = bio,
+                                            photoBase64 = photoB64,
+                                            currentlyPlayingGameIds = playingIds,
                                             onDone = done
                                         )
+                                    },
+                                    onOpenGameDetail = { gameId ->
+                                        navController.navigate("game_detail/$gameId")
                                     },
                                     onOpenDeveloperInbox = { navController.navigate("developer_inbox") },
                                     onSignOut = {

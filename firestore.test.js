@@ -502,4 +502,115 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
     await assertSucceeds(aliceDb.collection('catalog_games').get());
     await assertFails(aliceDb.doc('catalog_games/alice_fake').set({ ...payload, userId: ALICE_UID }));
   });
+
+  it('validates UserProfile showcase fields, developer-only post pinning, and atomic commentsCount increments', async () => {
+    const devDb = ctx(FIRST_DEV_UID, DEV_EMAIL, true).firestore(DB_ID);
+    const aliceDb = ctx(ALICE_UID).firestore(DB_ID);
+    const bobDb = ctx(BOB_UID).firestore(DB_ID);
+
+    await assertSucceeds(devDb.doc('app_config/developer').set(devConfigPayload(FIRST_DEV_UID)));
+
+    // 1. UserProfile accepts bio, photoBase64, and currentlyPlayingGameIds
+    await assertSucceeds(
+      aliceDb.doc(`users/${ALICE_UID}`).set({
+        ...userProfilePayload(ALICE_UID),
+        bio: 'Competitive PUBG & Valorant player',
+        photoBase64: '/9j/4AAQSkZJRg==',
+        currentlyPlayingGameIds: ['pubg_mobile', 'valorant']
+      })
+    );
+
+    // Oversized bio (> 240 chars) is rejected
+    await assertFails(
+      aliceDb.doc(`users/${ALICE_UID}`).set({
+        ...userProfilePayload(ALICE_UID),
+        bio: 'a'.repeat(245)
+      })
+    );
+
+    // 2. Regular player cannot create a pre-pinned post
+    await assertFails(
+      aliceDb.doc('community_posts/fake_pin').set({
+        userId: ALICE_UID,
+        postSection: 'PLAYER_POST',
+        authorName: 'Alice',
+        authorRole: 'USER',
+        topic: 'DISCUSSION',
+        gameTitle: 'PUBG Mobile',
+        title: 'Self pinned',
+        body: 'Trying to pin myself',
+        pinned: true,
+        commentsCount: 0,
+        likesCount: 0,
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    // Regular player creates unpinned post
+    await assertSucceeds(
+      aliceDb.doc('community_posts/p_rank').set({
+        userId: ALICE_UID,
+        postSection: 'PLAYER_POST',
+        authorName: 'Alice',
+        authorRole: 'USER',
+        topic: 'DISCUSSION',
+        gameTitle: 'PUBG Mobile',
+        title: 'Best loadout',
+        body: 'M416 + Mini14',
+        pinned: false,
+        commentsCount: 0,
+        likesCount: 0,
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    // Owner Alice cannot pin her own post
+    await assertFails(
+      aliceDb.doc('community_posts/p_rank').update({
+        pinned: true,
+        updatedAt: nowTs()
+      })
+    );
+
+    // Official Developer CAN pin and unpin any post
+    await assertSucceeds(
+      devDb.doc('community_posts/p_rank').update({
+        pinned: true,
+        updatedAt: nowTs()
+      })
+    );
+    await assertSucceeds(
+      devDb.doc('community_posts/p_rank').update({
+        pinned: false,
+        updatedAt: nowTs()
+      })
+    );
+
+    // 3. Another signed-in user (Bob) CAN increment commentsCount by +1
+    await assertSucceeds(
+      bobDb.doc('community_posts/p_rank').update({
+        commentsCount: 1,
+        updatedAt: nowTs()
+      })
+    );
+
+    // Bob CANNOT tamper with body or pinned alongside commentsCount
+    await assertFails(
+      bobDb.doc('community_posts/p_rank').update({
+        commentsCount: 2,
+        body: 'Tampered body',
+        updatedAt: nowTs()
+      })
+    );
+    await assertFails(
+      bobDb.doc('community_posts/p_rank').update({
+        commentsCount: 2,
+        pinned: true,
+        updatedAt: nowTs()
+      })
+    );
+  });
 });
+

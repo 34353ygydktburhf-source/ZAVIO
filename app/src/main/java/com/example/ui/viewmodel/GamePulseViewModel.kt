@@ -631,6 +631,9 @@ class GamePulseViewModel(
         creatorRegion: CreatorRegion,
         favoritePlatforms: List<String>,
         favoriteGenres: List<String>,
+        bio: String? = null,
+        photoBase64: String? = null,
+        currentlyPlayingGameIds: List<String>? = null,
         onDone: () -> Unit = {}
     ) {
         _creatorRegion.value = creatorRegion
@@ -644,7 +647,10 @@ class GamePulseViewModel(
                 creatorRegion = creatorRegion.code,
                 favoritePlatforms = favoritePlatforms,
                 favoriteGenres = favoriteGenres,
-                onboardingCompleted = existingProfile?.onboardingCompleted ?: true
+                onboardingCompleted = existingProfile?.onboardingCompleted ?: true,
+                bio = bio,
+                photoBase64 = photoBase64,
+                currentlyPlayingGameIds = currentlyPlayingGameIds
             )
             if (res.isSuccess) {
                 _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
@@ -1439,10 +1445,13 @@ class GamePulseViewModel(
         topic: String,
         body: String,
         imagesBase64: List<String> = emptyList(),
-        onCreated: () -> Unit
+        onResult: (Boolean) -> Unit
     ) {
         val isDev = isOfficialDeveloper()
-        if (!isDev) return
+        if (!isDev) {
+            onResult(false)
+            return
+        }
         val authorName = (developerConfigState.value as? DataState.Success)?.data?.developerName
             ?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME
         val matched = findCatalogGameByTitle(gameTitle)
@@ -1462,9 +1471,10 @@ class GamePulseViewModel(
                 imagesBase64 = cleanImages
             )
             if (res.isSuccess) {
-                onCreated()
+                onResult(true)
             } else {
                 _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to publish admin post"
+                onResult(false)
             }
         }
     }
@@ -1476,7 +1486,7 @@ class GamePulseViewModel(
         topic: String,
         body: String,
         imagesBase64: List<String> = emptyList(),
-        onCreated: () -> Unit
+        onResult: (Boolean) -> Unit
     ) {
         val isDev = isOfficialDeveloper()
         val authorName = if (isDev) {
@@ -1507,9 +1517,10 @@ class GamePulseViewModel(
                 } else {
                     "Your post is live in the community"
                 }
-                onCreated()
+                onResult(true)
             } else {
                 _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to publish post"
+                onResult(false)
             }
         }
     }
@@ -1522,7 +1533,7 @@ class GamePulseViewModel(
         whatsappNumber: String,
         facebookUrl: String,
         otherContact: String,
-        onCreated: () -> Unit
+        onResult: (Boolean) -> Unit
     ) {
         val isDev = isOfficialDeveloper()
         val authorName = resolvedPlayerDisplayName()
@@ -1552,9 +1563,10 @@ class GamePulseViewModel(
                 } else {
                     "Account listing published with private contact protection"
                 }
-                onCreated()
+                onResult(true)
             } else {
                 _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to publish listing"
+                onResult(false)
             }
         }
     }
@@ -1582,6 +1594,23 @@ class GamePulseViewModel(
             val res = repository.toggleCommunityLike(postId, currentlyLiked)
             if (res.isFailure) {
                 _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to update like"
+            }
+        }
+    }
+
+    fun togglePinCommunityPost(postId: String, currentlyPinned: Boolean) {
+        if (!isOfficialDeveloper()) return
+        val nextPinned = !currentlyPinned
+        viewModelScope.launch {
+            val res = repository.togglePinCommunityPost(postId, nextPinned)
+            if (res.isSuccess) {
+                _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                    if (nextPinned) "تم تثبيت المنشور في الأعلى" else "تم إلغاء تثبيت المنشور"
+                } else {
+                    if (nextPinned) "Post pinned to the top" else "Post unpinned"
+                }
+            } else {
+                _statusMessage.value = res.exceptionOrNull()?.localizedMessage ?: "Failed to update pin status"
             }
         }
     }

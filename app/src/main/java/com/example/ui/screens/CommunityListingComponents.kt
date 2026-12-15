@@ -963,7 +963,7 @@ fun CreateAdminPostSheet(
         topic: String,
         body: String,
         imagesBase64: List<String>,
-        onDone: () -> Unit
+        onResult: (Boolean) -> Unit
     ) -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -1176,9 +1176,9 @@ fun CreateAdminPostSheet(
                     isSubmitting = true
                     val gId = chosenGame?.id.orEmpty()
                     val gTitle = chosenGame?.let { if (strings.isArabic) it.titleAr else it.title }.orEmpty()
-                    onPublish(gId, gTitle, headline, chosenTopic, postBody, selectedImagesBase64.toList()) {
+                    onPublish(gId, gTitle, headline, chosenTopic, postBody, selectedImagesBase64.toList()) { success ->
                         isSubmitting = false
-                        onDismiss()
+                        if (success) onDismiss()
                     }
                 },
                 modifier = Modifier
@@ -1203,7 +1203,7 @@ fun CreateAccountListingSheet(
         whatsapp: String,
         facebook: String,
         otherContact: String,
-        onDone: () -> Unit
+        onResult: (Boolean) -> Unit
     ) -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -1216,6 +1216,7 @@ fun CreateAccountListingSheet(
     var resolvedIcon by remember { mutableStateOf<ResolvedGameIcon?>(null) }
     var isResolvingIcon by remember { mutableStateOf(false) }
     var priceText by remember { mutableStateOf("") }
+    var selectedCurrency by remember { mutableStateOf("EGP") } // "EGP" or "USD"
     var details by remember { mutableStateOf("") }
     var whatsapp by remember { mutableStateOf("") }
     var facebook by remember { mutableStateOf("") }
@@ -1483,25 +1484,85 @@ fun CreateAccountListingSheet(
                 )
             }
 
-            OutlinedTextField(
-                value = priceText,
-                onValueChange = { priceText = it },
-                label = { Text(strings.accountPriceLabel) },
-                placeholder = { Text(strings.accountPriceHint, color = palette.textSecondary) },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = ElectricCyan,
-                    unfocusedBorderColor = palette.glassBorder,
-                    focusedTextColor = palette.textPrimary,
-                    unfocusedTextColor = palette.textPrimary,
-                    focusedContainerColor = palette.surfaceElevated,
-                    unfocusedContainerColor = palette.surfaceElevated
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("listing_price_input")
-            )
+            // Price Input + Currency Selector (EGP / USD)
+            val formattedPricePreview = remember(priceText, selectedCurrency, strings.isArabic) {
+                val clean = priceText.trim()
+                if (clean.isBlank()) "" else when (selectedCurrency) {
+                    "USD" -> if (clean.contains("$") || clean.contains("USD", ignoreCase = true)) clean else "$$clean"
+                    else -> if (clean.contains("ج.م") || clean.contains("جنيه") || clean.contains("EGP", ignoreCase = true)) {
+                        clean
+                    } else {
+                        if (strings.isArabic) "$clean ج.م" else "$clean EGP"
+                    }
+                }
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = priceText,
+                    onValueChange = { priceText = it },
+                    label = { Text(strings.accountPriceLabel) },
+                    placeholder = {
+                        Text(
+                            text = if (selectedCurrency == "USD") "25" else "1500",
+                            color = palette.textSecondary
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = ElectricCyan,
+                        unfocusedBorderColor = palette.glassBorder,
+                        focusedTextColor = palette.textPrimary,
+                        unfocusedTextColor = palette.textPrimary,
+                        focusedContainerColor = palette.surfaceElevated,
+                        unfocusedContainerColor = palette.surfaceElevated
+                    ),
+                    trailingIcon = {
+                        if (formattedPricePreview.isNotBlank()) {
+                            Surface(
+                                shape = CircleShape,
+                                color = ElectricCyan.copy(alpha = 0.16f),
+                                modifier = Modifier.padding(end = 8.dp)
+                            ) {
+                                Text(
+                                    text = formattedPricePreview,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = ElectricCyan,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("listing_price_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    GlassPill(
+                        text = strings.currencyEgpLabel,
+                        accentColor = EmeraldPulse,
+                        selected = selectedCurrency == "EGP",
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("listing_currency_egp"),
+                        onClick = { selectedCurrency = "EGP" }
+                    )
+                    GlassPill(
+                        text = strings.currencyUsdLabel,
+                        accentColor = ElectricCyan,
+                        selected = selectedCurrency == "USD",
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("listing_currency_usd"),
+                        onClick = { selectedCurrency = "USD" }
+                    )
+                }
+            }
 
             OutlinedTextField(
                 value = details,
@@ -1610,17 +1671,18 @@ fun CreateAccountListingSheet(
                 enabled = canSubmit,
                 onClick = {
                     isSubmitting = true
+                    val finalPrice = formattedPricePreview.ifBlank { priceText.trim() }
                     onPublish(
                         gameName,
-                        priceText,
+                        finalPrice,
                         details,
                         selectedImagesBase64.toList(),
                         whatsapp,
                         facebook,
                         otherContact
-                    ) {
+                    ) { success ->
                         isSubmitting = false
-                        onDismiss()
+                        if (success) onDismiss()
                     }
                 },
                 modifier = Modifier

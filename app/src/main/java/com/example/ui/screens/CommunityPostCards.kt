@@ -46,7 +46,9 @@ import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -112,7 +114,8 @@ import kotlinx.coroutines.launch
 fun NotchedEditorialPostFrame(
     authorName: String,
     isDeveloperAuthor: Boolean,
-    timeText: String,
+    isPinned: Boolean = false,
+    isTopDiscussed: Boolean = false,
     modifier: Modifier = Modifier,
     headerTrailing: @Composable RowScope.() -> Unit = {},
     mediaContent: @Composable BoxScope.() -> Unit,
@@ -134,7 +137,7 @@ fun NotchedEditorialPostFrame(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 24.dp)
+                    .padding(top = 34.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -174,7 +177,7 @@ fun NotchedEditorialPostFrame(
                     // Canvas-colored cutout halo ring around avatar
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(50.dp)
                             .clip(CircleShape)
                             .background(palette.background)
                             .padding(3.dp),
@@ -183,20 +186,20 @@ fun NotchedEditorialPostFrame(
                         ListingAuthorAvatar(
                             authorName = authorName,
                             isDeveloperAuthor = isDeveloperAuthor,
-                            size = 40.dp
+                            size = 44.dp
                         )
                     }
 
-                    // Username + badge aligned cleanly in the top header band above the media card
+                    // Username + developer badge + pinned/trending highlight cleanly aligned in the 34.dp header band
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .height(24.dp),
+                            .height(34.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Text(
-                            text = authorName,
+                            text = authorName.ifBlank { "Player" },
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                             color = palette.textPrimary,
                             maxLines = 1,
@@ -208,24 +211,68 @@ fun NotchedEditorialPostFrame(
                                 imageVector = Icons.Rounded.Verified,
                                 contentDescription = strings.accountRoleDeveloper,
                                 tint = SunsetAmber,
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
-                        if (timeText.isNotEmpty()) {
-                            Text(
-                                text = "• $timeText",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                        if (isPinned) {
+                            Surface(
+                                shape = CircleShape,
+                                color = SunsetAmber.copy(alpha = 0.16f),
+                                border = BorderStroke(0.75.dp, SunsetAmber.copy(alpha = 0.45f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PushPin,
+                                        contentDescription = strings.pinnedBadge,
+                                        tint = SunsetAmber,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = strings.pinnedBadge,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = SunsetAmber,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
+                        } else if (isTopDiscussed) {
+                            Surface(
+                                shape = CircleShape,
+                                color = ElectricCyan.copy(alpha = 0.14f),
+                                border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.42f))
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocalFireDepartment,
+                                        contentDescription = strings.topDiscussedBadge,
+                                        tint = ElectricCyan,
+                                        modifier = Modifier.size(11.dp)
+                                    )
+                                    Text(
+                                        text = strings.topDiscussedBadge,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = ElectricCyan,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
-                // Trailing compact actions (e.g., Developer Delete / More) inside the top header band
+                // Trailing compact actions (Developer Pin / Delete / More) inside an unclipped 34.dp header band
                 Row(
-                    modifier = Modifier.height(26.dp),
+                    modifier = Modifier.height(34.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     content = headerTrailing
@@ -237,7 +284,7 @@ fun NotchedEditorialPostFrame(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 4.dp, end = 4.dp, top = 8.dp),
+                .padding(start = 4.dp, end = 4.dp, top = 9.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             belowMediaContent()
@@ -251,9 +298,12 @@ fun EditorialCommunityPostCard(
     matchedGame: GameDossier?,
     likeCount: Int,
     isLikedByMe: Boolean,
+    isDeveloper: Boolean,
     canDelete: Boolean,
+    isTopDiscussed: Boolean = false,
     timeText: String,
     onToggleLike: () -> Unit,
+    onTogglePin: () -> Unit,
     onOpenComments: () -> Unit,
     onDelete: () -> Unit,
     onOpenGameDetail: (String) -> Unit
@@ -278,20 +328,36 @@ fun EditorialCommunityPostCard(
     NotchedEditorialPostFrame(
         authorName = post.authorName,
         isDeveloperAuthor = post.authorRole == "DEVELOPER",
-        timeText = timeText,
+        isPinned = post.pinned,
+        isTopDiscussed = isTopDiscussed,
         modifier = Modifier.testTag(if (isAdminPost) "admin_post_${post.id}" else "player_post_${post.id}"),
         headerTrailing = {
+            if (isDeveloper) {
+                IconButton(
+                    onClick = onTogglePin,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("pin_post_${post.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = if (post.pinned) strings.unpinPostLabel else strings.pinPostLabel,
+                        tint = if (post.pinned) SunsetAmber else palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             if (canDelete) {
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .testTag("delete_post_${post.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = strings.deletePostLabel,
-                        tint = NeonRose.copy(alpha = 0.85f),
+                        tint = NeonRose.copy(alpha = 0.88f),
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -311,14 +377,17 @@ fun EditorialCommunityPostCard(
                             state = pagerState,
                             modifier = Modifier.fillMaxSize()
                         ) { page ->
-                            Image(
-                                bitmap = decodedBitmaps[page],
-                                contentDescription = post.title.ifBlank { post.gameTitle },
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clickable { fullscreenPhotoPage = page }
-                            )
+                            val bmp = decodedBitmaps.getOrNull(page)
+                            if (bmp != null) {
+                                Image(
+                                    bitmap = bmp,
+                                    contentDescription = post.title.ifBlank { post.gameTitle },
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .clickable { fullscreenPhotoPage = page }
+                                )
+                            }
                         }
 
                         if (topicLabel.isNotBlank()) {
@@ -535,9 +604,56 @@ fun EditorialCommunityPostCard(
             }
         },
         belowMediaContent = {
-            val likeLabel = if (strings.isArabic) "$likeCount إعجاب" else "$likeCount likes"
             val hasMediaOrBanner = decodedBitmaps.isNotEmpty() || matchedGame != null
+            val displayGameName = if (post.gameTitle.isNotBlank() && post.gameTitle != "ZAVIO") {
+                post.gameTitle
+            } else {
+                topicLabel.ifBlank { "ZAVIO" }
+            }
+            val commentsLabel = if (strings.isArabic) {
+                if (post.commentsCount > 0) "${post.commentsCount} تعليق" else strings.commentsTitle
+            } else {
+                if (post.commentsCount > 0) "${post.commentsCount} comments" else strings.commentsTitle
+            }
+            val likeLabel = if (strings.isArabic) "$likeCount إعجاب" else "$likeCount likes"
 
+            // Primary Meta Row: Game Name (or Topic) + Publish Date right next to it
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (matchedGame != null) {
+                    GameIconImage(
+                        game = matchedGame,
+                        size = 22.dp,
+                        shape = RoundedCornerShape(6.dp)
+                    )
+                }
+                Text(
+                    text = displayGameName,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = ElectricCyan,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .clickable(enabled = post.gameId.isNotBlank()) {
+                            if (post.gameId.isNotBlank()) onOpenGameDetail(post.gameId)
+                        }
+                )
+                if (timeText.isNotBlank()) {
+                    Text(
+                        text = "• $timeText",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            // Secondary Engagement Row: Likes & Comments count
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -545,7 +661,7 @@ fun EditorialCommunityPostCard(
             ) {
                 Text(
                     text = likeLabel,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                     color = palette.textPrimary
                 )
                 Text(
@@ -554,25 +670,11 @@ fun EditorialCommunityPostCard(
                     color = palette.textSecondary
                 )
                 Text(
-                    text = strings.commentsTitle,
+                    text = commentsLabel,
                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.textSecondary,
+                    color = if (post.commentsCount > 0) ElectricCyan else palette.textSecondary,
                     modifier = Modifier.clickable(onClick = onOpenComments)
                 )
-                if (post.gameTitle.isNotBlank() && post.gameTitle != "ZAVIO") {
-                    Text(
-                        text = "• ${post.gameTitle}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = ElectricCyan,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier
-                            .weight(1f, fill = false)
-                            .clickable(enabled = post.gameId.isNotBlank()) {
-                                if (post.gameId.isNotBlank()) onOpenGameDetail(post.gameId)
-                            }
-                    )
-                }
             }
 
             if (hasMediaOrBanner) {
@@ -625,10 +727,12 @@ fun NotchedAccountListingCard(
     isLikedByMe: Boolean,
     isOwner: Boolean,
     isDeveloper: Boolean,
+    isTopDiscussed: Boolean = false,
     timeText: String,
     privateContact: SellerContactPrivate?,
     onLoadPrivateContact: () -> Unit,
     onToggleLike: () -> Unit,
+    onTogglePin: () -> Unit,
     onOpenDetail: () -> Unit,
     onStartTradeChat: () -> Unit,
     onUpdateStatus: (String) -> Unit,
@@ -664,20 +768,36 @@ fun NotchedAccountListingCard(
     NotchedEditorialPostFrame(
         authorName = post.authorName,
         isDeveloperAuthor = post.authorRole == "DEVELOPER",
-        timeText = timeText,
+        isPinned = post.pinned,
+        isTopDiscussed = isTopDiscussed,
         modifier = Modifier.testTag("account_listing_card_${post.id}"),
         headerTrailing = {
+            if (isDeveloper) {
+                IconButton(
+                    onClick = onTogglePin,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("pin_post_${post.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PushPin,
+                        contentDescription = if (post.pinned) strings.unpinPostLabel else strings.pinPostLabel,
+                        tint = if (post.pinned) SunsetAmber else palette.textSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
             if (isDeveloper || isOwner) {
                 IconButton(
                     onClick = onDelete,
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .testTag("delete_post_${post.id}")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteOutline,
                         contentDescription = strings.deletePostLabel,
-                        tint = NeonRose.copy(alpha = 0.85f),
+                        tint = NeonRose.copy(alpha = 0.88f),
                         modifier = Modifier.size(19.dp)
                     )
                 }
@@ -686,7 +806,7 @@ fun NotchedAccountListingCard(
                 IconButton(
                     onClick = { showOverflowMenu = true },
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(34.dp)
                         .testTag("listing_more_btn_${post.id}")
                 ) {
                     Icon(
@@ -711,6 +831,23 @@ fun NotchedAccountListingCard(
                             onOpenDetail()
                         }
                     )
+                    if (isDeveloper) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = if (post.pinned) strings.unpinPostLabel else strings.pinPostLabel,
+                                    color = palette.textPrimary
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(Icons.Rounded.PushPin, contentDescription = null, tint = SunsetAmber)
+                            },
+                            onClick = {
+                                showOverflowMenu = false
+                                onTogglePin()
+                            }
+                        )
+                    }
                     if (post.gameId.isNotBlank()) {
                         DropdownMenuItem(
                             text = { Text(strings.openGamePageBtn, color = palette.textPrimary) },
@@ -770,14 +907,17 @@ fun NotchedAccountListingCard(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize()
                     ) { page ->
-                        Image(
-                            bitmap = decodedBitmaps[page],
-                            contentDescription = "${post.gameTitle} ${page + 1}",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clickable { fullscreenPhotoPage = page }
-                        )
+                        val bmp = decodedBitmaps.getOrNull(page)
+                        if (bmp != null) {
+                            Image(
+                                bitmap = bmp,
+                                contentDescription = "${post.gameTitle} ${page + 1}",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clickable { fullscreenPhotoPage = page }
+                            )
+                        }
                     }
 
                     // Subtle top scrim & floating Price + Status pills at top-end
@@ -944,7 +1084,7 @@ fun NotchedAccountListingCard(
             }
         },
         belowMediaContent = {
-            // Game Icon + Title + Verified Escrow + Price inline meta line
+            // Game Icon + Game Name + Publish Date + Price (with currency) inline meta row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -958,34 +1098,81 @@ fun NotchedAccountListingCard(
                     size = 24.dp,
                     shape = RoundedCornerShape(7.dp)
                 )
-                Text(
-                    text = post.gameTitle,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Icon(
-                    imageVector = Icons.Rounded.VerifiedUser,
-                    contentDescription = strings.escrowVerifiedTag,
-                    tint = EmeraldPulse,
-                    modifier = Modifier.size(14.dp)
-                )
-                if (post.priceText.isNotBlank()) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
                     Text(
-                        text = "• ${post.priceText}",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = ElectricCyan,
-                        maxLines = 1
+                        text = post.gameTitle,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    Icon(
+                        imageVector = Icons.Rounded.VerifiedUser,
+                        contentDescription = strings.escrowVerifiedTag,
+                        tint = EmeraldPulse,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    if (timeText.isNotBlank()) {
+                        Text(
+                            text = "• $timeText",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
-                if (likeCount > 0) {
-                    Text(
-                        text = "• $likeCount",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary
-                    )
+                if (post.priceText.isNotBlank()) {
+                    Surface(
+                        shape = CircleShape,
+                        color = ElectricCyan.copy(alpha = 0.14f),
+                        border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = post.priceText,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = ElectricCyan,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
+                    }
+                }
+            }
+
+            // Compact Comments / Likes engagement line when active
+            if (post.commentsCount > 0 || likeCount > 0) {
+                Row(
+                    modifier = Modifier.clickable(onClick = onOpenDetail),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (post.commentsCount > 0) {
+                        Text(
+                            text = if (strings.isArabic) "${post.commentsCount} تعليق" else "${post.commentsCount} comments",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = ElectricCyan
+                        )
+                    }
+                    if (post.commentsCount > 0 && likeCount > 0) {
+                        Text(
+                            text = "•",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textSecondary
+                        )
+                    }
+                    if (likeCount > 0) {
+                        Text(
+                            text = if (strings.isArabic) "$likeCount إعجاب" else "$likeCount likes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textSecondary
+                        )
+                    }
                 }
             }
 
@@ -1106,7 +1293,7 @@ fun CreatePlayerPostSheet(
         topic: String,
         body: String,
         imagesBase64: List<String>,
-        onDone: () -> Unit
+        onResult: (Boolean) -> Unit
     ) -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -1340,9 +1527,9 @@ fun CreatePlayerPostSheet(
                     isSubmitting = true
                     val gId = chosenGame?.id.orEmpty()
                     val gTitle = chosenGame?.let { if (strings.isArabic) it.titleAr else it.title }.orEmpty()
-                    onPublish(gId, gTitle, headline, chosenTopic, postBody, selectedImagesBase64.toList()) {
+                    onPublish(gId, gTitle, headline, chosenTopic, postBody, selectedImagesBase64.toList()) { success ->
                         isSubmitting = false
-                        onDismiss()
+                        if (success) onDismiss()
                     }
                 },
                 modifier = Modifier

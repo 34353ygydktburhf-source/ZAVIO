@@ -138,6 +138,9 @@ data class UserProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
     val displayName: String = "",
+    val bio: String = "",
+    val photoBase64: String = "",
+    val currentlyPlayingGameIds: List<String> = emptyList(),
     val preferredLanguage: String = "en",
     val creatorRegion: String = "both",
     val favoritePlatforms: List<String> = emptyList(),
@@ -240,6 +243,9 @@ data class CommunityPost(
     val imageBase64: String = "",
     val imagesBase64: List<String> = emptyList(),
     val listingStatus: String = "AVAILABLE", // AVAILABLE, IN_ESCROW, SOLD
+    val pinned: Boolean = false,
+    val commentsCount: Long = 0L,
+    val likesCount: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
