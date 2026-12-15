@@ -1037,14 +1037,14 @@ fun GameDetailScreen(
             Surface(
                 color = palette.surfaceFrosted,
                 border = BorderStroke(0.75.dp, palette.glassBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
+                modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Spacer(modifier = Modifier.statusBarsPadding())
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
@@ -1091,6 +1091,7 @@ fun GameDetailScreen(
                                 tint = if (isSaved) EmeraldPulse else palette.textPrimary
                             )
                         }
+                    }
                     }
                 }
             }
