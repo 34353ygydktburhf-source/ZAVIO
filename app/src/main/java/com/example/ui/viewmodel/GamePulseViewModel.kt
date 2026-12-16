@@ -1513,6 +1513,73 @@ class GamePulseViewModel(
         }
     }
 
+    fun placeGuidedStoreOrder(
+        items: List<StoreItem>,
+        rechargeMode: com.example.ui.screens.StoreRechargeMode,
+        targetValue: String,
+        paymentMethod: com.example.ui.screens.StorePaymentMethod,
+        extraNote: String,
+        onThreadCreated: (String) -> Unit
+    ) {
+        if (items.isEmpty()) return
+        val firstItem = items.first()
+        val cleanTarget = targetValue.trim()
+        if (rechargeMode == com.example.ui.screens.StoreRechargeMode.PLAYER_ID && cleanTarget.isNotBlank()) {
+            localStore.saveRechargeData(currentUserId, firstItem.gameTitle, cleanTarget)
+        }
+        val devUid = (developerConfigState.value as? DataState.Success)?.data?.developerUid
+        if (devUid.isNullOrBlank()) {
+            _statusMessage.value = if (_language.value == AppLanguage.ARABIC) {
+                "متجر المطور غير مهيأ بعد"
+            } else {
+                "Developer store is not initialized yet."
+            }
+            return
+        }
+        val isAr = _language.value == AppLanguage.ARABIC
+        val totalText = com.example.ui.screens.formatSelectedStoreTotal(items, isAr)
+        val senderName = resolvedPlayerDisplayName()
+        val encodedOrder = com.example.ui.screens.encodeStoreOrderMessage(
+            gameTitle = firstItem.gameTitle,
+            items = items,
+            totalPrice = totalText,
+            rechargeMode = rechargeMode,
+            targetValue = cleanTarget,
+            paymentMethod = paymentMethod,
+            extraNote = extraNote
+        )
+        val subjectText = if (items.size == 1) {
+            "${firstItem.title} • ${paymentMethod.displayName}".take(120)
+        } else {
+            "${firstItem.gameTitle} (${items.size}) • $totalText".take(120)
+        }
+        val previewSummary = if (isAr) {
+            "طلب شحن: ${firstItem.gameTitle} • ${paymentMethod.displayName} • $totalText"
+        } else {
+            "Store Order: ${firstItem.gameTitle} • ${paymentMethod.displayName} • $totalText"
+        }
+        viewModelScope.launch {
+            val res = repository.createSupportThreadWithFirstMessage(
+                developerUid = devUid,
+                userName = senderName,
+                category = "STORE_INQUIRY",
+                subject = subjectText,
+                gameTitle = firstItem.gameTitle.take(120),
+                firstMessage = encodedOrder,
+                lastMessagePreview = previewSummary
+            )
+            res.fold(
+                onSuccess = { threadId ->
+                    _activeThreadId.value = threadId
+                    onThreadCreated(threadId)
+                },
+                onFailure = { err ->
+                    _statusMessage.value = err.localizedMessage ?: "Failed to submit order"
+                }
+            )
+        }
+    }
+
     fun runAiCompatibilityAnalysis(game: GameDossier, specs: DeviceHardwareSpecs) {
         viewModelScope.launch {
             _aiCompatState.value = AiCompatUiState.Analyzing

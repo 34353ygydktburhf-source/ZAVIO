@@ -28,12 +28,27 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/app_config/developer);
     }
 
+    function isAuthorizedSecondaryDeveloperEmail(cfg) {
+      return isSignedIn()
+        && ('email' in request.auth.token)
+        && request.auth.token.email is string
+        && (
+          (('email_verified' in request.auth.token) && request.auth.token.email_verified == true)
+          || (('firebase' in request.auth.token) && ('sign_in_provider' in request.auth.token.firebase) && request.auth.token.firebase.sign_in_provider == 'google.com')
+        )
+        && cfg != null && cfg.data != null
+        && ('authorizedEmails' in cfg.data)
+        && cfg.data.authorizedEmails is list
+        && request.auth.token.email.lower() in cfg.data.authorizedEmails;
+    }
+
     function matchesDeveloperConfig(cfg) {
       return cfg != null && cfg.data != null && (
         (('developerUid' in cfg.data) && cfg.data.developerUid == request.auth.uid) ||
         (('originalDeveloperUid' in cfg.data) && cfg.data.originalDeveloperUid == request.auth.uid) ||
         (('authorizedUids' in cfg.data) && cfg.data.authorizedUids is list &&
-          request.auth.uid in cfg.data.authorizedUids)
+          request.auth.uid in cfg.data.authorizedUids) ||
+        isAuthorizedSecondaryDeveloperEmail(cfg)
       );
     }
 
@@ -95,6 +110,7 @@ service cloud.firestore {
         && incoming().developerUid is string && incoming().developerUid.size() >= 1 && incoming().developerUid.size() <= 128
         && (!('originalDeveloperUid' in incoming()) || (incoming().originalDeveloperUid is string && incoming().originalDeveloperUid.size() >= 1 && incoming().originalDeveloperUid.size() <= 128))
         && (!('authorizedUids' in incoming()) || (incoming().authorizedUids is list && incoming().authorizedUids.size() >= 1 && incoming().authorizedUids.size() <= 20))
+        && (!('authorizedEmails' in incoming()) || (incoming().authorizedEmails is list && incoming().authorizedEmails.size() <= 20))
         && (!('developerEmail' in incoming()) || (incoming().developerEmail is string && incoming().developerEmail.size() <= 160))
         && incoming().developerName is string && incoming().developerName.size() >= 1 && incoming().developerName.size() <= 80
         && incoming().whatsappNumber is string && incoming().whatsappNumber.size() >= 4 && incoming().whatsappNumber.size() <= 60
@@ -115,7 +131,8 @@ service cloud.firestore {
         && (!('storeHiddenGames' in incoming()) || (incoming().storeHiddenGames is list && incoming().storeHiddenGames.size() <= 60))
         && (!('storeFeaturedGames' in incoming()) || (incoming().storeFeaturedGames is list && incoming().storeFeaturedGames.size() <= 30))
         && (!('storeCustomGames' in incoming()) || (incoming().storeCustomGames is list && incoming().storeCustomGames.size() <= 40))
-        && (!('claimEpoch' in incoming()) || (incoming().claimEpoch is int && incoming().claimEpoch >= 1 && incoming().claimEpoch <= 10))
+        && (!('storeGameDiscounts' in incoming()) || (incoming().storeGameDiscounts is list && incoming().storeGameDiscounts.size() <= 50))
+        && (!('claimEpoch' in incoming()) || (incoming().claimEpoch is int && incoming().claimEpoch >= 1 && incoming().claimEpoch <= 100))
         && isTimestampValid(incoming().updatedAt);
     }
 
@@ -127,6 +144,7 @@ service cloud.firestore {
         && (!('gameIconUrl' in incoming()) || (incoming().gameIconUrl is string && incoming().gameIconUrl.size() <= 250000))
         && incoming().category is string && incoming().category.size() >= 1 && incoming().category.size() <= 60
         && incoming().priceText is string && incoming().priceText.size() >= 1 && incoming().priceText.size() <= 60
+        && (!('discountPercent' in incoming()) || (incoming().discountPercent is int && incoming().discountPercent >= 0 && incoming().discountPercent <= 95))
         && (!('description' in incoming()) || (incoming().description is string && incoming().description.size() <= 1000))
         && (!('accountProvider' in incoming()) || (incoming().accountProvider is string && incoming().accountProvider.size() <= 60))
         && incoming().inStock is bool
@@ -287,12 +305,8 @@ service cloud.firestore {
         && (!('authorizedUids' in incoming()) || request.auth.uid in incoming().authorizedUids);
       allow update: if isValidDeveloperConfigShape() && (
         (
-          // One-time claim for the very first sign-in after this update if claimEpoch < 5.
-          isSignedIn()
-          && (!('claimEpoch' in existing()) || existing().claimEpoch < 5)
-          && ('claimEpoch' in incoming()) && incoming().claimEpoch == 5
-          && incoming().developerUid == request.auth.uid
-          && (!('originalDeveloperUid' in incoming()) || incoming().originalDeveloperUid == request.auth.uid)
+          // Verified primary Abdullah Mustafa email always retains & can restore primary ownership.
+          isVerifiedDeveloperEmail()
           && (!('authorizedUids' in incoming()) || request.auth.uid in incoming().authorizedUids)
         ) || (
           isDeveloperIdentity()
@@ -304,6 +318,12 @@ service cloud.firestore {
             !('originalDeveloperUid' in existing()) ||
             !('authorizedUids' in incoming()) ||
             existing().originalDeveloperUid in incoming().authorizedUids
+          )
+          && (
+            (('originalDeveloperUid' in existing()) && existing().originalDeveloperUid == request.auth.uid)
+            || !('authorizedEmails' in incoming())
+            || (!('authorizedEmails' in existing()) && incoming().authorizedEmails.size() == 0)
+            || (('authorizedEmails' in existing()) && incoming().authorizedEmails == existing().authorizedEmails)
           )
         )
       );

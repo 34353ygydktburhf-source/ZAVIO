@@ -18,7 +18,7 @@ object DeveloperDefaults {
     const val TIKTOK_URL = "https://www.tiktok.com/"
     const val TWITTER_URL = "https://x.com/"
     const val INSTAPAY_URL = "https://ipn.eg/S/abdullahmustafasaab/instapay/3rCqDi"
-    const val CURRENT_CLAIM_EPOCH = 5L
+    const val CURRENT_CLAIM_EPOCH = 6L
 
     val VERIFIED_DEVELOPER_EMAILS = setOf(
         "34353ygydk@gmail.com",
@@ -29,13 +29,15 @@ object DeveloperDefaults {
 fun isAuthorizedDeveloperEmail(
     email: String?,
     isEmailVerified: Boolean,
-    configDeveloperEmail: String? = null
+    configDeveloperEmail: String? = null,
+    authorizedEmails: List<String> = emptyList()
 ): Boolean {
     val normalized = email?.trim()?.lowercase().orEmpty()
     if (normalized.isEmpty()) return false
     if (isEmailVerified && normalized in DeveloperDefaults.VERIFIED_DEVELOPER_EMAILS) return true
     val configured = configDeveloperEmail?.trim()?.lowercase().orEmpty()
-    return isEmailVerified && configured.isNotEmpty() && normalized == configured
+    if (isEmailVerified && configured.isNotEmpty() && normalized == configured) return true
+    return isEmailVerified && authorizedEmails.any { it.trim().lowercase() == normalized }
 }
 
 fun DeveloperConfig?.resolvedDeveloperName(isArabic: Boolean = false): String {
@@ -107,11 +109,19 @@ data class StoreCustomGameSpec(
 
 @Keep
 @IgnoreExtraProperties
+data class StoreGameDiscountSpec(
+    val gameTitle: String = "",
+    val discountPercent: Long = 0L
+)
+
+@Keep
+@IgnoreExtraProperties
 data class DeveloperConfig(
     @DocumentId val id: String = "",
     val developerUid: String = "",
     val originalDeveloperUid: String = "",
     val authorizedUids: List<String> = emptyList(),
+    val authorizedEmails: List<String> = emptyList(),
     val developerEmail: String = "",
     val developerName: String = "",
     val storeTitle: String = "",
@@ -132,6 +142,7 @@ data class DeveloperConfig(
     val storeHiddenGames: List<String> = emptyList(),
     val storeFeaturedGames: List<String> = emptyList(),
     val storeCustomGames: List<StoreCustomGameSpec> = emptyList(),
+    val storeGameDiscounts: List<StoreGameDiscountSpec> = emptyList(),
     val claimEpoch: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -140,6 +151,39 @@ data class DeveloperConfig(
 fun DeveloperConfig?.isDeveloperUid(uid: String?): Boolean {
     if (this == null || uid.isNullOrBlank()) return false
     return developerUid == uid || originalDeveloperUid == uid || uid in authorizedUids
+}
+
+fun DeveloperConfig?.isPrimaryDeveloper(
+    uid: String?,
+    email: String? = null,
+    isEmailVerified: Boolean = false
+): Boolean {
+    val normalized = email?.trim()?.lowercase().orEmpty()
+    if (isEmailVerified && normalized in DeveloperDefaults.VERIFIED_DEVELOPER_EMAILS) return true
+    if (this == null || uid.isNullOrBlank()) return false
+    val primaryUid = originalDeveloperUid.ifBlank { developerUid }
+    return primaryUid == uid
+}
+
+fun DeveloperConfig?.discountPercentForGame(
+    gameTitle: String,
+    matchedGame: GameDossier? = null
+): Int {
+    val clean = gameTitle.trim()
+    if (clean.isEmpty() || this == null) return 0
+    val hit = storeGameDiscounts.firstOrNull { spec ->
+        val target = spec.gameTitle.trim()
+        target.isNotEmpty() && (
+            target.equals(clean, ignoreCase = true) ||
+                target.contains(clean, ignoreCase = true) ||
+                clean.contains(target, ignoreCase = true) ||
+                (matchedGame != null && (
+                    target.equals(matchedGame.title, ignoreCase = true) ||
+                        target.equals(matchedGame.titleAr, ignoreCase = true)
+                    ))
+            )
+    }
+    return (hit?.discountPercent ?: 0L).toInt().coerceIn(0, 95)
 }
 
 @Keep
@@ -152,12 +196,18 @@ data class StoreItem(
     val gameIconUrl: String = "",
     val category: String = "TOP_UP", // TOP_UP, MEMBERSHIP, CLUB, GAME_ACCOUNT, GIFT_CARD, SERVICE, or custom section id
     val priceText: String = "",
+    val discountPercent: Long = 0L, // Optional per-package discount percentage (0..95)
     val description: String = "",
     val accountProvider: String = "", // Optional label e.g. Google / Facebook / Riot
     val inStock: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+fun StoreItem.effectiveDiscountPercent(gameDiscountPercent: Int = 0): Int {
+    val pkg = discountPercent.toInt().coerceIn(0, 95)
+    return if (pkg > 0) pkg else gameDiscountPercent.coerceIn(0, 95)
+}
 
 @Keep
 @IgnoreExtraProperties

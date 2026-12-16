@@ -495,25 +495,25 @@ fun FloatingGlassNavBar(
         backdropLayer != null &&
         hasRecordedBackdrop
 
-    // Frosted translucent glass fill (allows live hardware-blurred backdrop to tint the glass softly)
+    // Crystal-clear frosted liquid glass fill so underlying scrolled content visibly refracts & blends through
     val glassFillColor = if (palette.isDark) {
-        if (hasHardwareBlur) Color(0x9E101426) else Color(0xDC111626)
+        if (hasHardwareBlur) Color(0x220E1324) else Color(0x48101426)
     } else {
-        if (hasHardwareBlur) Color(0xBDF2F5FF) else Color(0xECF5F8FF)
+        if (hasHardwareBlur) Color(0x32FFFFFF) else Color(0x5CF4F7FF)
     }
     val glassSheenBrush = remember(palette.isDark) {
         Brush.verticalGradient(
             if (palette.isDark) {
                 listOf(
-                    Color.White.copy(alpha = 0.12f),
-                    CyberViolet.copy(alpha = 0.08f),
-                    Color(0xFF3B82F6).copy(alpha = 0.07f)
+                    Color.White.copy(alpha = 0.11f),
+                    Color.Transparent,
+                    Color(0xFF4F7CFF).copy(alpha = 0.05f)
                 )
             } else {
                 listOf(
-                    Color.White.copy(alpha = 0.56f),
-                    CyberViolet.copy(alpha = 0.05f),
-                    Color(0xFF3B82F6).copy(alpha = 0.05f)
+                    Color.White.copy(alpha = 0.36f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color(0xFF4F7CFF).copy(alpha = 0.06f)
                 )
             }
         )
@@ -579,7 +579,7 @@ fun FloatingGlassNavBar(
                     modifier = Modifier
                         .matchParentSize()
                         .clip(pillShape)
-                        .blur(radius = 28.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                        .blur(radius = 10.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
                 ) {
                     backdropTickProvider()
                     val dx = capsulePosInRoot.x - backdropOriginInRoot.x
@@ -649,7 +649,7 @@ fun FloatingGlassNavBar(
                     tabs.forEach { tab ->
                         val selected = currentRoute == tab.route
                         val tint by animateColorAsState(
-                            targetValue = if (selected) Color.White else palette.textSecondary,
+                            targetValue = if (selected) Color.White else palette.textPrimary.copy(alpha = 0.86f),
                             animationSpec = spring(stiffness = 440f),
                             label = "tab_tint"
                         )
@@ -713,7 +713,7 @@ fun FloatingGlassNavBar(
                     // Merged Store Tab Slot inside the compact glass pill (glides in smoothly on scroll)
                     if (mergedStoreSlotWidth > 1.dp) {
                         val mergedTint by animateColorAsState(
-                            targetValue = if (isStoreSelected) Color.White else palette.textSecondary,
+                            targetValue = if (isStoreSelected) Color.White else palette.textPrimary.copy(alpha = 0.86f),
                             animationSpec = spring(stiffness = 440f),
                             label = "merged_store_tint"
                         )
@@ -813,7 +813,7 @@ fun FloatingGlassNavBar(
                         modifier = Modifier
                             .matchParentSize()
                             .clip(CircleShape)
-                            .blur(radius = 28.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                            .blur(radius = 10.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
                     ) {
                         backdropTickProvider()
                         val dx = storePosInRoot.x - backdropOriginInRoot.x

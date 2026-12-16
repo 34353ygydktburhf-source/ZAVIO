@@ -39,9 +39,11 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -49,6 +51,7 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
@@ -343,8 +346,16 @@ fun SupportTicketsScreen(
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
+                                        val parsedPreview = remember(thread.lastMessage) {
+                                            parseStoreOrderMessage(thread.lastMessage)
+                                        }
+                                        val displayPreview = if (parsedPreview != null) {
+                                            "${parsedPreview.gameTitle} • ${parsedPreview.paymentMethod} • ${parsedPreview.totalPrice}"
+                                        } else {
+                                            thread.lastMessage
+                                        }
                                         Text(
-                                            text = thread.lastMessage,
+                                            text = displayPreview,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = palette.textSecondary,
                                             maxLines = 1,
@@ -1593,13 +1604,241 @@ private fun RichSupportMessageBubble(
                     }
 
                     else -> {
+                        val parsedOrder = remember(msg.body) { parseStoreOrderMessage(msg.body) }
+                        if (parsedOrder != null) {
+                            StoreOrderChatCard(
+                                order = parsedOrder,
+                                allGames = allGames,
+                                isMine = isMine,
+                                onCopyTarget = { text ->
+                                    clipboard.setText(AnnotatedString(text))
+                                }
+                            )
+                        } else {
+                            Text(
+                                text = msg.body,
+                                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                                color = if (isMine) Color.White else palette.textPrimary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoreOrderChatCard(
+    order: ParsedStoreOrderPayload,
+    allGames: List<GameDossier>,
+    @Suppress("UNUSED_PARAMETER") isMine: Boolean,
+    onCopyTarget: (String) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val palette = ZavioTheme.colors
+    val isAr = strings.isArabic
+    val matchedGame = remember(order.gameTitle, allGames) {
+        matchGameForStoreItem(order.gameTitle, allGames)
+    }
+    val paymentEnum = remember(order.paymentMethod) {
+        StorePaymentMethod.fromNameOrId(order.paymentMethod)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = palette.surfaceElevated,
+        border = BorderStroke(1.dp, CyberViolet.copy(alpha = 0.5f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("store_order_chat_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // Card Header Badge + Game
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                if (matchedGame != null) {
+                    GameIconImage(
+                        game = matchedGame,
+                        size = 42.dp,
+                        shape = RoundedCornerShape(11.dp)
+                    )
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(11.dp),
+                        color = CyberViolet.copy(alpha = 0.18f),
+                        modifier = Modifier.size(42.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.ShoppingBag,
+                                contentDescription = null,
+                                tint = CyberViolet,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isAr) "طلب شحن متجر موثق" else "Verified Store Order",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = CyberViolet
+                    )
+                    Text(
+                        text = order.gameTitle,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (order.totalPrice.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = EmeraldPulse.copy(alpha = 0.18f),
+                        border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.5f))
+                    ) {
                         Text(
-                            text = msg.body,
-                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
-                            color = if (isMine) Color.White else palette.textPrimary
+                            text = order.totalPrice,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = EmeraldPulse,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                         )
                     }
                 }
+            }
+
+            // Itemized Packages
+            if (order.packages.isNotEmpty()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.surfaceCard,
+                    border = BorderStroke(0.5.dp, palette.borderDim),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (isAr) "الحزم المطلوبة" else "Selected Packages",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textSecondary
+                        )
+                        order.packages.forEach { pkg ->
+                            Text(
+                                text = "• $pkg",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.textPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Recharge Target Box (Player ID or Account) with Copy Action
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = palette.surfaceCard,
+                border = BorderStroke(0.5.dp, ElectricCyan.copy(alpha = 0.35f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (order.rechargeMode == StoreRechargeMode.PLAYER_ID) {
+                            Icons.Rounded.Badge
+                        } else {
+                            Icons.Rounded.AccountCircle
+                        },
+                        contentDescription = null,
+                        tint = ElectricCyan,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (order.rechargeMode == StoreRechargeMode.PLAYER_ID) {
+                                if (isAr) "معرّف اللاعب (Player ID)" else "Player ID"
+                            } else {
+                                if (isAr) "الشحن عبر الحساب" else "Charge via Account"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.textSecondary
+                        )
+                        Text(
+                            text = order.targetValue.ifBlank { "—" },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = EmeraldPulse
+                        )
+                    }
+                    if (order.targetValue.isNotBlank()) {
+                        IconButton(
+                            onClick = { onCopyTarget(order.targetValue) },
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(17.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Payment Method Pill with Branded Badge
+            if (order.paymentMethod.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = palette.surfaceCard,
+                    border = BorderStroke(0.5.dp, palette.borderDim),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (paymentEnum != null) {
+                            PaymentBrandBadge(method = paymentEnum)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isAr) "طريقة الدفع المختارة" else "Payment Method",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.textSecondary
+                            )
+                            Text(
+                                text = order.paymentMethod,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.textPrimary
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (order.note.isNotBlank()) {
+                Text(
+                    text = "${if (isAr) "ملاحظة: " else "Note: "}${order.note}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.textSecondary
+                )
             }
         }
     }

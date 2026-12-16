@@ -45,7 +45,7 @@ function nowTs() {
   return new Date();
 }
 
-function devConfigPayload(uid, originalUid = uid, authorizedUids = [uid], claimEpoch = 5) {
+function devConfigPayload(uid, originalUid = uid, authorizedUids = [uid], claimEpoch = 6) {
   return {
     developerUid: uid,
     originalDeveloperUid: originalUid,
@@ -126,19 +126,64 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
     );
   });
 
-  it('allows one-time first-login claim after update when claimEpoch < 5 then locks out future users', async () => {
-    const legacyDevDb = ctx('legacy_uid', 'legacy@example.com', true).firestore(DB_ID);
-    const firstPostUpdateDb = ctx(ALICE_UID, 'alice@example.com', true).firestore(DB_ID);
-    const secondUserDb = ctx(BOB_UID, 'bob@example.com', true).firestore(DB_ID);
+  it('keeps primary developer permanently locked across updates and supports delegated authorizedEmails only when primary adds them', async () => {
+    const primaryDevDb = ctx(FIRST_DEV_UID, DEV_EMAIL, true).firestore(DB_ID);
+    const aliceDb = ctx(ALICE_UID, 'alice@example.com', true).firestore(DB_ID);
+    const bobDb = ctx(BOB_UID, 'bob@example.com', true).firestore(DB_ID);
 
-    // Seed pre-update config with claimEpoch < 5
-    await assertSucceeds(legacyDevDb.doc('app_config/developer').set(devConfigPayload('legacy_uid', 'legacy_uid', ['legacy_uid'], 4)));
+    // 1. Primary account (Abdullah Mustafa) holds originalDeveloperUid
+    await assertSucceeds(primaryDevDb.doc('app_config/developer').set(devConfigPayload(FIRST_DEV_UID, FIRST_DEV_UID, [FIRST_DEV_UID], 5)));
 
-    // First sign-in after update claims developer role and sets claimEpoch = 5
-    await assertSucceeds(firstPostUpdateDb.doc('app_config/developer').set(devConfigPayload(ALICE_UID, ALICE_UID, [ALICE_UID], 5)));
+    // 2. Random user Alice CANNOT take over developer ownership on any update
+    await assertFails(aliceDb.doc('app_config/developer').set(devConfigPayload(ALICE_UID, ALICE_UID, [ALICE_UID], 6)));
 
-    // Second user cannot reclaim or overwrite now that claimEpoch == 5
-    await assertFails(secondUserDb.doc('app_config/developer').set(devConfigPayload(BOB_UID, BOB_UID, [BOB_UID], 5)));
+    // 3. Primary developer explicitly delegates developer access to Alice via authorizedEmails
+    await assertSucceeds(
+      primaryDevDb.doc('app_config/developer').set(
+        {
+          ...devConfigPayload(FIRST_DEV_UID, FIRST_DEV_UID, [FIRST_DEV_UID], 6),
+          authorizedEmails: ['alice@example.com']
+        },
+        { merge: true }
+      )
+    );
+
+    // 4. Delegated co-developer Alice CAN manage store items and co-register UID while preserving originalDeveloperUid
+    await assertSucceeds(
+      aliceDb.doc('store_items/co_dev_item').set({
+        developerUid: ALICE_UID,
+        title: '120 UC',
+        gameTitle: 'PUBG Mobile',
+        category: 'TOP_UP',
+        priceText: '100 EGP',
+        inStock: true,
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+    await assertSucceeds(
+      aliceDb.doc('app_config/developer').set(
+        {
+          ...devConfigPayload(FIRST_DEV_UID, FIRST_DEV_UID, [FIRST_DEV_UID, ALICE_UID], 6),
+          authorizedEmails: ['alice@example.com']
+        },
+        { merge: true }
+      )
+    );
+
+    // 5. Co-developer Alice CANNOT tamper with authorizedEmails or strip primary developer
+    await assertFails(
+      aliceDb.doc('app_config/developer').set(
+        {
+          ...devConfigPayload(ALICE_UID, ALICE_UID, [ALICE_UID], 6),
+          authorizedEmails: ['alice@example.com', 'bob@example.com']
+        },
+        { merge: true }
+      )
+    );
+
+    // 6. Uninvited Bob still has zero developer access
+    await assertFails(bobDb.doc('app_config/developer').set(devConfigPayload(BOB_UID, BOB_UID, [BOB_UID], 6)));
   });
 
   it('allows all app startup list queries for both developer and standard users', async () => {
@@ -728,6 +773,64 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
       )
     );
   });
+
+  it('validates package-level discountPercent (0..95) and game-wide storeGameDiscounts', async () => {
+    const devDb = ctx(FIRST_DEV_UID, 'primary@example.com', true).firestore(DB_ID);
+    const aliceDb = ctx(ALICE_UID, 'alice@example.com', true).firestore(DB_ID);
+
+    await assertSucceeds(devDb.doc('app_config/developer').set(devConfigPayload(FIRST_DEV_UID)));
+
+    // Game-wide discounts saved on developer config
+    await assertSucceeds(
+      devDb.doc('app_config/developer').set(
+        {
+          ...devConfigPayload(FIRST_DEV_UID),
+          storeGameDiscounts: [{ gameTitle: 'PUBG Mobile', discountPercent: 15 }],
+          updatedAt: nowTs()
+        },
+        { merge: true }
+      )
+    );
+
+    // Non-developer cannot change game-wide discounts
+    await assertFails(
+      aliceDb.doc('app_config/developer').set(
+        {
+          ...devConfigPayload(FIRST_DEV_UID),
+          storeGameDiscounts: [{ gameTitle: 'PUBG Mobile', discountPercent: 50 }],
+          updatedAt: nowTs()
+        },
+        { merge: true }
+      )
+    );
+
+    // Package discount 0..95 succeeds; >95 fails
+    await assertSucceeds(
+      devDb.doc('store_items/discounted_uc').set({
+        developerUid: FIRST_DEV_UID,
+        title: '60 UC',
+        gameTitle: 'PUBG Mobile',
+        category: 'TOP_UP',
+        priceText: '50 EGP',
+        discountPercent: 10,
+        inStock: true,
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+
+    await assertFails(
+      devDb.doc('store_items/invalid_discount_uc').set({
+        developerUid: FIRST_DEV_UID,
+        title: '60 UC',
+        gameTitle: 'PUBG Mobile',
+        category: 'TOP_UP',
+        priceText: '50 EGP',
+        discountPercent: 99,
+        inStock: true,
+        createdAt: nowTs(),
+        updatedAt: nowTs()
+      })
+    );
+  });
 });
-
-

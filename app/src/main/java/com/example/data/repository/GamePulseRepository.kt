@@ -15,6 +15,7 @@ import com.example.data.model.SavedGame
 import com.example.data.model.SellerContactPrivate
 import com.example.data.model.StoreCategorySpec
 import com.example.data.model.StoreCustomGameSpec
+import com.example.data.model.StoreGameDiscountSpec
 import com.example.data.model.StoreItem
 import com.example.data.model.SupportMessage
 import com.example.data.model.SupportThread
@@ -114,86 +115,53 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
             val docRef = db.collection("app_config").document("developer")
             val existing = docRef.get().await()
             if (existing.exists()) {
-                val claimEpoch = existing.getLong("claimEpoch") ?: 0L
                 val devUid = existing.getString("developerUid").orEmpty()
                 val originalUid = existing.getString("originalDeveloperUid").orEmpty().ifBlank { devUid }
                 val rawAuthUids = (existing.get("authorizedUids") as? List<*>)
                     ?.mapNotNull { it as? String }
                     .orEmpty()
-                val mergedUids = (listOf(originalUid, devUid) + rawAuthUids)
-                    .filter { it.isNotBlank() }
-                    .distinct()
-                    .take(5)
+                val rawAuthEmails = (existing.get("authorizedEmails") as? List<*>)
+                    ?.mapNotNull { (it as? String)?.trim()?.lowercase() }
+                    ?.filter { it.isNotBlank() }
+                    .orEmpty()
                 val devEmail = existing.getString("developerEmail").orEmpty()
-                val isAlreadyRecognizedUid = uid == devUid || uid == originalUid || uid in mergedUids
+                val isPrimaryVerifiedEmail = isEmailVerified &&
+                    normalizedEmail in DeveloperDefaults.VERIFIED_DEVELOPER_EMAILS
                 val isAuthorizedEmail = isAuthorizedDeveloperEmail(
                     email = normalizedEmail,
                     isEmailVerified = isEmailVerified,
-                    configDeveloperEmail = devEmail
+                    configDeveloperEmail = devEmail,
+                    authorizedEmails = rawAuthEmails
                 )
+                val mergedUids = (listOf(originalUid, devUid) + rawAuthUids)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+                    .take(20)
+                val isAlreadyRecognizedUid = uid == devUid || uid == originalUid || uid in mergedUids
 
-                // First sign-in after this update claims developer ownership once (claimEpoch < 5 -> 5).
-                if (claimEpoch < DeveloperDefaults.CURRENT_CLAIM_EPOCH) {
-                    val claimMap = mutableMapOf<String, Any>(
-                        "developerUid" to uid,
-                        "originalDeveloperUid" to uid,
-                        "authorizedUids" to listOf(uid),
-                        "claimEpoch" to DeveloperDefaults.CURRENT_CLAIM_EPOCH,
-                        "developerName" to (existing.getString("developerName")?.trim()?.take(80)?.takeIf { it.isNotBlank() }
-                            ?: defaultDeveloperName.trim().take(80).ifBlank { DeveloperDefaults.DEVELOPER_NAME }),
-                        "whatsappNumber" to (existing.getString("whatsappNumber")?.trim()?.take(60)?.takeIf { it.length >= 4 }
-                            ?: defaultWhatsapp.trim().take(60).ifBlank { DeveloperDefaults.WHATSAPP_NUMBER }),
-                        "storeUrl" to (existing.getString("storeUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
-                            ?: defaultStoreUrl.trim().take(500)),
-                        "storeTitle" to (existing.getString("storeTitle")?.trim()?.take(100)?.takeIf { it.isNotBlank() }
-                            ?: defaultStoreTitle.trim().take(100)),
-                        "storeSubtitle" to (existing.getString("storeSubtitle")?.trim()?.take(240)?.takeIf { it.isNotBlank() }
-                            ?: defaultStoreSubtitle.trim().take(240)),
-                        "facebookUrl" to (existing.getString("facebookUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
-                            ?: defaultFacebookUrl.trim().take(500)),
-                        "instagramUrl" to (existing.getString("instagramUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
-                            ?: defaultInstagramUrl.trim().take(500)),
-                        "tiktokUrl" to (existing.getString("tiktokUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
-                            ?: DeveloperDefaults.TIKTOK_URL.take(500)),
-                        "twitterUrl" to (existing.getString("twitterUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
-                            ?: DeveloperDefaults.TWITTER_URL.take(500)),
-                        "instapayUrl" to (existing.getString("instapayUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
-                            ?: defaultInstapayUrl.trim().take(500)),
-                        "createdAt" to (existing.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                    if (normalizedEmail.isNotBlank()) {
-                        claimMap["developerEmail"] = normalizedEmail
+                // Primary Abdullah Mustafa verified account ALWAYS retains and can restore primary ownership.
+                if (isPrimaryVerifiedEmail) {
+                    val needsRestore = originalUid != uid || devUid != uid || uid !in rawAuthUids || devEmail.lowercase() != normalizedEmail
+                    if (needsRestore) {
+                        val updatedAuthUids = (listOf(uid) + rawAuthUids)
+                            .filter { it.isNotBlank() }
+                            .distinct()
+                            .take(20)
+                        val restorePatch = mutableMapOf<String, Any>(
+                            "developerUid" to uid,
+                            "originalDeveloperUid" to uid,
+                            "authorizedUids" to updatedAuthUids,
+                            "developerEmail" to normalizedEmail,
+                            "developerName" to (existing.getString("developerName")?.trim()?.take(80)?.takeIf { it.isNotBlank() }
+                                ?: DeveloperDefaults.DEVELOPER_NAME),
+                            "whatsappNumber" to (existing.getString("whatsappNumber")?.trim()?.take(60)?.takeIf { it.length >= 4 }
+                                ?: DeveloperDefaults.WHATSAPP_NUMBER),
+                            "storeUrl" to (existing.getString("storeUrl")?.trim()?.take(500)
+                                ?: DeveloperDefaults.STORE_URL),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                        docRef.set(restorePatch, SetOptions.merge()).await()
                     }
-                    existing.getString("storeBannerBase64")?.trim()?.takeIf { it.length <= 360_000 }?.let {
-                        claimMap["storeBannerBase64"] = it
-                    }
-                    existing.getBoolean("storeBannerVisible")?.let {
-                        claimMap["storeBannerVisible"] = it
-                    }
-                    existing.getString("storeBannerScaleMode")?.uppercase()?.takeIf { it == "CROP" || it == "FIT" }?.let {
-                        claimMap["storeBannerScaleMode"] = it
-                    }
-                    existing.getLong("storeGridColumns")?.takeIf { it in 2L..4L }?.let {
-                        claimMap["storeGridColumns"] = it
-                    }
-                    existing.getBoolean("storeShowPackageBadges")?.let {
-                        claimMap["storeShowPackageBadges"] = it
-                    }
-                    (existing.get("storeCategories") as? List<*>)?.take(20)?.takeIf { it.isNotEmpty() }?.let {
-                        claimMap["storeCategories"] = it
-                    }
-                    (existing.get("storeHiddenGames") as? List<*>)?.mapNotNull { it as? String }?.take(60)?.let {
-                        claimMap["storeHiddenGames"] = it
-                    }
-                    (existing.get("storeFeaturedGames") as? List<*>)?.mapNotNull { it as? String }?.take(30)?.let {
-                        claimMap["storeFeaturedGames"] = it
-                    }
-                    (existing.get("storeCustomGames") as? List<*>)?.take(40)?.let {
-                        claimMap["storeCustomGames"] = it
-                    }
-                    // Full sanitized document write prevents legacy out-of-range fields from blocking rule validation
-                    docRef.set(claimMap).await()
                     return Result.success(true)
                 }
 
@@ -215,17 +183,18 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                     return Result.success(true)
                 }
 
+                // Co-developer explicitly delegated via authorizedEmails or configured developerEmail:
+                // adds UID to authorizedUids WITHOUT modifying originalDeveloperUid or primary developerUid.
                 if (isAuthorizedEmail) {
-                    val updatedAuthUids = (listOf(originalUid) + mergedUids + uid)
+                    val updatedAuthUids = (listOf(originalUid, devUid) + rawAuthUids + uid)
                         .filter { it.isNotBlank() }
                         .distinct()
                         .take(20)
-                    val preservedDevUid = devUid.ifBlank { uid }
+                    val preservedDevUid = devUid.ifBlank { originalUid.ifBlank { uid } }
                     val claimMap = mutableMapOf<String, Any>(
                         "developerUid" to preservedDevUid,
-                        "originalDeveloperUid" to originalUid,
+                        "originalDeveloperUid" to originalUid.ifBlank { preservedDevUid },
                         "authorizedUids" to updatedAuthUids,
-                        "claimEpoch" to claimEpoch.coerceAtLeast(DeveloperDefaults.CURRENT_CLAIM_EPOCH),
                         "developerEmail" to devEmail.ifBlank { normalizedEmail },
                         "developerName" to (existing.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { DeveloperDefaults.DEVELOPER_NAME }),
                         "whatsappNumber" to (existing.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: defaultWhatsapp.take(60)),
@@ -241,6 +210,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "developerUid" to uid,
                 "originalDeveloperUid" to uid,
                 "authorizedUids" to listOf(uid),
+                "authorizedEmails" to emptyList<String>(),
                 "claimEpoch" to DeveloperDefaults.CURRENT_CLAIM_EPOCH,
                 "developerName" to defaultDeveloperName.take(80).ifBlank { DeveloperDefaults.DEVELOPER_NAME },
                 "storeTitle" to defaultStoreTitle.take(100),
@@ -272,11 +242,16 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                     val rawAuthUids = (snap.get("authorizedUids") as? List<*>)
                         ?.mapNotNull { it as? String }
                         .orEmpty()
+                    val rawAuthEmails = (snap.get("authorizedEmails") as? List<*>)
+                        ?.mapNotNull { (it as? String)?.trim()?.lowercase() }
+                        ?.filter { it.isNotBlank() }
+                        .orEmpty()
                     val devEmail = snap.getString("developerEmail").orEmpty()
                     val isAuthorized = isAuthorizedDeveloperEmail(
                         email = normalizedEmail,
                         isEmailVerified = isEmailVerified,
-                        configDeveloperEmail = devEmail
+                        configDeveloperEmail = devEmail,
+                        authorizedEmails = rawAuthEmails
                     )
                     if (uid == devUid || uid == originalUid || uid in rawAuthUids) return Result.success(true)
                     if (isAuthorized) {
@@ -289,8 +264,6 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                                 "developerUid" to devUid.ifBlank { uid },
                                 "originalDeveloperUid" to originalUid,
                                 "authorizedUids" to updatedAuthUids,
-                                "claimEpoch" to (snap.getLong("claimEpoch")?.coerceAtLeast(DeveloperDefaults.CURRENT_CLAIM_EPOCH)
-                                    ?: DeveloperDefaults.CURRENT_CLAIM_EPOCH),
                                 "developerEmail" to devEmail.ifBlank { normalizedEmail },
                                 "developerName" to (snap.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { DeveloperDefaults.DEVELOPER_NAME }),
                                 "whatsappNumber" to (snap.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: defaultWhatsapp.take(60)),
@@ -342,7 +315,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 ?.mapNotNull { it as? String }
                 .orEmpty()
             val updates = mutableMapOf<String, Any>(
-                "developerUid" to uid,
+                "developerUid" to (existing?.getString("developerUid")?.takeIf { it.isNotBlank() } ?: uid),
                 "originalDeveloperUid" to originalUid,
                 "authorizedUids" to (listOf(originalUid) + rawAuthUids + uid).filter { it.isNotBlank() }.distinct().take(20),
                 "claimEpoch" to (existing?.getLong("claimEpoch")?.coerceAtLeast(DeveloperDefaults.CURRENT_CLAIM_EPOCH)
@@ -485,7 +458,8 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
     suspend fun updateStoreGamesSettings(
         hiddenGames: List<String>,
         featuredGames: List<String>,
-        customGames: List<StoreCustomGameSpec>
+        customGames: List<StoreCustomGameSpec>,
+        gameDiscounts: List<StoreGameDiscountSpec>? = null
     ): Result<Unit> {
         val path = "app_config/developer"
         return try {
@@ -529,6 +503,59 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "storeHiddenGames" to cleanHidden,
                 "storeFeaturedGames" to cleanFeatured,
                 "storeCustomGames" to cleanCustom,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (gameDiscounts != null) {
+                val cleanDiscounts = gameDiscounts
+                    .mapNotNull { spec ->
+                        val title = spec.gameTitle.trim().take(120)
+                        val pct = spec.discountPercent.coerceIn(0L, 95L)
+                        if (title.isBlank() || pct <= 0L) null else mapOf(
+                            "gameTitle" to title,
+                            "discountPercent" to pct
+                        )
+                    }
+                    .distinctBy { (it["gameTitle"] as? String)?.lowercase() }
+                    .take(50)
+                updates["storeGameDiscounts"] = cleanDiscounts
+            }
+            docRef.set(updates, SetOptions.merge()).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun updateAuthorizedDevelopers(
+        authorizedEmails: List<String>
+    ): Result<Unit> {
+        val path = "app_config/developer"
+        return try {
+            val uid = requireUserId()
+            val docRef = db.collection("app_config").document("developer")
+            val existing = runCatching { docRef.get().await() }.getOrNull()
+            val originalUid = existing?.getString("originalDeveloperUid").orEmpty()
+                .ifBlank { existing?.getString("developerUid").orEmpty() }
+                .ifBlank { uid }
+            val rawAuthUids = (existing?.get("authorizedUids") as? List<*>)
+                ?.mapNotNull { it as? String }
+                .orEmpty()
+            val cleanEmails = authorizedEmails
+                .map { it.trim().lowercase().take(160) }
+                .filter { it.isNotBlank() && it.contains("@") }
+                .distinct()
+                .take(20)
+            val updates = mutableMapOf<String, Any>(
+                "developerUid" to (existing?.getString("developerUid")?.takeIf { it.isNotBlank() } ?: originalUid),
+                "originalDeveloperUid" to originalUid,
+                "authorizedUids" to (listOf(originalUid) + rawAuthUids).filter { it.isNotBlank() }.distinct().take(20),
+                "authorizedEmails" to cleanEmails,
+                "developerName" to (existing?.getString("developerName")?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.DEVELOPER_NAME),
+                "whatsappNumber" to (existing?.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: DeveloperDefaults.WHATSAPP_NUMBER),
+                "storeUrl" to (existing?.getString("storeUrl") ?: DeveloperDefaults.STORE_URL),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
             docRef.set(updates, SetOptions.merge()).await()
@@ -817,7 +844,8 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         priceText: String,
         description: String,
         accountProvider: String,
-        inStock: Boolean
+        inStock: Boolean,
+        discountPercent: Int = 0
     ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val safeCategory = category.trim().uppercase().replace(Regex("[^A-Z0-9_]"), "_").take(60).ifBlank { "TOP_UP" }
@@ -825,6 +853,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         val cleanGame = gameTitle.trim().take(120)
         val cleanIcon = gameIconUrl.trim().take(250_000)
         val cleanPrice = priceText.trim().take(60)
+        val cleanDiscount = discountPercent.coerceIn(0, 95).toLong()
         if (cleanTitle.isEmpty() || cleanGame.isEmpty() || cleanPrice.isEmpty()) {
             return Result.failure(IllegalArgumentException("Title, game and price are required"))
         }
@@ -845,6 +874,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                         "gameIconUrl" to cleanIcon,
                         "category" to safeCategory,
                         "priceText" to cleanPrice,
+                        "discountPercent" to cleanDiscount,
                         "description" to description.trim().take(1000),
                         "accountProvider" to accountProvider.trim().take(60),
                         "inStock" to inStock,
@@ -860,6 +890,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                         "gameIconUrl" to cleanIcon,
                         "category" to safeCategory,
                         "priceText" to cleanPrice,
+                        "discountPercent" to cleanDiscount,
                         "description" to description.trim().take(1000),
                         "accountProvider" to accountProvider.trim().take(60),
                         "inStock" to inStock,
@@ -1078,7 +1109,8 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
         category: String,
         subject: String,
         gameTitle: String,
-        firstMessage: String
+        firstMessage: String,
+        lastMessagePreview: String? = null
     ): Result<String> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
         val safeSubject = subject.trim().take(120)
@@ -1100,7 +1132,7 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "category" to safeCategory,
                 "subject" to safeSubject,
                 "gameTitle" to gameTitle.trim().take(120),
-                "lastMessage" to safeBody.take(1000),
+                "lastMessage" to (lastMessagePreview?.trim()?.take(1000)?.ifBlank { null } ?: safeBody.take(1000)),
                 "status" to "OPEN",
                 "unreadByDeveloper" to true,
                 "createdAt" to FieldValue.serverTimestamp(),

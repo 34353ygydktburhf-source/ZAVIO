@@ -33,9 +33,20 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SocialFeedScreen
 import com.example.ui.screens.StoreAndSupportScreen
 import com.example.ui.screens.StoreControlSettingsScreen
+import androidx.compose.ui.test.performTextInput
+import com.example.data.model.DeveloperDefaults
+import com.example.data.model.StoreItem
+import com.example.data.model.SupportMessage
+import com.example.data.model.SupportThread
+import com.example.ui.screens.StorePaymentMethod
+import com.example.ui.screens.StoreRechargeMode
+import com.example.ui.screens.SupportThreadChatScreen
+import com.example.ui.screens.encodeStoreOrderMessage
+import com.example.ui.screens.parseStoreOrderMessage
 import com.example.ui.theme.GamePulseTheme
 import com.example.ui.viewmodel.DataState
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -473,5 +484,169 @@ class PreviewAndUiSmokeTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("save_dev_store_settings_btn").assertExists()
         composeRule.onNodeWithTag("store_control_title_input").assertDoesNotExist()
+    }
+
+    @Test
+    fun storePackageCheckoutFlow_andChatOrderCard_workEndToEnd() {
+        val sampleGames = GlobalGamesCatalog.games.take(3)
+        val pubg = sampleGames.first { it.title.contains("PUBG", ignoreCase = true) }
+        val items = (1..6).map { idx ->
+            StoreItem(
+                id = "pkg_$idx",
+                developerUid = "dev_1",
+                title = "${idx * 60} UC",
+                gameTitle = pubg.title,
+                category = "TOP_UP",
+                priceText = "${idx * 50} EGP",
+                inStock = true
+            )
+        }
+        var capturedOrder: Triple<List<StoreItem>, StoreRechargeMode, Pair<String, StorePaymentMethod>>? = null
+
+        composeRule.setContent {
+            GamePulseTheme(isArabic = true, isDarkTheme = true) {
+                CompositionLocalProvider(
+                    LocalAppStrings provides stringsFor(AppLanguage.ARABIC),
+                    LocalAppLanguage provides AppLanguage.ARABIC
+                ) {
+                    StoreAndSupportScreen(
+                        developerConfig = null,
+                        storeItemsState = DataState.Success(items),
+                        allGames = sampleGames,
+                        isDeveloper = false,
+                        unreadInboxCount = 0,
+                        onSaveStoreItem = { _, _, _, _, _, _, _, _, _, done -> done() },
+                        onDeleteStoreItem = {},
+                        onPlaceOrder = { _, _ -> },
+                        onPlaceGuidedOrder = { selected, mode, target, payment, _ ->
+                            capturedOrder = Triple(selected, mode, target to payment)
+                        },
+                        onOpenMySupportChats = {},
+                        onOpenNewTicket = {},
+                        onOpenDeveloperInbox = {},
+                        onOpenDeveloperSettings = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open PUBG game store page
+        val tagSuffix = pubg.title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+        composeRule.onNodeWithTag("store_game_tile_$tagSuffix").performClick()
+        composeRule.waitForIdle()
+
+        // Verify sticky checkout bar + Show More button for > 5 items
+        composeRule.onNodeWithTag("store_sticky_checkout_bar").assertExists()
+        composeRule.onNodeWithTag("show_more_packages_button").performScrollTo().assertExists()
+
+        // Check two packages via checkboxes & click Proceed to Payment
+        composeRule.onNodeWithTag("package_checkbox_pkg_1").performScrollTo().performClick()
+        composeRule.onNodeWithTag("package_checkbox_pkg_2").performScrollTo().performClick()
+        composeRule.onNodeWithTag("proceed_to_payment_btn").performClick()
+        composeRule.waitForIdle()
+
+        // Step 1: enter Player ID & proceed to Step 2
+        composeRule.onNodeWithTag("checkout_player_id_input").performTextInput("5192837465")
+        composeRule.onNodeWithTag("checkout_step1_next_btn").performClick()
+        composeRule.waitForIdle()
+
+        // Step 2: select Vodafone Cash & confirm -> triggers order callback
+        composeRule.onNodeWithTag("payment_method_vodafone_cash").performScrollTo().performClick()
+        composeRule.onNodeWithTag("checkout_confirm_chat_btn").performClick()
+        composeRule.waitForIdle()
+
+        val result = capturedOrder
+        assertNotNull(result)
+        assertEquals(2, result!!.first.size)
+        assertEquals(StoreRechargeMode.PLAYER_ID, result.second)
+        assertEquals("5192837465", result.third.first)
+        assertEquals(StorePaymentMethod.VODAFONE_CASH, result.third.second)
+
+        // Verify structured message encoding & parsing
+        val encoded = encodeStoreOrderMessage(
+            gameTitle = pubg.title,
+            items = result.first,
+            totalPrice = "150 EGP",
+            rechargeMode = result.second,
+            targetValue = result.third.first,
+            paymentMethod = result.third.second,
+            extraNote = ""
+        )
+        val parsed = parseStoreOrderMessage(encoded)
+        assertNotNull(parsed)
+        assertEquals("Vodafone Cash", parsed!!.paymentMethod)
+        assertEquals("5192837465", parsed.targetValue)
+        assertEquals(DeveloperDefaults.CURRENT_CLAIM_EPOCH, 6L)
+    }
+
+    @Test
+    fun supportChat_rendersVerifiedStoreOrderCardCleanly() {
+        val sampleGames = GlobalGamesCatalog.games.take(3)
+        val pubg = sampleGames.first { it.title.contains("PUBG", ignoreCase = true) }
+        val encoded = encodeStoreOrderMessage(
+            gameTitle = pubg.title,
+            items = listOf(
+                StoreItem(
+                    id = "pkg_1",
+                    developerUid = "dev_1",
+                    title = "60 UC",
+                    gameTitle = pubg.title,
+                    category = "TOP_UP",
+                    priceText = "50 EGP",
+                    inStock = true
+                )
+            ),
+            totalPrice = "50 EGP",
+            rechargeMode = StoreRechargeMode.PLAYER_ID,
+            targetValue = "5192837465",
+            paymentMethod = StorePaymentMethod.VODAFONE_CASH,
+            extraNote = ""
+        )
+
+        composeRule.setContent {
+            GamePulseTheme(isArabic = true, isDarkTheme = true) {
+                CompositionLocalProvider(
+                    LocalAppStrings provides stringsFor(AppLanguage.ARABIC),
+                    LocalAppLanguage provides AppLanguage.ARABIC
+                ) {
+                    SupportThreadChatScreen(
+                        thread = SupportThread(
+                            id = "t1",
+                            userId = "u1",
+                            developerUid = "dev1",
+                            userName = "Player",
+                            subject = "60 UC",
+                            gameTitle = pubg.title
+                        ),
+                        messagesState = DataState.Success(
+                            listOf(
+                                SupportMessage(
+                                    id = "m1",
+                                    threadOwnerId = "u1",
+                                    developerUid = "dev1",
+                                    senderUid = "u1",
+                                    senderName = "Player",
+                                    senderRole = "USER",
+                                    messageType = "TEXT",
+                                    body = encoded
+                                )
+                            )
+                        ),
+                        allGames = sampleGames,
+                        isDeveloper = false,
+                        onSendText = { _, _, done -> done() },
+                        onSendImage = { _, _, _, done -> done() },
+                        onSendAppShare = { _, _, _, _, done -> done() },
+                        onSendAccountVault = { _, _, _, _, _, _, done -> done() },
+                        onOpenGameDetail = {},
+                        onToggleStatus = {},
+                        onBack = {}
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("store_order_chat_card").assertExists()
     }
 }

@@ -51,6 +51,7 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CardGiftcard
 import androidx.compose.material.icons.rounded.Category
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Forum
@@ -169,6 +170,22 @@ fun StoreAndSupportScreen(
     onToggleStoreItemStock: (StoreItem) -> Unit = {},
     onDeleteStoreItem: (String) -> Unit,
     onPlaceOrder: (StoreItem, String) -> Unit,
+    onPlaceGuidedOrder: (
+        items: List<StoreItem>,
+        rechargeMode: StoreRechargeMode,
+        targetValue: String,
+        paymentMethod: StorePaymentMethod,
+        extraNote: String
+    ) -> Unit = { items, mode, target, payment, note ->
+        val first = items.firstOrNull()
+        if (first != null) {
+            val summary = buildString {
+                append("${mode.code}: $target • ${payment.displayName}")
+                if (note.isNotBlank()) append(" • $note")
+            }
+            onPlaceOrder(first, summary)
+        }
+    },
     onGetSavedRechargeData: (String) -> String = { "" },
     onResolveGameIcon: (String, (ResolvedGameIcon) -> Unit) -> Unit = { _, cb ->
         cb(ResolvedGameIcon("", "", ""))
@@ -187,7 +204,9 @@ fun StoreAndSupportScreen(
     var editingOffer by remember { mutableStateOf<StoreItem?>(null) }
     var showAddOfferSheet by remember { mutableStateOf(false) }
     var showManageSectionsSheet by remember { mutableStateOf(false) }
-    var orderingItem by remember { mutableStateOf<StoreItem?>(null) }
+    var checkoutPackages by remember { mutableStateOf<List<StoreItem>>(emptyList()) }
+    var selectedPackageIds by remember(selectedGameTitle) { mutableStateOf(emptySet<String>()) }
+    var showAllPackages by remember(selectedGameTitle, selectedCategory) { mutableStateOf(false) }
 
     BackHandler(enabled = selectedGameTitle != null) {
         selectedGameTitle = null
@@ -530,7 +549,7 @@ fun StoreAndSupportScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("dedicated_game_store_page"),
-                contentPadding = PaddingValues(bottom = 140.dp),
+                contentPadding = PaddingValues(bottom = 196.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // 1. Minimalist Game Banner Header (Banner + Icon + Name ONLY — NO Game Dossier Specs!)
@@ -637,6 +656,23 @@ fun StoreAndSupportScreen(
                                             imageVector = Icons.Rounded.Add,
                                             contentDescription = strings.storeAddPackageForGameBtn,
                                             tint = Color.Black
+                                        )
+                                    }
+                                }
+                            } else {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = Color.Black.copy(alpha = 0.55f),
+                                    border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.6f)),
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("dedicated_game_owner_chat_btn")
+                                ) {
+                                    IconButton(onClick = onOpenMySupportChats) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Forum,
+                                            contentDescription = strings.ownerChatChip,
+                                            tint = ElectricCyan
                                         )
                                     }
                                 }
@@ -821,13 +857,42 @@ fun StoreAndSupportScreen(
                                 }
                             }
                         } else {
-                            itemsIndexed(filteredItems, key = { _, item -> item.id }) { idx, item ->
+                            val visiblePackages = if (showAllPackages || filteredItems.size <= 5) {
+                                filteredItems
+                            } else {
+                                filteredItems.take(5)
+                            }
+                            itemsIndexed(visiblePackages, key = { _, item -> item.id }) { idx, item ->
+                                val isChecked = item.id in selectedPackageIds
                                 StoreOfferCard(
                                     item = item,
                                     matchedGame = matchedGame,
                                     categorySpecs = categorySpecs,
                                     isDeveloper = isDeveloper,
-                                    onOrderClick = { orderingItem = item },
+                                    isSelected = isChecked,
+                                    showCategoryRibbon = showPackageBadges,
+                                    onToggleSelect = {
+                                        if (item.inStock) {
+                                            selectedPackageIds = if (isChecked) {
+                                                selectedPackageIds - item.id
+                                            } else {
+                                                selectedPackageIds + item.id
+                                            }
+                                        }
+                                    },
+                                    onOrderClick = {
+                                        if (item.inStock) {
+                                            if (selectedPackageIds.isEmpty()) {
+                                                checkoutPackages = listOf(item)
+                                            } else {
+                                                selectedPackageIds = if (isChecked) {
+                                                    selectedPackageIds - item.id
+                                                } else {
+                                                    selectedPackageIds + item.id
+                                                }
+                                            }
+                                        }
+                                    },
                                     onToggleStockClick = { onToggleStoreItemStock(item) },
                                     onEditClick = {
                                         editingOffer = item
@@ -840,6 +905,111 @@ fun StoreAndSupportScreen(
                                         .animateItem()
                                 )
                             }
+
+                            if (!showAllPackages && filteredItems.size > 5) {
+                                item(key = "show_more_packages_btn") {
+                                    val hiddenCount = filteredItems.size - 5
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = palette.surfaceCard,
+                                        border = BorderStroke(1.dp, palette.borderDim),
+                                        modifier = Modifier
+                                            .padding(horizontal = 16.dp)
+                                            .fillMaxWidth()
+                                            .minimumInteractiveComponentSize()
+                                            .clip(RoundedCornerShape(14.dp))
+                                            .clickable { showAllPackages = true }
+                                            .testTag("show_more_packages_button")
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 13.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = if (strings.isArabic) {
+                                                    "عرض المزيد من المنتجات ($hiddenCount)"
+                                                } else {
+                                                    "Show More Packages ($hiddenCount)"
+                                                },
+                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.textPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Sticky Bottom Checkout Summary Bar for Buyers inside Dedicated Game Page
+            val selectedItemsForGame = remember(gameItems, selectedPackageIds) {
+                gameItems.filter { it.id in selectedPackageIds && it.inStock }
+            }
+            if (!isDeveloper && gameItems.isNotEmpty()) {
+                val totalLabel = remember(selectedItemsForGame, strings.isArabic) {
+                    formatSelectedStoreTotal(selectedItemsForGame, strings.isArabic)
+                }
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = palette.surfaceFrosted,
+                    border = BorderStroke(1.dp, CyberViolet.copy(alpha = 0.45f)),
+                    shadowElevation = 8.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding()
+                        .padding(start = 14.dp, end = 14.dp, bottom = 92.dp)
+                        .fillMaxWidth()
+                        .testTag("store_sticky_checkout_bar")
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        GlassPrimaryButton(
+                            text = if (strings.isArabic) "انتقل إلى صفحة الدفع" else "Proceed to Payment",
+                            accentGradient = listOf(Color(0xFF2563EB), CyberViolet),
+                            enabled = selectedItemsForGame.isNotEmpty(),
+                            onClick = {
+                                if (selectedItemsForGame.isNotEmpty()) {
+                                    checkoutPackages = selectedItemsForGame
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1.35f)
+                                .testTag("proceed_to_payment_btn")
+                        )
+                        Column(
+                            modifier = Modifier.weight(0.95f),
+                            horizontalAlignment = Alignment.End
+                        ) {
+                            Text(
+                                text = if (strings.isArabic) "الإجمالي" else "Total",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.textSecondary
+                            )
+                            Text(
+                                text = if (selectedItemsForGame.isEmpty()) {
+                                    if (strings.isArabic) "حدّد باقات لعرض الإجمالي" else "Select packages"
+                                } else {
+                                    totalLabel
+                                },
+                                style = if (selectedItemsForGame.isEmpty()) {
+                                    MaterialTheme.typography.labelSmall
+                                } else {
+                                    MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold)
+                                },
+                                color = if (selectedItemsForGame.isEmpty()) palette.textSecondary else EmeraldPulse,
+                                textAlign = TextAlign.End,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
@@ -932,8 +1102,8 @@ fun StoreAndSupportScreen(
             }
         }
 
-        // Compact Floating Side Pill for Owner Chat (Players ONLY — hidden for Developer so no self-chat!)
-        if (!isDeveloper) {
+        // Compact Floating Side Pill for Owner Chat on Store Landing (Players ONLY)
+        if (!isDeveloper && activeGameTitle == null) {
             Surface(
                 shape = CircleShape,
                 color = palette.surfaceFrosted,
@@ -997,19 +1167,21 @@ fun StoreAndSupportScreen(
         )
     }
 
-    val itemToOrder = orderingItem
-    if (itemToOrder != null) {
-        val savedRecharge = remember(itemToOrder.id, itemToOrder.gameTitle) {
-            onGetSavedRechargeData(itemToOrder.gameTitle)
+    if (checkoutPackages.isNotEmpty()) {
+        val targetGame = checkoutPackages.first().gameTitle
+        val savedRecharge = remember(targetGame) {
+            onGetSavedRechargeData(targetGame)
         }
-        StoreOrderConfirmSheet(
-            item = itemToOrder,
+        StoreGuidedCheckoutSheet(
+            gameTitle = targetGame,
+            selectedItems = checkoutPackages,
             savedRechargeData = savedRecharge,
-            onDismiss = { orderingItem = null },
-            onConfirm = { playerIdOrNote ->
-                val target = itemToOrder
-                orderingItem = null
-                onPlaceOrder(target, playerIdOrNote)
+            onDismiss = { checkoutPackages = emptyList() },
+            onConfirmOrder = { mode, targetValue, paymentMethod, extraNote ->
+                val confirmedItems = checkoutPackages
+                checkoutPackages = emptyList()
+                selectedPackageIds = emptySet()
+                onPlaceGuidedOrder(confirmedItems, mode, targetValue, paymentMethod, extraNote)
             }
         )
     }
@@ -1392,6 +1564,9 @@ private fun StoreOfferCard(
     matchedGame: GameDossier?,
     categorySpecs: List<StoreCategorySpec>,
     isDeveloper: Boolean,
+    isSelected: Boolean = false,
+    showCategoryRibbon: Boolean = true,
+    onToggleSelect: () -> Unit = {},
     onOrderClick: () -> Unit,
     onToggleStockClick: () -> Unit,
     onEditClick: () -> Unit,
@@ -1409,161 +1584,197 @@ private fun StoreOfferCard(
         "GAME_ACCOUNT" -> Triple(specLabel ?: strings.storeCatAccount, Icons.Rounded.Key, CyberViolet)
         "GIFT_CARD" -> Triple(specLabel ?: strings.storeCatGiftCard, Icons.Rounded.CardGiftcard, SunsetAmber)
         "SERVICE" -> Triple(specLabel ?: strings.storeCatService, Icons.Rounded.Bolt, ElectricCyan)
-        "TOP_UP" -> Triple(specLabel ?: strings.storeCatTopUp, Icons.Rounded.ShoppingBag, EmeraldPulse)
-        else -> Triple(specLabel ?: item.category, Icons.Rounded.Category, ElectricCyan)
+        "TOP_UP" -> Triple(specLabel ?: strings.storeCatTopUp, Icons.Rounded.ShoppingBag, CyberViolet)
+        else -> Triple(specLabel ?: item.category, Icons.Rounded.Category, CyberViolet)
     }
     val resolvedIconUrl = matchedGame?.iconUrl?.ifBlank { item.gameIconUrl } ?: item.gameIconUrl
+    val cardBorderColor = when {
+        !item.inStock -> NeonRose.copy(alpha = 0.28f)
+        isSelected -> CyberViolet
+        else -> palette.borderDim
+    }
+    val cardContainerColor = if (isSelected) {
+        CyberViolet.copy(alpha = if (palette.isDark) 0.14f else 0.08f)
+    } else {
+        palette.surfaceCard
+    }
 
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
-        color = palette.surfaceCard,
-        border = BorderStroke(
-            0.75.dp,
-            if (item.inStock) palette.borderDim else NeonRose.copy(alpha = 0.25f)
-        )
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .then(
+                if (!isDeveloper && item.inStock) {
+                    Modifier
+                        .clickable(onClick = onOrderClick)
+                        .testTag("order_store_item_${item.id}")
+                } else {
+                    Modifier
+                }
+            ),
+        shape = RoundedCornerShape(18.dp),
+        color = cardContainerColor,
+        border = BorderStroke(if (isSelected) 1.4.dp else 0.85.dp, cardBorderColor)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                when {
-                    matchedGame != null -> {
-                        GameIconImage(
-                            game = matchedGame,
-                            size = 60.dp,
-                            shape = RoundedCornerShape(16.dp)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                // Top-start category / stock ribbon matching sleek package card design
+                if (showCategoryRibbon || !item.inStock) {
+                    Surface(
+                        shape = RoundedCornerShape(topStart = 18.dp, bottomEnd = 11.dp),
+                        color = if (!item.inStock) NeonRose else catColor,
+                        modifier = Modifier.align(Alignment.TopStart)
+                    ) {
+                        Text(
+                            text = if (!item.inStock) strings.outOfStockBadge else catLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp
+                            ),
+                            color = Color.White,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
                         )
-                    }
-                    resolvedIconUrl.isNotBlank() -> {
-                        GameIconUrlAvatar(
-                            gameTitle = item.gameTitle,
-                            iconUrl = resolvedIconUrl,
-                            size = 60.dp,
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                    }
-                    else -> {
-                        Box(
-                            modifier = Modifier
-                                .size(60.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(catColor.copy(alpha = 0.14f))
-                                .border(0.75.dp, catColor.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = catIcon,
-                                contentDescription = catLabel,
-                                tint = catColor,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
                     }
                 }
 
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = 14.dp,
+                            end = 14.dp,
+                            top = if (showCategoryRibbon || !item.inStock) 28.dp else 14.dp,
+                            bottom = 14.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = item.title,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.textPrimary,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    // Package Title + Bold Price + optional description
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
-                            text = item.gameTitle,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = ElectricCyan,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
+                            text = item.title,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.textPrimary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        if (item.accountProvider.isNotBlank()) {
-                            Text("•", color = palette.textSecondary, style = MaterialTheme.typography.labelSmall)
+                        Text(
+                            text = item.priceText,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = if (item.inStock) EmeraldPulse else palette.textSecondary,
+                            maxLines = 1
+                        )
+                        if (item.description.isNotBlank() || item.accountProvider.isNotBlank()) {
                             Text(
-                                text = item.accountProvider,
-                                style = MaterialTheme.typography.labelSmall,
+                                text = listOf(item.accountProvider, item.description)
+                                    .filter { it.isNotBlank() }
+                                    .joinToString(" • "),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = palette.textSecondary,
-                                maxLines = 1,
+                                maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
-                }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = EmeraldPulse.copy(alpha = 0.16f),
-                    border = BorderStroke(1.dp, EmeraldPulse.copy(alpha = 0.45f))
-                ) {
-                    Text(
-                        text = item.priceText,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = EmeraldPulse,
-                        softWrap = false,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
-                    )
-                }
-            }
+                    // Crisp Game Icon Thumbnail
+                    when {
+                        matchedGame != null -> {
+                            GameIconImage(
+                                game = matchedGame,
+                                size = 50.dp,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        }
+                        resolvedIconUrl.isNotBlank() -> {
+                            GameIconUrlAvatar(
+                                gameTitle = item.gameTitle,
+                                iconUrl = resolvedIconUrl,
+                                size = 50.dp,
+                                shape = RoundedCornerShape(12.dp)
+                            )
+                        }
+                        else -> {
+                            Box(
+                                modifier = Modifier
+                                    .size(50.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(catColor.copy(alpha = 0.14f))
+                                    .border(0.75.dp, catColor.copy(alpha = 0.35f), RoundedCornerShape(12.dp)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = catIcon,
+                                    contentDescription = catLabel,
+                                    tint = catColor,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                            }
+                        }
+                    }
 
-            if (item.description.isNotBlank()) {
-                Text(
-                    text = item.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary,
-                    maxLines = 3,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Surface(
-                    shape = CircleShape,
-                    color = catColor.copy(alpha = 0.12f)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = catIcon,
-                            contentDescription = null,
-                            tint = catColor,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = catLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textPrimary
-                        )
+                    // Selection Checkbox for Players (matches package list reference)
+                    if (!isDeveloper) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(RoundedCornerShape(9.dp))
+                                .clickable(enabled = item.inStock, onClick = onToggleSelect)
+                                .testTag("package_checkbox_${item.id}"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        when {
+                                            !item.inStock -> palette.disabledBg
+                                            isSelected -> CyberViolet
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .border(
+                                        width = 1.6.dp,
+                                        color = when {
+                                            !item.inStock -> palette.borderDim
+                                            isSelected -> CyberViolet
+                                            else -> palette.textSecondary.copy(alpha = 0.55f)
+                                        },
+                                        shape = RoundedCornerShape(6.dp)
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (isSelected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
+            }
 
-                Spacer(Modifier.weight(1f))
-
-                if (isDeveloper) {
+            if (isDeveloper) {
+                HorizontalDivider(thickness = 0.5.dp, color = palette.borderDim)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     IconButton(
                         onClick = onEditClick,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Edit,
@@ -1574,7 +1785,7 @@ private fun StoreOfferCard(
                     }
                     IconButton(
                         onClick = onDeleteClick,
-                        modifier = Modifier.size(48.dp)
+                        modifier = Modifier.size(44.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
@@ -1583,8 +1794,7 @@ private fun StoreOfferCard(
                             modifier = Modifier.size(18.dp)
                         )
                     }
-
-                    // For Developer: show Stock Toggle pill instead of illogical "Order Now"
+                    Spacer(Modifier.weight(1f))
                     val stockColor = if (item.inStock) EmeraldPulse else NeonRose
                     Surface(
                         shape = CircleShape,
@@ -1601,25 +1811,7 @@ private fun StoreOfferCard(
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                             color = stockColor,
                             softWrap = false,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
-                        )
-                    }
-                } else {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (item.inStock) EmeraldPulse else palette.disabledBg,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .clip(CircleShape)
-                            .clickable(enabled = item.inStock, onClick = onOrderClick)
-                            .testTag("order_store_item_${item.id}")
-                    ) {
-                        Text(
-                            text = if (item.inStock) strings.orderNowBtn else strings.outOfStockBadge,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = if (item.inStock) Color.White else palette.textSecondary,
-                            softWrap = false,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
                         )
                     }
                 }
@@ -2115,138 +2307,6 @@ internal fun ManageStoreSectionsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("save_store_sections_btn")
-            )
-            Spacer(Modifier.height(10.dp))
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun StoreOrderConfirmSheet(
-    item: StoreItem,
-    savedRechargeData: String = "",
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit
-) {
-    val strings = LocalAppStrings.current
-    val palette = ZavioTheme.colors
-    var playerIdNote by remember { mutableStateOf("") }
-    val trimmedSaved = savedRechargeData.trim()
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = palette.surface,
-        contentColor = palette.textPrimary
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Text(
-                text = item.title,
-                style = MaterialTheme.typography.titleLarge,
-                color = palette.textPrimary
-            )
-            Text(
-                text = "${item.gameTitle} • ${item.priceText}",
-                style = MaterialTheme.typography.titleMedium,
-                color = EmeraldPulse
-            )
-            if (trimmedSaved.isNotEmpty() && playerIdNote != trimmedSaved) {
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = ElectricCyan.copy(alpha = 0.12f),
-                    border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.4f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.History,
-                            contentDescription = null,
-                            tint = ElectricCyan,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            Text(
-                                text = strings.useSavedRechargePrompt,
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = palette.textPrimary
-                            )
-                            Text(
-                                text = trimmedSaved,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = ElectricCyan,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = ElectricCyan,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .clickable { playerIdNote = trimmedSaved }
-                                .testTag("use_saved_recharge_button")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = strings.useSavedBtn,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = Color.White
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            OutlinedTextField(
-                value = playerIdNote,
-                onValueChange = { playerIdNote = it },
-                label = { Text(strings.enterPlayerIdHint) },
-                minLines = 2,
-                maxLines = 4,
-                shape = RoundedCornerShape(14.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = EmeraldPulse,
-                    unfocusedBorderColor = palette.borderDim,
-                    focusedTextColor = palette.textPrimary,
-                    unfocusedTextColor = palette.textPrimary,
-                    focusedContainerColor = palette.surfaceElevated,
-                    unfocusedContainerColor = palette.surfaceElevated
-                ),
-                modifier = Modifier.fillMaxWidth()
-            )
-            GlassPrimaryButton(
-                text = strings.submitOrderBtn,
-                icon = Icons.AutoMirrored.Rounded.Chat,
-                accentGradient = listOf(EmeraldPulse, EmeraldPulse),
-                onClick = { onConfirm(playerIdNote) },
-                modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(10.dp))
         }

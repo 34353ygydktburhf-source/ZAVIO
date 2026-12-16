@@ -947,6 +947,17 @@ private fun AuthenticatedGamePulseShell(
                                             navController.navigate("support_chat/$threadId")
                                         }
                                     },
+                                    onPlaceGuidedOrder = { items, mode, target, payment, note ->
+                                        viewModel.placeGuidedStoreOrder(
+                                            items = items,
+                                            rechargeMode = mode,
+                                            targetValue = target,
+                                            paymentMethod = payment,
+                                            extraNote = note
+                                        ) { threadId ->
+                                            navController.navigate("support_chat/$threadId")
+                                        }
+                                    },
                                     onGetSavedRechargeData = { gameTitle ->
                                         viewModel.getSavedRechargeData(gameTitle)
                                     },
