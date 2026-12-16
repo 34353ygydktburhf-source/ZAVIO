@@ -292,8 +292,8 @@ private fun FavoriteGameEditorialCard(
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
     val cardShape = RoundedCornerShape(26.dp)
-    val cardTitle = if (strings.isArabic) dossier.titleAr else dossier.title
-    val cardGenre = if (strings.isArabic) dossier.genreAr else dossier.genre
+    val cardTitle = dossier.title.ifBlank { dossier.titleAr }
+    val cardGenre = com.example.data.model.compactGenreLabel(dossier.genre)
     val formattedRating = remember(dossier.rating) {
         String.format(Locale.US, "%.1f", dossier.rating)
     }

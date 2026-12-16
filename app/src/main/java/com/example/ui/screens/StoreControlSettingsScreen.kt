@@ -3,10 +3,16 @@ package com.example.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,6 +25,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -51,6 +58,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,13 +69,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.data.catalog.GlobalGamesCatalog
 import com.example.data.model.DeveloperConfig
@@ -340,50 +354,14 @@ fun StoreControlSettingsScreen(
                 )
             }
 
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = palette.surfaceCard,
-                border = BorderStroke(0.75.dp, palette.borderDim),
+            StoreControlSlidingSectionBar(
+                activeTab = activeTab,
+                bannerLabel = if (isAr) "البنر والمظهر" else "Banner",
+                gamesLabel = if (isAr) "الألعاب" else "Games",
+                packagesLabel = if (isAr) "الحزم" else "Packages",
+                onTabSelected = { activeTab = it },
                 modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    StoreControlTabButton(
-                        label = if (isAr) "البنر والمظهر" else "Banner",
-                        icon = Icons.Rounded.Image,
-                        selected = activeTab == StoreControlTab.BANNER,
-                        accent = CyberViolet,
-                        onClick = { activeTab = StoreControlTab.BANNER },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("store_control_tab_banner")
-                    )
-                    StoreControlTabButton(
-                        label = if (isAr) "الألعاب" else "Games",
-                        icon = Icons.Rounded.SportsEsports,
-                        selected = activeTab == StoreControlTab.GAMES,
-                        accent = SunsetAmber,
-                        onClick = { activeTab = StoreControlTab.GAMES },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("store_control_tab_games")
-                    )
-                    StoreControlTabButton(
-                        label = if (isAr) "الحزم" else "Packages",
-                        icon = Icons.Rounded.Inventory2,
-                        selected = activeTab == StoreControlTab.PACKAGES,
-                        accent = EmeraldPulse,
-                        onClick = { activeTab = StoreControlTab.PACKAGES },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("store_control_tab_packages")
-                    )
-                }
-            }
+            )
         }
 
         LazyColumn(
@@ -1247,45 +1225,137 @@ fun StoreControlSettingsScreen(
 }
 
 @Composable
-private fun StoreControlTabButton(
-    label: String,
-    icon: ImageVector,
-    selected: Boolean,
-    accent: Color,
-    onClick: () -> Unit,
+private fun StoreControlSlidingSectionBar(
+    activeTab: StoreControlTab,
+    bannerLabel: String,
+    gamesLabel: String,
+    packagesLabel: String,
+    onTabSelected: (StoreControlTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = ZavioTheme.colors
+    val items = listOf(
+        Triple(StoreControlTab.BANNER, bannerLabel, Icons.Rounded.Image),
+        Triple(StoreControlTab.GAMES, gamesLabel, Icons.Rounded.SportsEsports),
+        Triple(StoreControlTab.PACKAGES, packagesLabel, Icons.Rounded.Inventory2)
+    )
+    val accents = mapOf(
+        StoreControlTab.BANNER to CyberViolet,
+        StoreControlTab.GAMES to SunsetAmber,
+        StoreControlTab.PACKAGES to EmeraldPulse
+    )
+    val testTags = mapOf(
+        StoreControlTab.BANNER to "store_control_tab_banner",
+        StoreControlTab.GAMES to "store_control_tab_games",
+        StoreControlTab.PACKAGES to "store_control_tab_packages"
+    )
+    val selectedIndex = items.indexOfFirst { it.first == activeTab }.coerceAtLeast(0)
+
+    val trackColor = if (palette.isDark) Color(0xFF171A24) else Color(0xFFE7ECF5)
+    val activePillColor = if (palette.isDark) Color(0xFF252A3A) else Color(0xFFFFFFFF)
+    val trackBorder = if (palette.isDark) Color(0xFF272C3D) else Color(0xFFD6DFEE)
+
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val density = LocalDensity.current
+
     Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) accent.copy(alpha = 0.18f) else Color.Transparent,
-        border = if (selected) BorderStroke(0.8.dp, accent.copy(alpha = 0.45f)) else null,
-        modifier = modifier.height(44.dp)
+        modifier = modifier,
+        shape = RoundedCornerShape(28.dp),
+        color = trackColor,
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, trackBorder)
     ) {
-        Row(
+        BoxWithConstraints(
             modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+                .fillMaxWidth()
+                .padding(4.dp)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (selected) accent else palette.textSecondary,
-                modifier = Modifier.size(16.dp)
+            val slotWidth = maxWidth / items.size
+            val slotWidthPx = with(density) { slotWidth.toPx() }
+            val animatedIndex by animateFloatAsState(
+                targetValue = selectedIndex.toFloat(),
+                animationSpec = spring(dampingRatio = 0.85f, stiffness = 440f),
+                label = "store_control_section_slide"
             )
-            Spacer(Modifier.size(5.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                ),
-                color = if (selected) palette.textPrimary else palette.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+
+            Surface(
+                modifier = Modifier
+                    .width(slotWidth)
+                    .height(48.dp)
+                    .graphicsLayer {
+                        val dir = if (isRtl) -1f else 1f
+                        translationX = dir * animatedIndex * slotWidthPx
+                    },
+                shape = RoundedCornerShape(24.dp),
+                color = activePillColor,
+                tonalElevation = 0.dp,
+                shadowElevation = if (palette.isDark) 0.dp else 1.5.dp
+            ) {}
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                items.forEach { (tab, label, icon) ->
+                    val selected = tab == activeTab
+                    val accentColor = accents[tab] ?: palette.accentBlue
+                    val iconTint by animateColorAsState(
+                        targetValue = if (selected) accentColor else palette.textSecondary,
+                        animationSpec = spring(stiffness = 440f),
+                        label = "store_tab_icon_tint"
+                    )
+                    val labelColor by animateColorAsState(
+                        targetValue = if (selected) palette.textPrimary else palette.textSecondary,
+                        animationSpec = spring(stiffness = 440f),
+                        label = "store_tab_label_tint"
+                    )
+                    val iconScale by animateFloatAsState(
+                        targetValue = if (selected) 1.07f else 0.95f,
+                        animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
+                        label = "store_tab_icon_scale"
+                    )
+                    val tabInteraction = remember { MutableInteractionSource() }
+
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(24.dp))
+                            .clickable(
+                                interactionSource = tabInteraction,
+                                indication = null
+                            ) { onTabSelected(tab) }
+                            .testTag(testTags[tab].orEmpty()),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = label,
+                                tint = iconTint,
+                                modifier = Modifier
+                                    .size(18.dp)
+                                    .scale(iconScale)
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = labelColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

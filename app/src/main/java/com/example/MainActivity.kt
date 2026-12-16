@@ -653,9 +653,10 @@ private fun AuthenticatedGamePulseShell(
                                 val targetIsDev = if (isOwn) {
                                     isDeveloper
                                 } else {
-                                    val configuredDevUid = devConfig?.developerUid.orEmpty()
                                     viewedAuthorFallbackIsDev ||
-                                        (configuredDevUid.isNotBlank() && targetUid == configuredDevUid)
+                                        devConfig?.developerUid == targetUid ||
+                                        devConfig?.originalDeveloperUid == targetUid ||
+                                        (devConfig?.authorizedUids?.contains(targetUid) == true)
                                 }
                                 val targetRegion = if (isOwn) {
                                     creatorRegion

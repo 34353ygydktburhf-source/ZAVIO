@@ -558,7 +558,7 @@ fun EditorialCommunityPostCard(
                                 shape = RoundedCornerShape(7.dp)
                             )
                             Text(
-                                text = if (strings.isArabic) matchedGame.titleAr else matchedGame.title,
+                                text = matchedGame.title.ifBlank { matchedGame.titleAr },
                                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                 color = Color.White,
                                 maxLines = 1,
@@ -1609,7 +1609,7 @@ fun CreatePlayerPostSheet(
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(catalogGames.take(12), key = { it.id }) { g ->
-                    val label = if (strings.isArabic) g.titleAr else g.title
+                    val label = g.title.ifBlank { g.titleAr }
                     GlassPill(
                         text = label,
                         accentColor = CyberViolet,
@@ -1751,7 +1751,7 @@ fun CreatePlayerPostSheet(
                 onClick = {
                     isSubmitting = true
                     val gId = chosenGame?.id ?: resolvedCustomIcon?.gameId.orEmpty()
-                    val gTitle = chosenGame?.let { if (strings.isArabic) it.titleAr else it.title }
+                    val gTitle = chosenGame?.let { it.title.ifBlank { it.titleAr } }
                         ?: resolvedCustomIcon?.canonicalTitle?.ifBlank { customGameName.trim() }
                         ?: customGameName.trim()
                     onPublish(gId, gTitle, headline, chosenTopic, postBody, selectedImagesBase64.toList()) { success ->

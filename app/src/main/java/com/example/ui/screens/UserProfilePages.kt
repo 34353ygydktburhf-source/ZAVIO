@@ -662,7 +662,7 @@ internal fun MyProfileShowcasePage(
                                                 shape = RoundedCornerShape(15.dp)
                                             )
                                             Text(
-                                                text = if (strings.isArabic) game.titleAr else game.title,
+                                                text = game.title.ifBlank { game.titleAr },
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                                                 color = palette.textPrimary,
                                                 maxLines = 1,
@@ -1186,7 +1186,7 @@ internal fun EditAccountSubPage(
                                     )
                                     Text(
                                         text = if (strings.isArabic) {
-                                            "مقترح تلقائياً: ${autoBannerGame.titleAr}"
+                                            "مقترح تلقائياً: ${autoBannerGame.title.ifBlank { autoBannerGame.titleAr }}"
                                         } else {
                                             "Auto-suggested: ${autoBannerGame.title}"
                                         },
@@ -1257,7 +1257,7 @@ internal fun EditAccountSubPage(
                                                 }
                                         ) {
                                             Text(
-                                                text = if (strings.isArabic) game.titleAr else game.title,
+                                                text = game.title.ifBlank { game.titleAr },
                                                 style = MaterialTheme.typography.labelSmall.copy(
                                                     fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
                                                 ),
@@ -1577,7 +1577,7 @@ internal fun EditAccountSubPage(
                                             }
                                         }
                                         Text(
-                                            text = if (strings.isArabic) game.titleAr else game.title,
+                                            text = game.title.ifBlank { game.titleAr },
                                             style = MaterialTheme.typography.labelSmall.copy(
                                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                             ),

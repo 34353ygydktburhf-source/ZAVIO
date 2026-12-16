@@ -641,8 +641,8 @@ private fun ModernAiChatBubble(
                     val suggestedTitle = message.suggestedGameTitle?.takeIf { it.isNotBlank() }
                     if (attached != null || suggestedTitle != null) {
                         val displayName = when {
-                            attached != null -> if (isArabic) attached.titleAr else attached.title
-                            knownCatalogGame != null -> if (isArabic) knownCatalogGame.titleAr else knownCatalogGame.title
+                            attached != null -> attached.title.ifBlank { attached.titleAr }
+                            knownCatalogGame != null -> knownCatalogGame.title.ifBlank { knownCatalogGame.titleAr }
                             else -> suggestedTitle.orEmpty()
                         }
                         val triggerTitle = suggestedTitle ?: attached?.title.orEmpty()
@@ -754,11 +754,11 @@ private fun AiTailoredPlanDialog(
     val palette = ZavioTheme.colors
     val attached = message.attachedDossier
     val displayTitle = when {
-        attached != null -> if (isArabic) attached.titleAr else attached.title
+        attached != null -> attached.title.ifBlank { attached.titleAr }
         fallbackTitle.isNotBlank() -> fallbackTitle
         else -> message.suggestedGameTitle.orEmpty()
     }
-    val displayGenre = attached?.let { if (isArabic) it.genreAr else it.genre }.orEmpty()
+    val displayGenre = attached?.genre?.let { com.example.data.model.compactGenreLabel(it) }.orEmpty()
 
     var appeared by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appeared = true }

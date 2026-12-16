@@ -103,6 +103,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.catalog.GlobalGamesCatalog
 import com.example.data.model.DeveloperConfig
@@ -197,7 +198,6 @@ fun StoreAndSupportScreen(
     val storeBannerBase64 = developerConfig?.storeBannerBase64.orEmpty()
     val storeBannerVisible = developerConfig?.storeBannerVisible ?: true
     val storeBannerScaleMode = developerConfig?.storeBannerScaleMode?.ifBlank { "CROP" } ?: "CROP"
-    val storeGridColumns = (developerConfig?.storeGridColumns?.toInt() ?: 3).coerceIn(2, 3)
     val showPackageBadges = developerConfig?.storeShowPackageBadges ?: true
 
     val rechargeGameEntries = remember(storeItems, allGames, developerConfig) {
@@ -213,23 +213,34 @@ fun StoreAndSupportScreen(
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (activeGameTitle == null) {
-            // STORE LANDING: Pure Storefront Banner + Configurable Game Icons Grid + Store Control Entry
+            // STORE LANDING: Compact Mascot Header + Horizontal 2-Row Popular Grids + Spotlight Game Banners
             val density = LocalDensity.current
             var landingHeaderHeightPx by remember { mutableIntStateOf(0) }
             val landingTopPadding = if (landingHeaderHeightPx > 0) {
                 with(density) { landingHeaderHeightPx.toDp() }
             } else {
-                104.dp
+                86.dp
+            }
+
+            val popularSectionGames = remember(rechargeGameEntries) { rechargeGameEntries.take(8) }
+            val remainingSectionGames = remember(rechargeGameEntries) { rechargeGameEntries.drop(8) }
+            val secondarySectionGames = remember(remainingSectionGames) { remainingSectionGames.take(8) }
+            val trailingSectionGames = remember(remainingSectionGames) { remainingSectionGames.drop(8) }
+            val spotlightBannerOne = remember(rechargeGameEntries) {
+                rechargeGameEntries.firstOrNull { it.matchedGame != null } ?: rechargeGameEntries.firstOrNull()
+            }
+            val spotlightBannerTwo = remember(rechargeGameEntries, spotlightBannerOne) {
+                rechargeGameEntries.firstOrNull { it != spotlightBannerOne && it.matchedGame != null }
+                    ?: rechargeGameEntries.firstOrNull { it != spotlightBannerOne }
             }
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(top = landingTopPadding + 14.dp, bottom = 140.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                contentPadding = PaddingValues(top = landingTopPadding + 12.dp, bottom = 140.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                // Pure Storefront Hero Banner ONLY (all store edits live inside Store Control Center)
                 if (storeBannerVisible) {
-                    item {
+                    item(key = "store_hero_banner") {
                         Surface(
                             shape = RoundedCornerShape(22.dp),
                             color = Color(0xFF0E081C),
@@ -253,29 +264,8 @@ fun StoreAndSupportScreen(
                     }
                 }
 
-                // Game Icons Grid Header
-                item {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Text(
-                            text = strings.storeAllGamesSectionTitle,
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = palette.textPrimary
-                        )
-                        Text(
-                            text = strings.storeSelectGameSubtitle,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = palette.textSecondary
-                        )
-                    }
-                }
-
                 if (storeItemsState is DataState.Loading && storeItems.isEmpty()) {
-                    item {
+                    item(key = "store_loading_indicator") {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -287,56 +277,138 @@ fun StoreAndSupportScreen(
                     }
                 }
 
-                // Dynamic 2- or 3-Column Game Icons Grid controlled by developer settings
-                val gridRows = rechargeGameEntries.chunked(storeGridColumns)
-                items(
-                    items = gridRows,
-                    key = { row -> row.joinToString("|") { it.title } }
-                ) { rowEntries ->
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        rowEntries.forEach { entry ->
-                            val title = entry.title
-                            val matched = entry.matchedGame
-                            val iconUrl = entry.iconUrl
-                            val displayName = if (strings.isArabic && matched != null) {
-                                matched.titleAr
-                            } else {
-                                matched?.title ?: title
+                // Section 1: 2-Row Horizontal Scrollable Popular Games (PUBG Mobile, Free Fire, Genshin Impact, Call of Duty, Clash of Clans...)
+                if (popularSectionGames.isNotEmpty()) {
+                    item(key = "store_popular_header") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (strings.isArabic) "الأكثر طلباً في المتجر" else "Popular Store Games",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = palette.textPrimary
+                                )
+                                Text(
+                                    text = strings.storeSelectGameSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.textSecondary
+                                )
                             }
-                            val packageCount = remember(storeItems, title, matched) {
-                                storeItems.count { item -> matchesStoreGameTitle(item, title, matched) }
+                        }
+                    }
+
+                    item(key = "store_popular_two_row_strip") {
+                        StoreHorizontalGamesSection(
+                            entries = popularSectionGames,
+                            storeItems = storeItems,
+                            showPackageBadges = showPackageBadges,
+                            twoRows = popularSectionGames.size >= 4,
+                            onSelectGame = { entry ->
+                                selectedCategory = null
+                                selectedGameTitle = entry.title
                             }
-                            val tagSuffix = title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
-                            StoreGameGridTile(
-                                label = displayName,
-                                game = matched,
-                                fallbackIconUrl = iconUrl,
-                                packageCount = packageCount,
-                                showPackageBadge = showPackageBadges,
-                                isFeatured = entry.isFeatured,
-                                onClick = {
-                                    selectedCategory = null
-                                    selectedGameTitle = title
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("store_game_tile_$tagSuffix")
-                            )
-                        }
-                        repeat(storeGridColumns - rowEntries.size) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
+                        )
                     }
                 }
 
-                // Standalone Store Control Entry (Isolated from App & Developer settings)
+                // Spotlight Banner 1 (Featured Top Game Showcase)
+                if (spotlightBannerOne != null) {
+                    item(key = "store_spotlight_banner_1") {
+                        StoreGameSpotlightBanner(
+                            entry = spotlightBannerOne,
+                            badgeText = if (strings.isArabic) "الأكثر شحناً" else "Featured Top-Up",
+                            subtitleText = if (strings.isArabic) {
+                                "اشحن مباشرة واكتشف أحدث الحزم والعروض"
+                            } else {
+                                "Instant recharge packages & verified offers"
+                            },
+                            ctaText = if (strings.isArabic) "تصفح الحزم" else "View Offers",
+                            onClick = {
+                                selectedCategory = null
+                                selectedGameTitle = spotlightBannerOne.title
+                            }
+                        )
+                    }
+                }
+
+                // Section 2: Second 2-Row Horizontal Scrollable Store Strip
+                if (secondarySectionGames.isNotEmpty()) {
+                    item(key = "store_more_header") {
+                        Text(
+                            text = if (strings.isArabic) "ألعاب متاحة للشحن" else "More Store Games",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.textPrimary,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+
+                    item(key = "store_secondary_horizontal_strip") {
+                        StoreHorizontalGamesSection(
+                            entries = secondarySectionGames,
+                            storeItems = storeItems,
+                            showPackageBadges = showPackageBadges,
+                            twoRows = secondarySectionGames.size >= 4,
+                            onSelectGame = { entry ->
+                                selectedCategory = null
+                                selectedGameTitle = entry.title
+                            }
+                        )
+                    }
+                }
+
+                // Spotlight Banner 2
+                if (spotlightBannerTwo != null) {
+                    item(key = "store_spotlight_banner_2") {
+                        StoreGameSpotlightBanner(
+                            entry = spotlightBannerTwo,
+                            badgeText = if (strings.isArabic) "عروض مميزة" else "Spotlight Deals",
+                            subtitleText = if (strings.isArabic) {
+                                "بطاقات واشتراكات شهرية وحسابات موثوقة"
+                            } else {
+                                "Monthly passes, gift cards & verified packs"
+                            },
+                            ctaText = if (strings.isArabic) "دخول المتجر" else "Open Store",
+                            onClick = {
+                                selectedCategory = null
+                                selectedGameTitle = spotlightBannerTwo.title
+                            }
+                        )
+                    }
+                }
+
+                // Section 3: 1-Row Horizontal Strip of Remaining Games
+                if (trailingSectionGames.isNotEmpty()) {
+                    item(key = "store_trailing_header") {
+                        Text(
+                            text = if (strings.isArabic) "استكشف المزيد" else "Discover More",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.textPrimary,
+                            modifier = Modifier.padding(horizontal = 16.dp)
+                        )
+                    }
+
+                    item(key = "store_trailing_single_row_strip") {
+                        StoreHorizontalGamesSection(
+                            entries = trailingSectionGames,
+                            storeItems = storeItems,
+                            showPackageBadges = showPackageBadges,
+                            twoRows = false,
+                            onSelectGame = { entry ->
+                                selectedCategory = null
+                                selectedGameTitle = entry.title
+                            }
+                        )
+                    }
+                }
+
+                // Standalone Store Control Entry
                 if (isDeveloper) {
-                    item {
+                    item(key = "store_dev_control_entry") {
                         Surface(
                             shape = RoundedCornerShape(22.dp),
                             color = palette.surfaceCard,
@@ -357,13 +429,40 @@ fun StoreAndSupportScreen(
                 }
             }
 
-            GlassPageHeader(
-                title = strings.inAppStoreTitle,
-                subtitle = storeBrandTitle.ifBlank { strings.inAppStoreSubtitle },
+            // Compact, thicker Store Top Header Bar with ZAVIO Mascot + "ستور"/"Store" only (no subtitle)
+            FrostedStickyHeader(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .onSizeChanged { landingHeaderHeightPx = it.height },
-                trailingContent = {
+                bevelThickness = 2.25.dp,
+                extraRichFrost = true
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        ZavioMoodMascot(
+                            mood = ZavioMood.SUNBEAM,
+                            size = 30.dp
+                        )
+                        Text(
+                            text = if (strings.isArabic) "ستور" else "Store",
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = palette.textPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                     if (isDeveloper) {
                         Surface(
                             shape = CircleShape,
@@ -383,9 +482,9 @@ fun StoreAndSupportScreen(
                         }
                     }
                 }
-            )
+            }
         } else {
-            // DEDICATED GAME STORE SUB-PAGE: Banner + Icon + Title ONLY + Store Sections + Game Packages
+            // DEDICATED GAME STORE SUB-PAGE: Banner + Icon + English Title ONLY + Store Sections + Game Packages
             val activeEntry = remember(activeGameTitle, rechargeGameEntries) {
                 rechargeGameEntries.firstOrNull { it.title.equals(activeGameTitle, ignoreCase = true) }
             }
@@ -393,11 +492,7 @@ fun StoreAndSupportScreen(
                 matchGameForStoreItem(activeGameTitle, allGames)
             }
             val fallbackIconUrl = activeEntry?.iconUrl.orEmpty()
-            val displayGameTitle = if (strings.isArabic && matchedGame != null) {
-                matchedGame.titleAr
-            } else {
-                matchedGame?.title ?: activeGameTitle
-            }
+            val displayGameTitle = matchedGame?.title?.ifBlank { activeGameTitle } ?: activeGameTitle
             val gameItems = remember(storeItems, activeGameTitle, matchedGame) {
                 storeItems.filter { item -> matchesStoreGameTitle(item, activeGameTitle, matchedGame) }
             }
@@ -928,64 +1023,288 @@ private fun resolveCategoryLabel(spec: StoreCategorySpec, isArabic: Boolean): St
     if (isArabic) spec.labelAr.ifBlank { spec.labelEn } else spec.labelEn.ifBlank { spec.labelAr }
 
 @Composable
+private fun StoreHorizontalGamesSection(
+    entries: List<StoreGameEntry>,
+    storeItems: List<StoreItem>,
+    showPackageBadges: Boolean,
+    twoRows: Boolean,
+    onSelectGame: (StoreGameEntry) -> Unit
+) {
+    if (entries.isEmpty()) return
+    if (twoRows) {
+        val columns = remember(entries) { entries.chunked(2) }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(
+                items = columns,
+                key = { col -> col.joinToString("|") { it.title } }
+            ) { colEntries ->
+                Column(
+                    modifier = Modifier.width(104.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    colEntries.forEach { entry ->
+                        val title = entry.title
+                        val matched = entry.matchedGame
+                        val displayName = matched?.title?.ifBlank { title } ?: title
+                        val packageCount = remember(storeItems, title, matched) {
+                            storeItems.count { item -> matchesStoreGameTitle(item, title, matched) }
+                        }
+                        val tagSuffix = title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+                        StoreGameGridTile(
+                            label = displayName,
+                            game = matched,
+                            fallbackIconUrl = entry.iconUrl,
+                            packageCount = packageCount,
+                            showPackageBadge = showPackageBadges,
+                            isFeatured = entry.isFeatured,
+                            onClick = { onSelectGame(entry) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("store_game_tile_$tagSuffix")
+                        )
+                    }
+                }
+            }
+        }
+    } else {
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            items(entries, key = { "store_row_${it.title}" }) { entry ->
+                val title = entry.title
+                val matched = entry.matchedGame
+                val displayName = matched?.title?.ifBlank { title } ?: title
+                val packageCount = remember(storeItems, title, matched) {
+                    storeItems.count { item -> matchesStoreGameTitle(item, title, matched) }
+                }
+                val tagSuffix = title.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+                StoreGameGridTile(
+                    label = displayName,
+                    game = matched,
+                    fallbackIconUrl = entry.iconUrl,
+                    packageCount = packageCount,
+                    showPackageBadge = showPackageBadges,
+                    isFeatured = entry.isFeatured,
+                    onClick = { onSelectGame(entry) },
+                    modifier = Modifier
+                        .width(96.dp)
+                        .testTag("store_game_tile_$tagSuffix")
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StoreGameSpotlightBanner(
+    entry: StoreGameEntry,
+    badgeText: String,
+    subtitleText: String,
+    ctaText: String,
+    onClick: () -> Unit
+) {
+    val palette = ZavioTheme.colors
+    val matched = entry.matchedGame
+    val englishTitle = matched?.title?.ifBlank { entry.title } ?: entry.title
+    val tagSuffix = englishTitle.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')
+
+    Surface(
+        shape = RoundedCornerShape(22.dp),
+        color = palette.surfaceElevated,
+        border = BorderStroke(0.85.dp, palette.glassBorder),
+        shadowElevation = if (palette.isDark) 6.dp else 4.dp,
+        modifier = Modifier
+            .padding(horizontal = 16.dp)
+            .fillMaxWidth()
+            .aspectRatio(16f / 7.4f)
+            .clip(RoundedCornerShape(22.dp))
+            .clickable(onClick = onClick)
+            .testTag("store_spotlight_banner_$tagSuffix")
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (matched != null) {
+                GameBannerImage(
+                    game = matched,
+                    contentDescription = englishTitle,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    CyberViolet.copy(alpha = 0.45f),
+                                    ElectricCyan.copy(alpha = 0.28f),
+                                    Color(0xFF0A0F1F)
+                                )
+                            )
+                        )
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color.Black.copy(alpha = 0.16f),
+                                Color.Black.copy(alpha = 0.42f),
+                                Color.Black.copy(alpha = 0.88f)
+                            )
+                        )
+                    )
+            )
+
+            Surface(
+                shape = CircleShape,
+                color = EmeraldPulse.copy(alpha = 0.90f),
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = Color.Black,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                when {
+                    matched != null -> {
+                        GameIconImage(
+                            game = matched,
+                            size = 44.dp,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                    entry.iconUrl.isNotBlank() -> {
+                        GameIconUrlAvatar(
+                            gameTitle = englishTitle,
+                            iconUrl = entry.iconUrl,
+                            size = 44.dp,
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    }
+                    else -> {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.surfaceCard),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.SportsEsports,
+                                contentDescription = englishTitle,
+                                tint = ElectricCyan,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = englishTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = subtitleText,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color.White.copy(alpha = 0.84f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Surface(
+                    shape = CircleShape,
+                    color = EmeraldPulse
+                ) {
+                    Text(
+                        text = ctaText,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.Black,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun StoreGameGridTile(
     label: String,
     game: GameDossier?,
     fallbackIconUrl: String,
-    packageCount: Int,
-    showPackageBadge: Boolean = true,
-    isFeatured: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") packageCount: Int,
+    @Suppress("UNUSED_PARAMETER") showPackageBadge: Boolean = true,
+    @Suppress("UNUSED_PARAMETER") isFeatured: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = palette.surfaceCard,
-        border = BorderStroke(
-            if (isFeatured) 1.0.dp else 0.75.dp,
-            when {
-                isFeatured -> SunsetAmber.copy(alpha = 0.55f)
-                packageCount > 0 -> EmeraldPulse.copy(alpha = 0.35f)
-                else -> palette.borderDim
-            }
-        ),
+    Column(
         modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .size(62.dp)
+                .clip(RoundedCornerShape(16.dp)),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(palette.surfaceElevated),
-                contentAlignment = Alignment.Center
-            ) {
-                when {
-                    game != null -> {
-                        GameIconImage(
-                            game = game,
-                            size = 64.dp,
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                    }
-                    fallbackIconUrl.isNotBlank() -> {
-                        GameIconUrlAvatar(
-                            gameTitle = label,
-                            iconUrl = fallbackIconUrl,
-                            size = 64.dp,
-                            shape = RoundedCornerShape(16.dp)
-                        )
-                    }
-                    else -> {
+            when {
+                game != null -> {
+                    GameIconImage(
+                        game = game,
+                        size = 62.dp,
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                }
+                fallbackIconUrl.isNotBlank() -> {
+                    GameIconUrlAvatar(
+                        gameTitle = label,
+                        iconUrl = fallbackIconUrl,
+                        size = 62.dp,
+                        shape = RoundedCornerShape(16.dp)
+                    )
+                }
+                else -> {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(palette.surfaceElevated),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.SportsEsports,
                             contentDescription = label,
@@ -995,32 +1314,20 @@ private fun StoreGameGridTile(
                     }
                 }
             }
-
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                color = palette.textPrimary,
-                maxLines = 2,
-                minLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-
-            if (showPackageBadge) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (packageCount > 0) EmeraldPulse.copy(alpha = 0.14f) else palette.surfaceElevated
-                ) {
-                    Text(
-                        text = strings.storePackagesCountLabel(packageCount),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (packageCount > 0) EmeraldPulse else palette.textSecondary,
-                        maxLines = 1,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
-                }
-            }
         }
+
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 15.sp
+            ),
+            color = palette.textPrimary,
+            maxLines = 2,
+            minLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

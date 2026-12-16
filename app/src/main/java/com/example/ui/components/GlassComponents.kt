@@ -67,6 +67,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.ElectricCyan
@@ -193,20 +194,72 @@ fun GlassPill(
 fun FrostedStickyHeader(
     modifier: Modifier = Modifier,
     showBottomDivider: Boolean = true,
+    bevelThickness: Dp = 1.5.dp,
+    extraRichFrost: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val palette = ZavioTheme.colors
-    val frostedBrush = remember(palette.isDark, palette.surfaceFrosted) {
+    val frostedBrush = remember(palette.isDark, extraRichFrost) {
+        Brush.verticalGradient(
+            colors = if (palette.isDark) {
+                if (extraRichFrost) {
+                    listOf(
+                        Color(0xF503050B),
+                        Color(0xEB060A15),
+                        Color(0xDC0A1020)
+                    )
+                } else {
+                    listOf(
+                        Color(0xEB03050B),
+                        Color(0xD9060913),
+                        Color(0xC2090E1C)
+                    )
+                }
+            } else {
+                if (extraRichFrost) {
+                    listOf(
+                        Color(0xF2CBD6E6),
+                        Color(0xE6D6E0EE),
+                        Color(0xD9DFE8F5)
+                    )
+                } else {
+                    listOf(
+                        Color(0xE8D1DBE9),
+                        Color(0xD4DCE5F2),
+                        Color(0xBEE3ECF7)
+                    )
+                }
+            }
+        )
+    }
+    val glassSheenBrush = remember(palette.isDark) {
         Brush.verticalGradient(
             colors = if (palette.isDark) {
                 listOf(
-                    palette.surfaceFrosted.copy(alpha = 0.94f),
-                    palette.surfaceFrosted.copy(alpha = 0.85f)
+                    Color.White.copy(alpha = 0.06f),
+                    Color.Transparent
                 )
             } else {
                 listOf(
-                    palette.surfaceFrosted.copy(alpha = 0.95f),
-                    palette.surfaceFrosted.copy(alpha = 0.88f)
+                    Color.White.copy(alpha = 0.26f),
+                    Color.Transparent
+                )
+            }
+        )
+    }
+    val bevelDividerBrush = remember(palette.isDark, extraRichFrost) {
+        Brush.horizontalGradient(
+            colors = if (palette.isDark) {
+                listOf(
+                    Color.White.copy(alpha = if (extraRichFrost) 0.14f else 0.10f),
+                    ElectricCyan.copy(alpha = if (extraRichFrost) 0.34f else 0.22f),
+                    Color.White.copy(alpha = if (extraRichFrost) 0.18f else 0.14f)
+                )
+            } else {
+                listOf(
+                    Color(0xFF94A3B8).copy(alpha = if (extraRichFrost) 0.44f else 0.34f),
+                    Color(0xFF64748B).copy(alpha = if (extraRichFrost) 0.56f else 0.44f),
+                    Color(0xFF94A3B8).copy(alpha = if (extraRichFrost) 0.44f else 0.34f)
                 )
             }
         )
@@ -216,13 +269,21 @@ fun FrostedStickyHeader(
         modifier = modifier
             .fillMaxWidth()
             .background(frostedBrush)
+            .background(glassSheenBrush)
     ) {
         Spacer(modifier = Modifier.statusBarsPadding())
-        content()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 3.dp, bottom = 6.dp),
+            content = content
+        )
         if (showBottomDivider) {
-            HorizontalDivider(
-                thickness = 0.75.dp,
-                color = palette.glassBorder
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(bevelThickness)
+                    .background(bevelDividerBrush)
             )
         }
     }

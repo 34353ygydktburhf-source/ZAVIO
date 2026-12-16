@@ -986,7 +986,7 @@ fun SupportThreadChatScreen(
                                 }
                                 onSendAppShare(
                                     thread,
-                                    if (strings.isArabic) game.titleAr else game.title,
+                                    game.title.ifBlank { game.titleAr },
                                     game.androidPackage,
                                     url
                                 ) {}
@@ -1000,7 +1000,7 @@ fun SupportThreadChatScreen(
                             GameIconImage(game = game, size = 42.dp, shape = RoundedCornerShape(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = if (strings.isArabic) game.titleAr else game.title,
+                                    text = game.title.ifBlank { game.titleAr },
                                     color = palette.textPrimary,
                                     style = MaterialTheme.typography.titleSmall,
                                     maxLines = 1,

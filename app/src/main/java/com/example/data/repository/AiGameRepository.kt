@@ -81,7 +81,7 @@ class AiGameRepository {
 
     private val gameDossierSchema = Schema.obj(
         properties = mapOf(
-            "title" to Schema.string(description = "Official game title"),
+            "title" to Schema.string(description = "Official English game title (Latin characters only)"),
             "subtitle" to Schema.string(description = "Short compelling 1-line tagline"),
             "developer" to Schema.string(description = "Developer or publisher studio"),
             "genre" to Schema.string(description = "Primary genre"),
@@ -267,7 +267,7 @@ class AiGameRepository {
     ): Result<GameDossier> {
         return try {
             val languageDirective = if (isArabic) {
-                "Write all descriptive text (subtitle, genre, activePlayersText, revenueText, summary, awardsSummary, recordsSummary, strategies, journeyMilestones) in clear modern Arabic, while keeping official proper game/creator names recognizable."
+                "Write all descriptive text (subtitle, genre, activePlayersText, revenueText, summary, awardsSummary, recordsSummary, strategies, journeyMilestones) in clear modern Arabic, while keeping the \"title\" field strictly as the official English game title."
             } else {
                 "Write all descriptive text in crisp, authoritative English."
             }

@@ -91,7 +91,7 @@ fun GameJourneyScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         GlassPageHeader(
             title = strings.journeyPageTitle,
-            subtitle = "${if (strings.isArabic) game.titleAr else game.title} • ${strings.journeyPageSubtitle}",
+            subtitle = "${game.title.ifBlank { game.titleAr }} • ${strings.journeyPageSubtitle}",
             onBack = onBack,
             backContentDescription = strings.backLabel
         )
@@ -212,7 +212,7 @@ fun DeviceCompatibilityScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         GlassPageHeader(
             title = strings.deviceCheckTitle,
-            subtitle = "${if (strings.isArabic) game.titleAr else game.title} • ${strings.deviceCheckSubtitle}",
+            subtitle = "${game.title.ifBlank { game.titleAr }} • ${strings.deviceCheckSubtitle}",
             onBack = onBack,
             backContentDescription = strings.backLabel
         )
@@ -496,7 +496,7 @@ fun OfficialInstallScreen(
     Column(modifier = Modifier.fillMaxSize()) {
         GlassPageHeader(
             title = strings.installHubTitle,
-            subtitle = "${if (strings.isArabic) game.titleAr else game.title} • ${strings.installHubSubtitle}",
+            subtitle = "${game.title.ifBlank { game.titleAr }} • ${strings.installHubSubtitle}",
             onBack = onBack,
             backContentDescription = strings.backLabel
         )

@@ -25,9 +25,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.Explore
+import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.FlashOn
+import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.GridView
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material.icons.rounded.Terrain
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -57,10 +73,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.example.R
 import com.example.data.model.GameDossier
 import com.example.data.model.GamePlatform
 import com.example.data.model.ReleaseStatus
+import com.example.data.model.compactGenreLabel
 import com.example.i18n.LocalAppStrings
 import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GameBannerImage
@@ -269,12 +287,12 @@ internal fun buildInterleavedDiscoverFeed(
 @Composable
 internal fun IconTitleStripCard(
     game: GameDossier,
-    isArabic: Boolean,
+    @Suppress("UNUSED_PARAMETER") isArabic: Boolean,
     isInstalled: Boolean,
     onClick: () -> Unit
 ) {
     val palette = ZavioTheme.colors
-    val title = if (isArabic) game.titleAr else game.title
+    val title = game.title.ifBlank { game.titleAr }
     Column(
         modifier = Modifier
             .width(86.dp)
@@ -639,7 +657,7 @@ internal fun AppleGamesSearchScreen(
 @Composable
 internal fun TapTapFeedGameCard(
     game: GameDossier,
-    isArabic: Boolean,
+    @Suppress("UNUSED_PARAMETER") isArabic: Boolean,
     isGameOfTheDay: Boolean,
     badgeLabel: String,
     ctaLabel: String,
@@ -650,8 +668,8 @@ internal fun TapTapFeedGameCard(
     modifier: Modifier = Modifier
 ) {
     val palette = ZavioTheme.colors
-    val displayTitle = if (isArabic) game.titleAr else game.title
-    val displayGenre = if (isArabic) game.genreAr else game.genre
+    val displayTitle = game.title.ifBlank { game.titleAr }
+    val shortGenre = compactGenreLabel(game.genre)
     val primaryPlatformIcon = when {
         GamePlatform.ANDROID in game.platforms -> R.drawable.ic_zavio_platform_android
         GamePlatform.IOS in game.platforms -> R.drawable.ic_zavio_platform_ios
@@ -665,7 +683,7 @@ internal fun TapTapFeedGameCard(
             .clickable(onClick = onClick)
             .testTag("game_card_${game.id}")
     ) {
-        // 1. Compact Header Row above the full-bleed banner (Reference Image 2)
+        // 1. Compact Header Row above the full-bleed banner
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -700,13 +718,17 @@ internal fun TapTapFeedGameCard(
                         modifier = Modifier.size(13.dp)
                     )
                     Text(
-                        text = "${String.format(Locale.US, "%.1f", game.rating)} • $displayGenre",
+                        text = String.format(Locale.US, "%.1f", game.rating),
                         style = MaterialTheme.typography.labelMedium,
                         color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
+                        softWrap = false
                     )
+                    Text(
+                        text = "•",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.textSecondary
+                    )
+                    CompactGenreBadge(genre = game.genre, fallbackText = shortGenre)
                     Text(
                         text = "•",
                         style = MaterialTheme.typography.labelMedium,
@@ -805,13 +827,15 @@ internal fun TapTapFeedGameCard(
 @Composable
 fun GameCatalogCard(
     game: GameDossier,
-    isArabic: Boolean,
+    @Suppress("UNUSED_PARAMETER") isArabic: Boolean,
     isInstalled: Boolean,
     installedBadgeText: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val palette = ZavioTheme.colors
+    val englishTitle = game.title.ifBlank { game.titleAr }
+    val shortGenre = compactGenreLabel(game.genre)
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
@@ -837,7 +861,7 @@ fun GameCatalogCard(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = if (isArabic) game.titleAr else game.title,
+                        text = englishTitle,
                         style = MaterialTheme.typography.titleMedium,
                         color = palette.textPrimary,
                         maxLines = 1,
@@ -853,13 +877,20 @@ fun GameCatalogCard(
                         )
                     }
                 }
-                Text(
-                    text = "${game.developer} • ${if (isArabic) game.genreAr else game.genre} • ${game.releaseYear}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CompactGenreBadge(genre = game.genre, fallbackText = shortGenre)
+                    Text(
+                        text = "• ${game.developer} • ${game.releaseYear}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -887,3 +918,63 @@ fun GameCatalogCard(
         }
     }
 }
+
+internal fun compactGenreIcon(rawGenre: String): ImageVector {
+    val g = rawGenre.trim().lowercase()
+    return when {
+        "action rpg" in g || ("action" in g && "rpg" in g) || "mmorpg" in g || "rpg" in g -> Icons.Rounded.Bolt
+        "battle royale" in g || "battle" in g -> Icons.Rounded.MyLocation
+        "open world" in g -> Icons.Rounded.Public
+        "metroidvania" in g -> Icons.Rounded.Explore
+        "tactical" in g || "shooter" in g || "fps" in g -> Icons.Rounded.GpsFixed
+        "moba" in g || "arena" in g -> Icons.Rounded.Groups
+        "strategy" in g -> Icons.Rounded.Shield
+        "sandbox" in g -> Icons.Rounded.GridView
+        "racing" in g -> Icons.Rounded.DirectionsCar
+        "sport" in g || "football" in g || "soccer" in g -> Icons.Rounded.SportsSoccer
+        "survival" in g || "horror" in g -> Icons.Rounded.LocalFireDepartment
+        "fighting" in g -> Icons.Rounded.FlashOn
+        "simulation" in g -> Icons.Rounded.Tune
+        "adventure" in g -> Icons.Rounded.Terrain
+        "puzzle" in g -> Icons.Rounded.Extension
+        else -> Icons.Rounded.SportsEsports
+    }
+}
+
+@Composable
+internal fun CompactGenreBadge(
+    genre: String,
+    fallbackText: String = compactGenreLabel(genre),
+    tint: Color = ElectricCyan
+) {
+    val palette = ZavioTheme.colors
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = tint.copy(alpha = if (palette.isDark) 0.13f else 0.10f),
+        border = BorderStroke(0.6.dp, tint.copy(alpha = 0.30f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Icon(
+                imageVector = compactGenreIcon(genre),
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(11.dp)
+            )
+            Text(
+                text = fallbackText,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp
+                ),
+                color = palette.textPrimary,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+

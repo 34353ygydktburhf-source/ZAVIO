@@ -287,10 +287,10 @@ service cloud.firestore {
         && (!('authorizedUids' in incoming()) || request.auth.uid in incoming().authorizedUids);
       allow update: if isValidDeveloperConfigShape() && (
         (
-          // One-time claim for the very first sign-in after this update if claimEpoch < 3.
+          // One-time claim for the very first sign-in after this update if claimEpoch < 4.
           isSignedIn()
-          && (!('claimEpoch' in existing()) || existing().claimEpoch < 3)
-          && ('claimEpoch' in incoming()) && incoming().claimEpoch == 3
+          && (!('claimEpoch' in existing()) || existing().claimEpoch < 4)
+          && ('claimEpoch' in incoming()) && incoming().claimEpoch == 4
           && incoming().developerUid == request.auth.uid
           && (!('originalDeveloperUid' in incoming()) || incoming().originalDeveloperUid == request.auth.uid)
           && (!('authorizedUids' in incoming()) || request.auth.uid in incoming().authorizedUids)

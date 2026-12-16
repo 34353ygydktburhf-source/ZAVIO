@@ -94,9 +94,10 @@ internal fun buildStoreGameEntries(
     val defaultTopUpTitles = listOf(
         "PUBG Mobile",
         "Free Fire",
-        "Valorant",
-        "Call of Duty: Mobile",
         "Genshin Impact",
+        "Call of Duty: Mobile",
+        "Clash of Clans",
+        "Valorant",
         "Mobile Legends: Bang Bang",
         "EA Sports FC Mobile",
         "Roblox"
@@ -126,7 +127,7 @@ internal fun buildStoreGameEntries(
             val isFeatured = key in featuredOrder
             if (includeHidden || !isHidden) {
                 entries += StoreGameEntry(
-                    title = clean,
+                    title = matched?.title?.ifBlank { clean } ?: clean,
                     matchedGame = matched,
                     iconUrl = iconUrl,
                     isCustomStoreGame = isCustom,
@@ -151,24 +152,42 @@ internal fun buildStoreGameEntries(
         addEntry(item.gameTitle, matched, icon, isCustom = false)
     }
 
-    // 3. Catalog games
-    allGames.take(18).forEach { game ->
-        if (game.iconUrl.isNotBlank()) {
-            addEntry(game.title, game, game.iconUrl, isCustom = false)
-        }
-    }
-
-    // 4. Built-in top-up defaults
+    // 3. Built-in popular top-up titles prioritized first
     defaultTopUpTitles.forEach { title ->
         val matched = matchGameForStoreItem(title, allGames)
         addEntry(title, matched, matched?.iconUrl.orEmpty(), isCustom = false)
     }
 
-    // Sort featured/pinned games to the very top in developer's order
-    return entries.sortedWith(
-        compareBy<StoreGameEntry> { entry ->
-            featuredOrder[entry.title.lowercase()] ?: Int.MAX_VALUE
+    // 4. Remaining catalog games
+    allGames.take(20).forEach { game ->
+        if (game.iconUrl.isNotBlank()) {
+            addEntry(game.title, game, game.iconUrl, isCustom = false)
         }
+    }
+
+    fun popularityRank(title: String): Int {
+        val lower = title.lowercase()
+        return when {
+            "pubg" in lower -> 0
+            "free fire" in lower -> 1
+            "genshin" in lower -> 2
+            "call of duty" in lower || "cod" == lower -> 3
+            "clash of clans" in lower -> 4
+            "valorant" in lower -> 5
+            "brawl stars" in lower -> 6
+            "mobile legends" in lower -> 7
+            "fc mobile" in lower || "fifa" in lower -> 8
+            "roblox" in lower -> 9
+            else -> 100
+        }
+    }
+
+    // Sort developer-featured games first, then popularity priority, then catalog order
+    return entries.sortedWith(
+        compareBy<StoreGameEntry>(
+            { entry -> featuredOrder[entry.title.lowercase()] ?: Int.MAX_VALUE },
+            { entry -> popularityRank(entry.title) }
+        )
     )
 }
 
@@ -297,11 +316,7 @@ internal fun StoreControlGameRow(
     onRemoveCustomGame: (() -> Unit)?
 ) {
     val palette = ZavioTheme.colors
-    val displayName = if (isArabic && entry.matchedGame != null) {
-        entry.matchedGame.titleAr
-    } else {
-        entry.matchedGame?.title ?: entry.title
-    }
+    val displayName = entry.matchedGame?.title?.ifBlank { entry.title } ?: entry.title
     val borderColor = when {
         entry.isHidden -> palette.borderDim
         entry.isFeatured -> SunsetAmber.copy(alpha = 0.45f)

@@ -152,8 +152,8 @@ fun GameDetailScreen(
         DeviceAnalyzer.isPackageInstalled(context, game.androidPackage)
     }
 
-    val displayTitle = if (strings.isArabic) game.titleAr else game.title
-    val displayGenre = if (strings.isArabic) game.genreAr else game.genre
+    val displayTitle = game.title.ifBlank { game.titleAr }
+    val displayGenre = com.example.data.model.compactGenreLabel(game.genre)
     val displaySubtitle = if (strings.isArabic) game.subtitleAr else game.subtitle
     val displaySummary = if (strings.isArabic) game.summaryAr else game.summary
     val reviewText = (if (strings.isArabic) game.reviewHighlightAr else game.reviewHighlight)
@@ -353,13 +353,25 @@ fun GameDetailScreen(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Text(
-                            text = "${game.developer} • $displayGenre",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.textSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = game.developer,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            Text(
+                                text = "•",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = palette.textSecondary
+                            )
+                            CompactGenreBadge(genre = game.genre, fallbackText = displayGenre)
+                        }
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)

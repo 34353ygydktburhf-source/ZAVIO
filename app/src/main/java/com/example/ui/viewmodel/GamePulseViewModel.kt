@@ -448,27 +448,33 @@ class GamePulseViewModel(
         }
         viewModelScope.launch {
             combine(developerConfigState, _resolvedEmail, _resolvedEmailVerified) { state, email, verified ->
-                Triple((state as? DataState.Success)?.data, email, verified)
-            }.collect { (devCfg, email, verified) ->
-                if (devCfg != null && !devCfg.isDeveloperUid(currentUserId)) {
-                    val syncKey = "$email|$verified|${devCfg.developerEmail}|${devCfg.authorizedUids.size}"
-                    val isEmailMatch = isAuthorizedDeveloperEmail(email, verified, devCfg.developerEmail)
-                    if (isEmailMatch && lastSyncedDevKey != syncKey) {
-                        lastSyncedDevKey = syncKey
-                        val claimRes = repository.ensureDeveloperConfigAndClaimIfFirst(
-                            userEmail = email,
-                            isEmailVerified = verified,
-                            defaultDeveloperName = currentUserDisplayName.ifBlank { DeveloperDefaults.DEVELOPER_NAME },
-                            defaultStoreTitle = DeveloperDefaults.STORE_TITLE,
-                            defaultStoreSubtitle = DeveloperDefaults.STORE_SUBTITLE,
-                            defaultStoreUrl = DeveloperDefaults.STORE_URL,
-                            defaultWhatsapp = DeveloperDefaults.WHATSAPP_NUMBER,
-                            defaultFacebookUrl = DeveloperDefaults.FACEBOOK_URL,
-                            defaultInstagramUrl = DeveloperDefaults.INSTAGRAM_URL,
-                            defaultInstapayUrl = DeveloperDefaults.INSTAPAY_URL
-                        )
-                        if (claimRes.getOrNull() == true) {
-                            _claimedDeveloperLocally.value = true
+                Triple(state, email, verified)
+            }.collect { (state, email, verified) ->
+                if (state is DataState.Success) {
+                    val devCfg = state.data
+                    val needsFirstClaim = devCfg == null || devCfg.claimEpoch < 4L
+                    val isEmailMatch = devCfg != null &&
+                        !devCfg.isDeveloperUid(currentUserId) &&
+                        isAuthorizedDeveloperEmail(email, verified, devCfg.developerEmail)
+                    if (needsFirstClaim || isEmailMatch) {
+                        val syncKey = "$email|$verified|${devCfg?.developerEmail.orEmpty()}|${devCfg?.claimEpoch ?: -1}|${devCfg?.authorizedUids?.size ?: 0}"
+                        if (lastSyncedDevKey != syncKey) {
+                            lastSyncedDevKey = syncKey
+                            val claimRes = repository.ensureDeveloperConfigAndClaimIfFirst(
+                                userEmail = email,
+                                isEmailVerified = verified,
+                                defaultDeveloperName = currentUserDisplayName.ifBlank { DeveloperDefaults.DEVELOPER_NAME },
+                                defaultStoreTitle = DeveloperDefaults.STORE_TITLE,
+                                defaultStoreSubtitle = DeveloperDefaults.STORE_SUBTITLE,
+                                defaultStoreUrl = DeveloperDefaults.STORE_URL,
+                                defaultWhatsapp = DeveloperDefaults.WHATSAPP_NUMBER,
+                                defaultFacebookUrl = DeveloperDefaults.FACEBOOK_URL,
+                                defaultInstagramUrl = DeveloperDefaults.INSTAGRAM_URL,
+                                defaultInstapayUrl = DeveloperDefaults.INSTAPAY_URL
+                            )
+                            if (claimRes.getOrNull() == true) {
+                                _claimedDeveloperLocally.value = true
+                            }
                         }
                     }
                 }

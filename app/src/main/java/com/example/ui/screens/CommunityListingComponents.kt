@@ -1179,7 +1179,7 @@ fun CreateAdminPostSheet(
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(catalogGames.take(12), key = { it.id }) { g ->
-                    val label = if (strings.isArabic) g.titleAr else g.title
+                    val label = g.title.ifBlank { g.titleAr }
                     GlassPill(
                         text = label,
                         accentColor = ElectricCyan,
@@ -1314,7 +1314,7 @@ fun CreateAdminPostSheet(
                 onClick = {
                     isSubmitting = true
                     val gId = chosenGame?.id ?: resolvedCustomIcon?.gameId.orEmpty()
-                    val gTitle = chosenGame?.let { if (strings.isArabic) it.titleAr else it.title }
+                    val gTitle = chosenGame?.let { it.title.ifBlank { it.titleAr } }
                         ?: resolvedCustomIcon?.canonicalTitle?.ifBlank { customGameName.trim() }
                         ?: customGameName.trim()
                     onPublish(gId, gTitle, headline, chosenTopic, postBody, selectedImagesBase64.toList()) { success ->

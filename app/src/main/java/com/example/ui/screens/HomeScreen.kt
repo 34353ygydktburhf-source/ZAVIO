@@ -524,8 +524,7 @@ fun HomeScreen(
                             2 -> CyberViolet
                             else -> palette.textSecondary
                         }
-                        val title = if (strings.isArabic) game.titleAr else game.title
-                        val genre = if (strings.isArabic) game.genreAr else game.genre
+                        val title = game.title.ifBlank { game.titleAr }
                         val subMetric = if (strings.isArabic) game.activePlayersAr else game.activePlayersText
                         val ctaText = when {
                             isInstalled -> strings.openBtn
@@ -571,7 +570,7 @@ fun HomeScreen(
                                 )
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
                                         painter = painterResource(id = R.drawable.ic_zavio_star),
@@ -584,13 +583,7 @@ fun HomeScreen(
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                         color = EmeraldPulse
                                     )
-                                    Text(
-                                        text = "• $genre",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = palette.textSecondary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+                                    CompactGenreBadge(genre = game.genre)
                                 }
                                 Text(
                                     text = subMetric,

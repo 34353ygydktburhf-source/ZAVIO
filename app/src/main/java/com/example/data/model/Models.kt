@@ -131,6 +131,7 @@ data class DeveloperConfig(
     val storeHiddenGames: List<String> = emptyList(),
     val storeFeaturedGames: List<String> = emptyList(),
     val storeCustomGames: List<StoreCustomGameSpec> = emptyList(),
+    val claimEpoch: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -504,3 +505,30 @@ fun SavedGame.toGameDossier(): GameDossier {
         verifiedSourceAr = if (aiGenerated) "موثق عبر البحث والمتاجر الرسمية" else "موثق من الناشر والمتاجر الرسمية"
     )
 }
+
+fun compactGenreLabel(rawGenre: String): String {
+    val g = rawGenre.trim().lowercase()
+    if (g.isEmpty()) return "ACT"
+    return when {
+        "action rpg" in g || ("action" in g && "rpg" in g) || "mmorpg" in g -> "ARPG"
+        "battle royale" in g || "battle" in g -> "BR"
+        "open world" in g -> "OW"
+        "metroidvania" in g -> "MV"
+        "tactical" in g || "shooter" in g || "fps" in g -> "FPS"
+        "moba" in g || "arena" in g -> "MOBA"
+        "strategy" in g -> "STR"
+        "sandbox" in g -> "SBX"
+        "racing" in g -> "RACE"
+        "sport" in g || "football" in g || "soccer" in g -> "SPT"
+        "survival" in g || "horror" in g -> "SURV"
+        "fighting" in g -> "FGT"
+        "simulation" in g -> "SIM"
+        "adventure" in g -> "ADV"
+        "puzzle" in g -> "PZL"
+        "card" in g -> "CARD"
+        "rpg" in g || "role" in g -> "RPG"
+        "action" in g -> "ACT"
+        else -> rawGenre.trim().take(10)
+    }
+}
+
