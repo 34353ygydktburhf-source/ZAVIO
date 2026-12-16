@@ -948,33 +948,25 @@ internal fun CompactGenreBadge(
     tint: Color = ElectricCyan
 ) {
     val palette = ZavioTheme.colors
-    Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = tint.copy(alpha = if (palette.isDark) 0.13f else 0.10f),
-        border = BorderStroke(0.6.dp, tint.copy(alpha = 0.30f))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Icon(
-                imageVector = compactGenreIcon(genre),
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier.size(11.dp)
-            )
-            Text(
-                text = fallbackText,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp
-                ),
-                color = palette.textPrimary,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        Icon(
+            imageVector = compactGenreIcon(genre),
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(13.dp)
+        )
+        Text(
+            text = fallbackText,
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = palette.textSecondary,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 

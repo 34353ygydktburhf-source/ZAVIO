@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -33,6 +34,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Storefront
@@ -73,6 +75,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.data.catalog.CommunityPreviewCatalog
 import com.example.data.model.CommunityComment
 import com.example.data.model.CommunityLike
 import com.example.data.model.CommunityPost
@@ -85,6 +88,7 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
+import com.example.ui.components.cascadeReveal
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
@@ -178,17 +182,51 @@ fun SocialFeedScreen(
     var pendingDeletePostId by remember { mutableStateOf<String?>(null) }
     var quickEditTargetPost by remember { mutableStateOf<CommunityPost?>(null) }
 
+    var showTestSamples by remember { mutableStateOf(true) }
+    var dismissedPreviewIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var previewLikedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var previewPinnedOverrides by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var previewStatusOverrides by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var previewExtraComments by remember { mutableStateOf<Map<String, List<CommunityComment>>>(emptyMap()) }
+
     val listState = rememberLazyListState()
     LaunchedEffect(activeSection) {
         listState.scrollToItem(0)
     }
 
-    val posts = (postsState as? DataState.Success)?.data.orEmpty()
+    val livePosts = (postsState as? DataState.Success)?.data.orEmpty()
+    val basePreviewPosts = remember(catalogGames, strings.isArabic) {
+        CommunityPreviewCatalog.buildPreviewPosts(catalogGames, strings.isArabic)
+    }
+    val activePreviewPosts = remember(
+        basePreviewPosts,
+        showTestSamples,
+        dismissedPreviewIds,
+        previewPinnedOverrides,
+        previewStatusOverrides
+    ) {
+        if (!showTestSamples) {
+            emptyList()
+        } else {
+            basePreviewPosts
+                .filterNot { it.id in dismissedPreviewIds }
+                .map { sample ->
+                    sample.copy(
+                        pinned = previewPinnedOverrides[sample.id] ?: sample.pinned,
+                        listingStatus = previewStatusOverrides[sample.id] ?: sample.listingStatus
+                    )
+                }
+        }
+    }
+    val posts = remember(livePosts, activePreviewPosts) {
+        livePosts + activePreviewPosts
+    }
     val likes = (likesState as? DataState.Success)?.data.orEmpty()
     val likesByPost = remember(likes) { likes.groupBy { it.postId } }
 
     // Engagement + Pinning Ranking Algorithm:
-    // 1. Developer-pinned posts ALWAYS stay pinned at the top.
+    // 0. Real Firestore posts always stay ahead of in-memory test samples.
+    // 1. Pinned posts stay pinned at the top within their group.
     // 2. Remaining posts rank by engagement score (comments weighted 3x + likes weighted 2x),
     //    then newest timestamp for ties.
     val sectionPosts = remember(posts, likesByPost, activeSection) {
@@ -204,13 +242,18 @@ fun SocialFeedScreen(
             }
         }
         filtered.sortedWith(
-            compareByDescending<CommunityPost> { it.pinned }
+            compareBy<CommunityPost> { CommunityPreviewCatalog.isPreviewId(it.id) }
+                .thenByDescending { it.pinned }
                 .thenByDescending { post ->
                     val liveLikes = (likesByPost[post.id]?.size ?: 0).toLong().coerceAtLeast(post.likesCount)
                     (post.commentsCount * 3L) + (liveLikes * 2L)
                 }
                 .thenByDescending { it.createdAt?.seconds ?: 0L }
         )
+    }
+
+    val hasVisiblePreviewPosts = remember(sectionPosts) {
+        sectionPosts.any { CommunityPreviewCatalog.isPreviewId(it.id) }
     }
 
     val topDiscussedPostId = remember(sectionPosts, likesByPost) {
@@ -277,6 +320,7 @@ fun SocialFeedScreen(
                                 modifier = Modifier
                                     .padding(horizontal = 16.dp)
                                     .fillMaxWidth()
+                                    .cascadeReveal(index = 0, replayKey = activeSection)
                             ) {
                                 Column(
                                     modifier = Modifier
@@ -338,56 +382,114 @@ fun SocialFeedScreen(
                             }
                         }
                     } else if (activeSection == CommunitySectionTab.ACCOUNT_LISTING) {
-                        items(sectionPosts, key = { it.id }) { post ->
+                        itemsIndexed(sectionPosts, key = { _, post -> post.id }) { index, post ->
+                            val isPreview = CommunityPreviewCatalog.isPreviewId(post.id)
                             val postLikes = likesByPost[post.id].orEmpty()
-                            val isLikedByMe = postLikes.any { it.userId == currentUserId }
+                            val isLikedByMe = if (isPreview) {
+                                post.id in previewLikedIds
+                            } else {
+                                postLikes.any { it.userId == currentUserId }
+                            }
+                            val resolvedLikeCount = if (isPreview) {
+                                post.likesCount.toInt() + if (isLikedByMe) 1 else 0
+                            } else {
+                                postLikes.size
+                            }
                             val isOwner = post.userId == currentUserId
                             val timeText = post.createdAt?.toDate()?.let { dateFmt.format(it) }.orEmpty()
                             val authorPhoto = post.authorPhotoBase64.ifBlank {
                                 if (isOwner) currentUserPhotoBase64 else ""
                             }
 
-                            NotchedAccountListingCard(
-                                post = post,
-                                likeCount = postLikes.size,
-                                isLikedByMe = isLikedByMe,
-                                isOwner = isOwner,
-                                isDeveloper = isDeveloper,
-                                isTopDiscussed = post.id == topDiscussedPostId,
-                                authorPhotoBase64 = authorPhoto,
-                                timeText = timeText,
-                                privateContact = sellerContactsByPostId[post.id],
-                                onAuthorClick = {
-                                    onOpenAuthorProfile(
-                                        post.userId,
-                                        post.authorName,
-                                        post.authorRole == "DEVELOPER",
-                                        authorPhoto
-                                    )
-                                },
-                                onQuickEdit = { quickEditTargetPost = post },
-                                onLoadPrivateContact = { onLoadSellerContact(post.id) },
-                                onToggleLike = { onToggleLike(post.id, isLikedByMe) },
-                                onTogglePin = { onTogglePinPost(post.id, post.pinned) },
-                                onOpenDetail = {
-                                    onSelectPostForComments(post.id)
-                                    if (isDeveloper || isOwner) {
-                                        onLoadSellerContact(post.id)
-                                    }
-                                    activeDetailPostId = post.id
-                                },
-                                onStartTradeChat = { onStartTradeChat(post) },
-                                onUpdateStatus = { newStatus -> onUpdateListingStatus(post.id, newStatus) },
-                                onDelete = { pendingDeletePostId = post.id },
-                                onOpenGameDetail = onOpenGameDetail
-                            )
+                            Box(modifier = Modifier.cascadeReveal(index = index, replayKey = activeSection)) {
+                                NotchedAccountListingCard(
+                                    post = post,
+                                    likeCount = resolvedLikeCount,
+                                    isLikedByMe = isLikedByMe,
+                                    isOwner = isOwner,
+                                    isDeveloper = isDeveloper,
+                                    isTopDiscussed = post.id == topDiscussedPostId,
+                                    authorPhotoBase64 = authorPhoto,
+                                    timeText = timeText,
+                                    privateContact = if (isPreview) {
+                                        CommunityPreviewCatalog.samplePrivateContact(post)
+                                    } else {
+                                        sellerContactsByPostId[post.id]
+                                    },
+                                    onAuthorClick = {
+                                        onOpenAuthorProfile(
+                                            post.userId,
+                                            post.authorName,
+                                            post.authorRole == "DEVELOPER",
+                                            authorPhoto
+                                        )
+                                    },
+                                    onQuickEdit = { quickEditTargetPost = post },
+                                    onLoadPrivateContact = {
+                                        if (!isPreview) onLoadSellerContact(post.id)
+                                    },
+                                    onToggleLike = {
+                                        if (isPreview) {
+                                            previewLikedIds = if (isLikedByMe) {
+                                                previewLikedIds - post.id
+                                            } else {
+                                                previewLikedIds + post.id
+                                            }
+                                        } else {
+                                            onToggleLike(post.id, isLikedByMe)
+                                        }
+                                    },
+                                    onTogglePin = {
+                                        if (isPreview) {
+                                            previewPinnedOverrides = previewPinnedOverrides + (post.id to !post.pinned)
+                                        } else {
+                                            onTogglePinPost(post.id, post.pinned)
+                                        }
+                                    },
+                                    onOpenDetail = {
+                                        if (!isPreview) {
+                                            onSelectPostForComments(post.id)
+                                            if (isDeveloper || isOwner) {
+                                                onLoadSellerContact(post.id)
+                                            }
+                                        }
+                                        activeDetailPostId = post.id
+                                    },
+                                    onStartTradeChat = {
+                                        if (isPreview) {
+                                            activeDetailPostId = post.id
+                                        } else {
+                                            onStartTradeChat(post)
+                                        }
+                                    },
+                                    onUpdateStatus = { newStatus ->
+                                        if (isPreview) {
+                                            previewStatusOverrides = previewStatusOverrides + (post.id to newStatus)
+                                        } else {
+                                            onUpdateListingStatus(post.id, newStatus)
+                                        }
+                                    },
+                                    onDelete = { pendingDeletePostId = post.id },
+                                    onOpenGameDetail = onOpenGameDetail
+                                )
+                            }
                         }
                     } else {
-                        items(sectionPosts, key = { it.id }) { post ->
+                        itemsIndexed(sectionPosts, key = { _, post -> post.id }) { index, post ->
+                            val isPreview = CommunityPreviewCatalog.isPreviewId(post.id)
                             val postLikes = likesByPost[post.id].orEmpty()
-                            val isLikedByMe = postLikes.any { it.userId == currentUserId }
+                            val isLikedByMe = if (isPreview) {
+                                post.id in previewLikedIds
+                            } else {
+                                postLikes.any { it.userId == currentUserId }
+                            }
+                            val resolvedLikeCount = if (isPreview) {
+                                post.likesCount.toInt() + if (isLikedByMe) 1 else 0
+                            } else {
+                                postLikes.size
+                            }
                             val isOwner = post.userId == currentUserId
-                            val canDelete = isDeveloper || isOwner
+                            val canDelete = isDeveloper || isOwner || isPreview
                             val timeText = post.createdAt?.toDate()?.let { dateFmt.format(it) }.orEmpty()
                             val authorPhoto = post.authorPhotoBase64.ifBlank {
                                 if (isOwner) currentUserPhotoBase64 else ""
@@ -401,35 +503,98 @@ fun SocialFeedScreen(
                                 }
                             }
 
-                            EditorialCommunityPostCard(
-                                post = post,
-                                matchedGame = matchedGame,
-                                likeCount = postLikes.size,
-                                isLikedByMe = isLikedByMe,
-                                isOwner = isOwner,
-                                isDeveloper = isDeveloper,
-                                canDelete = canDelete,
-                                isTopDiscussed = post.id == topDiscussedPostId,
-                                authorPhotoBase64 = authorPhoto,
-                                timeText = timeText,
-                                onAuthorClick = {
-                                    onOpenAuthorProfile(
-                                        post.userId,
-                                        post.authorName,
-                                        post.authorRole == "DEVELOPER",
-                                        authorPhoto
-                                    )
-                                },
-                                onQuickEdit = { quickEditTargetPost = post },
-                                onToggleLike = { onToggleLike(post.id, isLikedByMe) },
-                                onTogglePin = { onTogglePinPost(post.id, post.pinned) },
-                                onOpenComments = {
-                                    onSelectPostForComments(post.id)
-                                    activeCommentPostId = post.id
-                                },
-                                onDelete = { pendingDeletePostId = post.id },
-                                onOpenGameDetail = onOpenGameDetail
-                            )
+                            Box(modifier = Modifier.cascadeReveal(index = index, replayKey = activeSection)) {
+                                EditorialCommunityPostCard(
+                                    post = post,
+                                    matchedGame = matchedGame,
+                                    likeCount = resolvedLikeCount,
+                                    isLikedByMe = isLikedByMe,
+                                    isOwner = isOwner,
+                                    isDeveloper = isDeveloper,
+                                    canDelete = canDelete,
+                                    isTopDiscussed = post.id == topDiscussedPostId,
+                                    authorPhotoBase64 = authorPhoto,
+                                    timeText = timeText,
+                                    onAuthorClick = {
+                                        onOpenAuthorProfile(
+                                            post.userId,
+                                            post.authorName,
+                                            post.authorRole == "DEVELOPER",
+                                            authorPhoto
+                                        )
+                                    },
+                                    onQuickEdit = { quickEditTargetPost = post },
+                                    onToggleLike = {
+                                        if (isPreview) {
+                                            previewLikedIds = if (isLikedByMe) {
+                                                previewLikedIds - post.id
+                                            } else {
+                                                previewLikedIds + post.id
+                                            }
+                                        } else {
+                                            onToggleLike(post.id, isLikedByMe)
+                                        }
+                                    },
+                                    onTogglePin = {
+                                        if (isPreview) {
+                                            previewPinnedOverrides = previewPinnedOverrides + (post.id to !post.pinned)
+                                        } else {
+                                            onTogglePinPost(post.id, post.pinned)
+                                        }
+                                    },
+                                    onOpenComments = {
+                                        if (!isPreview) {
+                                            onSelectPostForComments(post.id)
+                                        }
+                                        activeCommentPostId = post.id
+                                    },
+                                    onDelete = { pendingDeletePostId = post.id },
+                                    onOpenGameDetail = onOpenGameDetail
+                                )
+                            }
+                        }
+                    }
+
+                    if (hasVisiblePreviewPosts) {
+                        item(key = "preview_samples_footer") {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.surfaceElevated,
+                                    border = BorderStroke(0.75.dp, palette.borderDim),
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .clickable { showTestSamples = false }
+                                        .testTag("hide_preview_samples_chip")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = if (strings.isArabic) {
+                                                "نماذج معاينة للاختبار • إخفاء"
+                                            } else {
+                                                "Test Preview Samples • Hide"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = palette.textSecondary
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = null,
+                                            tint = palette.textSecondary,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -578,9 +743,17 @@ fun SocialFeedScreen(
 
     val currentCommentPost = activeCommentPostId?.let { targetId -> posts.find { it.id == targetId } }
     if (currentCommentPost != null) {
+        val isPreviewCommentPost = CommunityPreviewCatalog.isPreviewId(currentCommentPost.id)
         val commentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         var commentText by remember(currentCommentPost.id) { mutableStateOf("") }
-        val comments = (commentsState as? DataState.Success)?.data.orEmpty()
+        val comments = remember(currentCommentPost.id, commentsState, previewExtraComments, strings.isArabic) {
+            if (isPreviewCommentPost) {
+                CommunityPreviewCatalog.buildPreviewComments(currentCommentPost.id, strings.isArabic) +
+                    previewExtraComments[currentCommentPost.id].orEmpty()
+            } else {
+                (commentsState as? DataState.Success)?.data.orEmpty()
+            }
+        }
 
         ModalBottomSheet(
             onDismissRequest = {
@@ -622,7 +795,7 @@ fun SocialFeedScreen(
                     }
                 }
 
-                if (commentsState is DataState.Loading) {
+                if (!isPreviewCommentPost && commentsState is DataState.Loading) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -713,8 +886,23 @@ fun SocialFeedScreen(
                             .size(48.dp)
                             .clip(CircleShape)
                             .clickable(enabled = commentText.isNotBlank()) {
-                                onAddComment(currentCommentPost.id, commentText) {
+                                val body = commentText.trim()
+                                if (isPreviewCommentPost) {
+                                    val newComment = CommunityComment(
+                                        id = "preview_c_${System.currentTimeMillis()}",
+                                        userId = currentUserId,
+                                        authorName = if (strings.isArabic) "أنت" else "You",
+                                        authorRole = if (isDeveloper) "DEVELOPER" else "USER",
+                                        body = body
+                                    )
+                                    val existing = previewExtraComments[currentCommentPost.id].orEmpty()
+                                    previewExtraComments = previewExtraComments +
+                                        (currentCommentPost.id to (existing + newComment))
                                     commentText = ""
+                                } else {
+                                    onAddComment(currentCommentPost.id, body) {
+                                        commentText = ""
+                                    }
                                 }
                             }
                     ) {
@@ -734,25 +922,83 @@ fun SocialFeedScreen(
 
     val liveDetailPost = activeDetailPostId?.let { targetId -> posts.find { it.id == targetId } }
     if (liveDetailPost != null) {
+        val isPreviewDetail = CommunityPreviewCatalog.isPreviewId(liveDetailPost.id)
         val detailLikes = likesByPost[liveDetailPost.id].orEmpty()
-        val isLikedByMe = detailLikes.any { it.userId == currentUserId }
+        val isLikedByMe = if (isPreviewDetail) {
+            liveDetailPost.id in previewLikedIds
+        } else {
+            detailLikes.any { it.userId == currentUserId }
+        }
+        val resolvedDetailLikes = if (isPreviewDetail) {
+            liveDetailPost.likesCount.toInt() + if (isLikedByMe) 1 else 0
+        } else {
+            detailLikes.size
+        }
         val isOwner = liveDetailPost.userId == currentUserId
         val timeText = liveDetailPost.createdAt?.toDate()?.let { dateFmt.format(it) }.orEmpty()
+        val detailCommentsState = if (isPreviewDetail) {
+            DataState.Success(
+                CommunityPreviewCatalog.buildPreviewComments(liveDetailPost.id, strings.isArabic) +
+                    previewExtraComments[liveDetailPost.id].orEmpty()
+            )
+        } else {
+            commentsState
+        }
 
         AccountListingDetailSheet(
             post = liveDetailPost,
-            likeCount = detailLikes.size,
+            likeCount = resolvedDetailLikes,
             isLikedByMe = isLikedByMe,
             isOwner = isOwner,
             isDeveloper = isDeveloper,
             timeText = timeText,
-            privateContact = sellerContactsByPostId[liveDetailPost.id],
-            commentsState = commentsState,
-            onLoadPrivateContact = { onLoadSellerContact(liveDetailPost.id) },
-            onToggleLike = { onToggleLike(liveDetailPost.id, isLikedByMe) },
-            onAddComment = { body, onDone -> onAddComment(liveDetailPost.id, body, onDone) },
-            onStartTradeChat = { onStartTradeChat(liveDetailPost) },
-            onUpdateStatus = { newStatus -> onUpdateListingStatus(liveDetailPost.id, newStatus) },
+            privateContact = if (isPreviewDetail) {
+                CommunityPreviewCatalog.samplePrivateContact(liveDetailPost)
+            } else {
+                sellerContactsByPostId[liveDetailPost.id]
+            },
+            commentsState = detailCommentsState,
+            onLoadPrivateContact = {
+                if (!isPreviewDetail) onLoadSellerContact(liveDetailPost.id)
+            },
+            onToggleLike = {
+                if (isPreviewDetail) {
+                    previewLikedIds = if (isLikedByMe) {
+                        previewLikedIds - liveDetailPost.id
+                    } else {
+                        previewLikedIds + liveDetailPost.id
+                    }
+                } else {
+                    onToggleLike(liveDetailPost.id, isLikedByMe)
+                }
+            },
+            onAddComment = { body, onDone ->
+                if (isPreviewDetail) {
+                    val newComment = CommunityComment(
+                        id = "preview_c_${System.currentTimeMillis()}",
+                        userId = currentUserId,
+                        authorName = if (strings.isArabic) "أنت" else "You",
+                        authorRole = if (isDeveloper) "DEVELOPER" else "USER",
+                        body = body.trim()
+                    )
+                    val existing = previewExtraComments[liveDetailPost.id].orEmpty()
+                    previewExtraComments = previewExtraComments +
+                        (liveDetailPost.id to (existing + newComment))
+                    onDone()
+                } else {
+                    onAddComment(liveDetailPost.id, body, onDone)
+                }
+            },
+            onStartTradeChat = {
+                if (!isPreviewDetail) onStartTradeChat(liveDetailPost)
+            },
+            onUpdateStatus = { newStatus ->
+                if (isPreviewDetail) {
+                    previewStatusOverrides = previewStatusOverrides + (liveDetailPost.id to newStatus)
+                } else {
+                    onUpdateListingStatus(liveDetailPost.id, newStatus)
+                }
+            },
             onRequestDelete = { pendingDeletePostId = liveDetailPost.id },
             onOpenGameDetail = onOpenGameDetail,
             onDismiss = {
@@ -778,7 +1024,11 @@ fun SocialFeedScreen(
         DeletePostConfirmDialog(
             onConfirm = {
                 pendingDeletePostId = null
-                onDeletePost(deleteTargetId)
+                if (CommunityPreviewCatalog.isPreviewId(deleteTargetId)) {
+                    dismissedPreviewIds = dismissedPreviewIds + deleteTargetId
+                } else {
+                    onDeletePost(deleteTargetId)
+                }
                 if (activeDetailPostId == deleteTargetId) {
                     activeDetailPostId = null
                     onSelectPostForComments(null)

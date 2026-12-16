@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -111,6 +112,7 @@ import com.example.ui.components.ZavioMoodMascot
 import com.example.ui.components.ZavioShimmerThinkingLines
 import com.example.ui.components.ZavioStatusCompanionPill
 import com.example.ui.components.ZavioTypingDotsWave
+import com.example.ui.components.cascadeReveal
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
@@ -247,8 +249,12 @@ fun AiDiscoveryScreen(
             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom)
         ) {
-            items(reversed, key = { it.id }) { msg ->
-                Box(modifier = Modifier.animateItem()) {
+            itemsIndexed(reversed, key = { _, msg -> msg.id }) { idx, msg ->
+                Box(
+                    modifier = Modifier
+                        .cascadeReveal(index = idx.coerceAtMost(4), durationMillis = 180)
+                        .animateItem()
+                ) {
                     ModernAiChatBubble(
                         message = msg,
                         isArabic = strings.isArabic,
@@ -281,7 +287,9 @@ fun AiDiscoveryScreen(
                 }
                 Column(
                     verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.padding(bottom = 6.dp)
+                    modifier = Modifier
+                        .padding(bottom = 6.dp)
+                        .cascadeReveal(index = 0, durationMillis = 200)
                 ) {
                     Surface(
                         shape = RoundedCornerShape(22.dp),

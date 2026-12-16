@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -133,6 +134,7 @@ import com.example.ui.components.GlassPill
 import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
+import com.example.ui.components.cascadeReveal
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
@@ -250,6 +252,7 @@ fun StoreAndSupportScreen(
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth()
                                 .aspectRatio(1774f / 603f)
+                                .cascadeReveal(index = 0)
                                 .testTag("store_hero_banner_card")
                         ) {
                             StoreBannerArtwork(
@@ -283,7 +286,8 @@ fun StoreAndSupportScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 16.dp),
+                                .padding(horizontal = 16.dp)
+                                .cascadeReveal(index = 1),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -303,36 +307,40 @@ fun StoreAndSupportScreen(
                     }
 
                     item(key = "store_popular_two_row_strip") {
-                        StoreHorizontalGamesSection(
-                            entries = popularSectionGames,
-                            storeItems = storeItems,
-                            showPackageBadges = showPackageBadges,
-                            twoRows = popularSectionGames.size >= 4,
-                            onSelectGame = { entry ->
-                                selectedCategory = null
-                                selectedGameTitle = entry.title
-                            }
-                        )
+                        Box(modifier = Modifier.cascadeReveal(index = 2)) {
+                            StoreHorizontalGamesSection(
+                                entries = popularSectionGames,
+                                storeItems = storeItems,
+                                showPackageBadges = showPackageBadges,
+                                twoRows = popularSectionGames.size >= 4,
+                                onSelectGame = { entry ->
+                                    selectedCategory = null
+                                    selectedGameTitle = entry.title
+                                }
+                            )
+                        }
                     }
                 }
 
                 // Spotlight Banner 1 (Featured Top Game Showcase)
                 if (spotlightBannerOne != null) {
                     item(key = "store_spotlight_banner_1") {
-                        StoreGameSpotlightBanner(
-                            entry = spotlightBannerOne,
-                            badgeText = if (strings.isArabic) "الأكثر شحناً" else "Featured Top-Up",
-                            subtitleText = if (strings.isArabic) {
-                                "اشحن مباشرة واكتشف أحدث الحزم والعروض"
-                            } else {
-                                "Instant recharge packages & verified offers"
-                            },
-                            ctaText = if (strings.isArabic) "تصفح الحزم" else "View Offers",
-                            onClick = {
-                                selectedCategory = null
-                                selectedGameTitle = spotlightBannerOne.title
-                            }
-                        )
+                        Box(modifier = Modifier.cascadeReveal(index = 3)) {
+                            StoreGameSpotlightBanner(
+                                entry = spotlightBannerOne,
+                                badgeText = if (strings.isArabic) "الأكثر شحناً" else "Featured Top-Up",
+                                subtitleText = if (strings.isArabic) {
+                                    "اشحن مباشرة واكتشف أحدث الحزم والعروض"
+                                } else {
+                                    "Instant recharge packages & verified offers"
+                                },
+                                ctaText = if (strings.isArabic) "تصفح الحزم" else "View Offers",
+                                onClick = {
+                                    selectedCategory = null
+                                    selectedGameTitle = spotlightBannerOne.title
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -343,41 +351,47 @@ fun StoreAndSupportScreen(
                             text = if (strings.isArabic) "ألعاب متاحة للشحن" else "More Store Games",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = palette.textPrimary,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .cascadeReveal(index = 4)
                         )
                     }
 
                     item(key = "store_secondary_horizontal_strip") {
-                        StoreHorizontalGamesSection(
-                            entries = secondarySectionGames,
-                            storeItems = storeItems,
-                            showPackageBadges = showPackageBadges,
-                            twoRows = secondarySectionGames.size >= 4,
-                            onSelectGame = { entry ->
-                                selectedCategory = null
-                                selectedGameTitle = entry.title
-                            }
-                        )
+                        Box(modifier = Modifier.cascadeReveal(index = 5)) {
+                            StoreHorizontalGamesSection(
+                                entries = secondarySectionGames,
+                                storeItems = storeItems,
+                                showPackageBadges = showPackageBadges,
+                                twoRows = secondarySectionGames.size >= 4,
+                                onSelectGame = { entry ->
+                                    selectedCategory = null
+                                    selectedGameTitle = entry.title
+                                }
+                            )
+                        }
                     }
                 }
 
                 // Spotlight Banner 2
                 if (spotlightBannerTwo != null) {
                     item(key = "store_spotlight_banner_2") {
-                        StoreGameSpotlightBanner(
-                            entry = spotlightBannerTwo,
-                            badgeText = if (strings.isArabic) "عروض مميزة" else "Spotlight Deals",
-                            subtitleText = if (strings.isArabic) {
-                                "بطاقات واشتراكات شهرية وحسابات موثوقة"
-                            } else {
-                                "Monthly passes, gift cards & verified packs"
-                            },
-                            ctaText = if (strings.isArabic) "دخول المتجر" else "Open Store",
-                            onClick = {
-                                selectedCategory = null
-                                selectedGameTitle = spotlightBannerTwo.title
-                            }
-                        )
+                        Box(modifier = Modifier.cascadeReveal(index = 6)) {
+                            StoreGameSpotlightBanner(
+                                entry = spotlightBannerTwo,
+                                badgeText = if (strings.isArabic) "عروض مميزة" else "Spotlight Deals",
+                                subtitleText = if (strings.isArabic) {
+                                    "بطاقات واشتراكات شهرية وحسابات موثوقة"
+                                } else {
+                                    "Monthly passes, gift cards & verified packs"
+                                },
+                                ctaText = if (strings.isArabic) "دخول المتجر" else "Open Store",
+                                onClick = {
+                                    selectedCategory = null
+                                    selectedGameTitle = spotlightBannerTwo.title
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -388,21 +402,25 @@ fun StoreAndSupportScreen(
                             text = if (strings.isArabic) "استكشف المزيد" else "Discover More",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = palette.textPrimary,
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp)
+                                .cascadeReveal(index = 6)
                         )
                     }
 
                     item(key = "store_trailing_single_row_strip") {
-                        StoreHorizontalGamesSection(
-                            entries = trailingSectionGames,
-                            storeItems = storeItems,
-                            showPackageBadges = showPackageBadges,
-                            twoRows = false,
-                            onSelectGame = { entry ->
-                                selectedCategory = null
-                                selectedGameTitle = entry.title
-                            }
-                        )
+                        Box(modifier = Modifier.cascadeReveal(index = 6)) {
+                            StoreHorizontalGamesSection(
+                                entries = trailingSectionGames,
+                                storeItems = storeItems,
+                                showPackageBadges = showPackageBadges,
+                                twoRows = false,
+                                onSelectGame = { entry ->
+                                    selectedCategory = null
+                                    selectedGameTitle = entry.title
+                                }
+                            )
+                        }
                     }
                 }
 
@@ -416,6 +434,7 @@ fun StoreAndSupportScreen(
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth()
+                                .cascadeReveal(index = 6)
                         ) {
                             StoreGroupedActionRow(
                                 icon = Icons.Rounded.Tune,
@@ -454,7 +473,7 @@ fun StoreAndSupportScreen(
                             size = 30.dp
                         )
                         Text(
-                            text = if (strings.isArabic) "ستور" else "Store",
+                            text = "Store",
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontWeight = FontWeight.ExtraBold
                             ),
@@ -802,7 +821,7 @@ fun StoreAndSupportScreen(
                                 }
                             }
                         } else {
-                            items(filteredItems, key = { it.id }) { item ->
+                            itemsIndexed(filteredItems, key = { _, item -> item.id }) { idx, item ->
                                 StoreOfferCard(
                                     item = item,
                                     matchedGame = matchedGame,
@@ -817,6 +836,7 @@ fun StoreAndSupportScreen(
                                     onDeleteClick = { onDeleteStoreItem(item.id) },
                                     modifier = Modifier
                                         .padding(horizontal = 16.dp)
+                                        .cascadeReveal(index = idx, replayKey = activeGameTitle to selectedCategory)
                                         .animateItem()
                                 )
                             }

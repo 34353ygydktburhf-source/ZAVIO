@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -63,6 +64,7 @@ import com.example.ui.components.GameBannerImage
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
+import com.example.ui.components.cascadeReveal
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
@@ -149,7 +151,8 @@ fun FavoritesScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(top = topContentPadding, start = 32.dp, end = 32.dp),
+                            .padding(top = topContentPadding, start = 32.dp, end = 32.dp)
+                            .cascadeReveal(index = 0, replayKey = activeFilter),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center
                     ) {
@@ -183,23 +186,25 @@ fun FavoritesScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(18.dp)
                     ) {
-                        items(filtered, key = { "fav_${it.id}" }) { dossier ->
+                        itemsIndexed(filtered, key = { _, item -> "fav_${item.id}" }) { index, dossier ->
                             val isInstalled = dossier.id in installedIds
-                            FavoriteGameEditorialCard(
-                                dossier = dossier,
-                                isInstalled = isInstalled,
-                                onOpenDetail = { onOpenGameDetail(dossier.id) },
-                                onPrimaryAction = {
-                                    if (isInstalled) {
-                                        if (!DeviceAnalyzer.launchInstalledApp(context, dossier.androidPackage)) {
+                            Box(modifier = Modifier.cascadeReveal(index = index, replayKey = activeFilter)) {
+                                FavoriteGameEditorialCard(
+                                    dossier = dossier,
+                                    isInstalled = isInstalled,
+                                    onOpenDetail = { onOpenGameDetail(dossier.id) },
+                                    onPrimaryAction = {
+                                        if (isInstalled) {
+                                            if (!DeviceAnalyzer.launchInstalledApp(context, dossier.androidPackage)) {
+                                                onOpenGameDetail(dossier.id)
+                                            }
+                                        } else {
                                             onOpenGameDetail(dossier.id)
                                         }
-                                    } else {
-                                        onOpenGameDetail(dossier.id)
-                                    }
-                                },
-                                onRemoveFavorite = { onRemoveFavorite(dossier.id) }
-                            )
+                                    },
+                                    onRemoveFavorite = { onRemoveFavorite(dossier.id) }
+                                )
+                            }
                         }
                     }
                 }

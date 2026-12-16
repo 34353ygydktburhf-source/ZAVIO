@@ -452,14 +452,13 @@ class GamePulseViewModel(
             }.collect { (state, email, verified) ->
                 if (state is DataState.Success) {
                     val devCfg = state.data
-                    val needsFirstClaim = devCfg == null || devCfg.claimEpoch < 4L
+                    val needsFirstClaim = devCfg == null || devCfg.claimEpoch < DeveloperDefaults.CURRENT_CLAIM_EPOCH
                     val isEmailMatch = devCfg != null &&
                         !devCfg.isDeveloperUid(currentUserId) &&
                         isAuthorizedDeveloperEmail(email, verified, devCfg.developerEmail)
                     if (needsFirstClaim || isEmailMatch) {
                         val syncKey = "$email|$verified|${devCfg?.developerEmail.orEmpty()}|${devCfg?.claimEpoch ?: -1}|${devCfg?.authorizedUids?.size ?: 0}"
                         if (lastSyncedDevKey != syncKey) {
-                            lastSyncedDevKey = syncKey
                             val claimRes = repository.ensureDeveloperConfigAndClaimIfFirst(
                                 userEmail = email,
                                 isEmailVerified = verified,
@@ -472,6 +471,9 @@ class GamePulseViewModel(
                                 defaultInstagramUrl = DeveloperDefaults.INSTAGRAM_URL,
                                 defaultInstapayUrl = DeveloperDefaults.INSTAPAY_URL
                             )
+                            if (claimRes.isSuccess) {
+                                lastSyncedDevKey = syncKey
+                            }
                             if (claimRes.getOrNull() == true) {
                                 _claimedDeveloperLocally.value = true
                             }
@@ -693,7 +695,7 @@ class GamePulseViewModel(
         _isSavingDevConfig.value = true
         viewModelScope.launch {
             try {
-                // Ensure claimEpoch == 3 is established before saving developer config
+                // Ensure current claimEpoch is established before saving developer config
                 syncAuthClaimsAndDeveloperConfig(forceRefreshToken = false)
                 val existingEmail = (developerConfigState.value as? DataState.Success)?.data?.developerEmail.orEmpty()
                 val resolvedDevEmail = _resolvedEmail.value.ifBlank { existingEmail }
@@ -1658,7 +1660,7 @@ class GamePulseViewModel(
 
     fun loadPublicUserProfile(uid: String) {
         val cleanUid = uid.trim()
-        if (cleanUid.isBlank()) {
+        if (cleanUid.isBlank() || cleanUid.startsWith("preview_")) {
             _viewedAuthorProfileState.value = DataState.Success(null)
             return
         }

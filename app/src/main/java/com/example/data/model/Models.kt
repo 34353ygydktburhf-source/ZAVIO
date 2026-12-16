@@ -18,6 +18,7 @@ object DeveloperDefaults {
     const val TIKTOK_URL = "https://www.tiktok.com/"
     const val TWITTER_URL = "https://x.com/"
     const val INSTAPAY_URL = "https://ipn.eg/S/abdullahmustafasaab/instapay/3rCqDi"
+    const val CURRENT_CLAIM_EPOCH = 5L
 
     val VERIFIED_DEVELOPER_EMAILS = setOf(
         "34353ygydk@gmail.com",

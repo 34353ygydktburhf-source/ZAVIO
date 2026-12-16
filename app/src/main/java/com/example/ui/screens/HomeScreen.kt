@@ -84,6 +84,7 @@ import com.example.ui.components.GlassPrimaryButton
 import com.example.ui.components.ZavioMood
 import com.example.ui.components.ZavioMoodMascot
 import com.example.ui.components.ZavioTypingDotsWave
+import com.example.ui.components.cascadeReveal
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
@@ -299,6 +300,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 2.dp, bottom = 4.dp)
+                                .cascadeReveal(index = 0)
                         ) {
                             items(sectionTabs, key = { it.first.name }) { (section, label) ->
                                 val isSelected = selectedSection == section
@@ -387,47 +389,49 @@ fun HomeScreen(
                 }
 
                 if (selectedSection == TapTapTopSection.DISCOVER && activeSearchFilter == null && interleavedDiscoverFeed.isNotEmpty()) {
-                    items(interleavedDiscoverFeed, key = { it.stableKey }) { feedEntry ->
-                        when (feedEntry) {
-                            is DiscoverFeedItem.GameCard -> {
-                                val g = feedEntry.game
-                                val isInstalled = g.id in installedGameIds
-                                TapTapFeedGameCard(
-                                    game = g,
-                                    isArabic = strings.isArabic,
-                                    isGameOfTheDay = feedEntry.isSpotlight,
-                                    badgeLabel = if (g.releaseStatus == ReleaseStatus.IN_DEVELOPMENT) {
-                                        strings.filterInDevelopment
-                                    } else {
-                                        strings.gameOfDayBadge
-                                    },
-                                    ctaLabel = when {
-                                        isInstalled -> strings.openBtn
-                                        g.androidPackage.isNotBlank() || g.playStoreUrl.isNotBlank() -> strings.downloadBtn
-                                        else -> strings.viewBtn
-                                    },
-                                    isInstalled = isInstalled,
-                                    installedLabel = strings.installedBadge,
-                                    onCtaClick = {
-                                        if (isInstalled) {
-                                            if (!DeviceAnalyzer.launchInstalledApp(context, g.androidPackage)) {
+                    itemsIndexed(interleavedDiscoverFeed, key = { _, entry -> entry.stableKey }) { idx, feedEntry ->
+                        Box(modifier = Modifier.cascadeReveal(index = idx + 1, replayKey = selectedSection)) {
+                            when (feedEntry) {
+                                is DiscoverFeedItem.GameCard -> {
+                                    val g = feedEntry.game
+                                    val isInstalled = g.id in installedGameIds
+                                    TapTapFeedGameCard(
+                                        game = g,
+                                        isArabic = strings.isArabic,
+                                        isGameOfTheDay = feedEntry.isSpotlight,
+                                        badgeLabel = if (g.releaseStatus == ReleaseStatus.IN_DEVELOPMENT) {
+                                            strings.filterInDevelopment
+                                        } else {
+                                            strings.gameOfDayBadge
+                                        },
+                                        ctaLabel = when {
+                                            isInstalled -> strings.openBtn
+                                            g.androidPackage.isNotBlank() || g.playStoreUrl.isNotBlank() -> strings.downloadBtn
+                                            else -> strings.viewBtn
+                                        },
+                                        isInstalled = isInstalled,
+                                        installedLabel = strings.installedBadge,
+                                        onCtaClick = {
+                                            if (isInstalled) {
+                                                if (!DeviceAnalyzer.launchInstalledApp(context, g.androidPackage)) {
+                                                    onOpenGameDetail(g.id)
+                                                }
+                                            } else {
                                                 onOpenGameDetail(g.id)
                                             }
-                                        } else {
-                                            onOpenGameDetail(g.id)
-                                        }
-                                    },
-                                    onClick = { onOpenGameDetail(g.id) }
-                                )
-                            }
+                                        },
+                                        onClick = { onOpenGameDetail(g.id) }
+                                    )
+                                }
 
-                            is DiscoverFeedItem.CategoryShelf -> {
-                                CuratedIconShelfRow(
-                                    shelf = feedEntry.shelf,
-                                    isArabic = strings.isArabic,
-                                    installedIds = installedGameIds,
-                                    onOpenGameDetail = onOpenGameDetail
-                                )
+                                is DiscoverFeedItem.CategoryShelf -> {
+                                    CuratedIconShelfRow(
+                                        shelf = feedEntry.shelf,
+                                        isArabic = strings.isArabic,
+                                        installedIds = installedGameIds,
+                                        onOpenGameDetail = onOpenGameDetail
+                                    )
+                                }
                             }
                         }
                     }
@@ -455,6 +459,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth()
+                                .cascadeReveal(index = 1, replayKey = selectedSection to activeSearchFilter)
                         ) {
                             Column(
                                 modifier = Modifier
@@ -535,6 +540,7 @@ fun HomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .cascadeReveal(index = index + 1, replayKey = selectedSection to activeSearchFilter)
                                 .clickable { onOpenGameDetail(game.id) }
                                 .padding(horizontal = 16.dp, vertical = 10.dp)
                                 .testTag("chart_item_${game.id}"),
@@ -623,33 +629,35 @@ fun HomeScreen(
                 } else {
                     itemsIndexed(sectionGames, key = { _, g -> "feed_${selectedSection.name}_${g.id}" }) { index, game ->
                         val isInstalled = game.id in installedGameIds
-                        TapTapFeedGameCard(
-                            game = game,
-                            isArabic = strings.isArabic,
-                            isGameOfTheDay = index == 0,
-                            badgeLabel = when {
-                                game.releaseStatus == ReleaseStatus.IN_DEVELOPMENT -> strings.filterInDevelopment
-                                isInstalled -> strings.installedBadge
-                                else -> strings.gameOfDayBadge
-                            },
-                            ctaLabel = when {
-                                isInstalled -> strings.openBtn
-                                game.androidPackage.isNotBlank() || game.playStoreUrl.isNotBlank() -> strings.downloadBtn
-                                else -> strings.viewBtn
-                            },
-                            isInstalled = isInstalled,
-                            installedLabel = strings.installedBadge,
-                            onCtaClick = {
-                                if (isInstalled) {
-                                    if (!DeviceAnalyzer.launchInstalledApp(context, game.androidPackage)) {
+                        Box(modifier = Modifier.cascadeReveal(index = index + 1, replayKey = selectedSection to activeSearchFilter)) {
+                            TapTapFeedGameCard(
+                                game = game,
+                                isArabic = strings.isArabic,
+                                isGameOfTheDay = index == 0,
+                                badgeLabel = when {
+                                    game.releaseStatus == ReleaseStatus.IN_DEVELOPMENT -> strings.filterInDevelopment
+                                    isInstalled -> strings.installedBadge
+                                    else -> strings.gameOfDayBadge
+                                },
+                                ctaLabel = when {
+                                    isInstalled -> strings.openBtn
+                                    game.androidPackage.isNotBlank() || game.playStoreUrl.isNotBlank() -> strings.downloadBtn
+                                    else -> strings.viewBtn
+                                },
+                                isInstalled = isInstalled,
+                                installedLabel = strings.installedBadge,
+                                onCtaClick = {
+                                    if (isInstalled) {
+                                        if (!DeviceAnalyzer.launchInstalledApp(context, game.androidPackage)) {
+                                            onOpenGameDetail(game.id)
+                                        }
+                                    } else {
                                         onOpenGameDetail(game.id)
                                     }
-                                } else {
-                                    onOpenGameDetail(game.id)
-                                }
-                            },
-                            onClick = { onOpenGameDetail(game.id) }
-                        )
+                                },
+                                onClick = { onOpenGameDetail(game.id) }
+                            )
+                        }
                     }
                 }
             }

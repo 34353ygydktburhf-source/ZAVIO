@@ -7,9 +7,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +32,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,7 +41,16 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -472,6 +488,57 @@ private fun AuthenticatedGamePulseShell(
                     MainNavTab.FAVORITES to strings.tabFavorites
                 )
 
+                val backdropLayer = rememberGraphicsLayer()
+                var backdropOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+                var hasRecordedBackdrop by remember { mutableStateOf(false) }
+                var backdropTick by remember { mutableIntStateOf(0) }
+                var isNavBarCompact by remember { mutableStateOf(false) }
+                var scrollAccum by remember { mutableFloatStateOf(0f) }
+
+                LaunchedEffect(currentRoute, showFloatingNavBar) {
+                    isNavBarCompact = false
+                    scrollAccum = 0f
+                    delay(180L)
+                    backdropTick += 1
+                    delay(360L)
+                    backdropTick += 1
+                }
+
+                val navBarNestedScroll = remember {
+                    object : NestedScrollConnection {
+                        override fun onPostScroll(
+                            consumed: Offset,
+                            available: Offset,
+                            source: NestedScrollSource
+                        ): Offset {
+                            if (consumed.y != 0f || consumed.x != 0f) {
+                                backdropTick += 1
+                            }
+                            if (source == NestedScrollSource.UserInput) {
+                                val dy = when {
+                                    consumed.y != 0f -> consumed.y
+                                    isNavBarCompact && available.y > 0f -> available.y
+                                    else -> 0f
+                                }
+                                if (dy != 0f) {
+                                    if ((scrollAccum < 0f && dy > 0f) || (scrollAccum > 0f && dy < 0f)) {
+                                        scrollAccum = 0f
+                                    }
+                                    scrollAccum += dy
+                                    if (scrollAccum < -24f && !isNavBarCompact) {
+                                        isNavBarCompact = true
+                                        scrollAccum = 0f
+                                    } else if (scrollAccum > 24f && isNavBarCompact) {
+                                        isNavBarCompact = false
+                                        scrollAccum = 0f
+                                    }
+                                }
+                            }
+                            return Offset.Zero
+                        }
+                    }
+                }
+
                 AmbientLiquidGlassBackground {
                     Scaffold(
                         containerColor = Color.Transparent,
@@ -484,6 +551,11 @@ private fun AuthenticatedGamePulseShell(
                                     storeLabel = strings.tabStoreSupport,
                                     unreadDeveloperCount = unreadDevCount,
                                     isStoreSelected = currentRoute == "store_support",
+                                    isCompact = isNavBarCompact,
+                                    backdropLayer = backdropLayer,
+                                    backdropOriginInRoot = backdropOriginInRoot,
+                                    hasRecordedBackdrop = hasRecordedBackdrop,
+                                    backdropTickProvider = { backdropTick },
                                     onTabSelected = { tab ->
                                         if (currentRoute != tab.route) {
                                             navController.navigate(tab.route) {
@@ -491,6 +563,8 @@ private fun AuthenticatedGamePulseShell(
                                                 launchSingleTop = true
                                                 restoreState = true
                                             }
+                                        } else if (isNavBarCompact) {
+                                            isNavBarCompact = false
                                         }
                                     },
                                     onStoreClick = {
@@ -500,21 +574,87 @@ private fun AuthenticatedGamePulseShell(
                                                 launchSingleTop = true
                                                 restoreState = true
                                             }
+                                        } else if (isNavBarCompact) {
+                                            isNavBarCompact = false
                                         }
                                     }
                                 )
                             }
                         }
                     ) { _ ->
-                        NavHost(
-                            navController = navController,
-                            startDestination = MainNavTab.HOME.route,
-                            enterTransition = { fadeIn(tween(220)) },
-                            exitTransition = { fadeOut(tween(220)) },
-                            popEnterTransition = { fadeIn(tween(220)) },
-                            popExitTransition = { fadeOut(tween(220)) },
-                            modifier = Modifier.fillMaxSize()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .nestedScroll(navBarNestedScroll)
+                                .onGloballyPositioned { backdropOriginInRoot = it.positionInRoot() }
+                                .drawWithContent {
+                                    backdropLayer.record {
+                                        this@drawWithContent.drawContent()
+                                    }
+                                    if (!hasRecordedBackdrop) {
+                                        hasRecordedBackdrop = true
+                                    }
+                                    drawLayer(backdropLayer)
+                                }
                         ) {
+                            NavHost(
+                                navController = navController,
+                                startDestination = MainNavTab.HOME.route,
+                                enterTransition = {
+                                    if (targetState.destination.route in topLevelRoutes &&
+                                        initialState.destination.route in topLevelRoutes
+                                    ) {
+                                        fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                                            scaleIn(
+                                                initialScale = 0.965f,
+                                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                            ) +
+                                            slideInVertically(
+                                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                                            ) { it / 28 }
+                                    } else {
+                                        fadeIn(tween(200)) +
+                                            slideInHorizontally(
+                                                animationSpec = tween(230, easing = FastOutSlowInEasing)
+                                            ) {
+                                                if (layoutDirection == LayoutDirection.Rtl) -it / 6 else it / 6
+                                            }
+                                    }
+                                },
+                                exitTransition = {
+                                    if (targetState.destination.route in topLevelRoutes &&
+                                        initialState.destination.route in topLevelRoutes
+                                    ) {
+                                        fadeOut(tween(140)) +
+                                            scaleOut(
+                                                targetScale = 0.975f,
+                                                animationSpec = tween(160)
+                                            )
+                                    } else {
+                                        fadeOut(tween(150)) +
+                                            scaleOut(
+                                                targetScale = 0.97f,
+                                                animationSpec = tween(180)
+                                            )
+                                    }
+                                },
+                                popEnterTransition = {
+                                    fadeIn(tween(180, easing = FastOutSlowInEasing)) +
+                                        scaleIn(
+                                            initialScale = 0.97f,
+                                            animationSpec = tween(200, easing = FastOutSlowInEasing)
+                                        )
+                                },
+                                popExitTransition = {
+                                    fadeOut(tween(150)) +
+                                        slideOutHorizontally(
+                                            animationSpec = tween(210, easing = FastOutSlowInEasing)
+                                        ) {
+                                            if (layoutDirection == LayoutDirection.Rtl) -it / 5 else it / 5
+                                        }
+                                },
+                                modifier = Modifier.fillMaxSize()
+                            ) {
                             composable(MainNavTab.HOME.route) {
                                 HomeScreen(
                                     games = allGames,
@@ -1174,6 +1314,7 @@ private fun AuthenticatedGamePulseShell(
                                     onRefreshDeveloperAccess = { viewModel.refreshDeveloperAccess() }
                                 )
                             }
+                        }
                         }
                     }
 

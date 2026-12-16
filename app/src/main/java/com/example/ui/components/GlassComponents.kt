@@ -1,10 +1,15 @@
 package com.example.ui.components
 
+import android.os.Build
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,19 +54,28 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -70,9 +84,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
-import kotlin.math.absoluteValue
 import com.example.ui.theme.ZavioTheme
+import kotlinx.coroutines.delay
+import kotlin.math.absoluteValue
 
 /**
  * Calm, refined adaptive canvas responding cleanly to Dark & Light themes.
@@ -420,13 +437,18 @@ fun FloatingGlassNavBar(
     onStoreClick: () -> Unit,
     modifier: Modifier = Modifier,
     isStoreSelected: Boolean = false,
-    unreadDeveloperCount: Int = 0
+    unreadDeveloperCount: Int = 0,
+    isCompact: Boolean = false,
+    backdropLayer: GraphicsLayer? = null,
+    backdropOriginInRoot: Offset = Offset.Zero,
+    hasRecordedBackdrop: Boolean = false,
+    backdropTickProvider: () -> Int = { 0 }
 ) {
     val palette = ZavioTheme.colors
     val tabs = MainNavTab.entries
     val selectedIndex = tabs.indexOfFirst { it.route == currentRoute }
 
-    // Keep last valid tab index so the sliding pill never resets or jumps when switching to/from Store.
+    // Keep last valid tab index so the sliding pill never resets unexpectedly.
     var lastValidIndex by remember { mutableIntStateOf(if (selectedIndex >= 0) selectedIndex else 0) }
     LaunchedEffect(selectedIndex) {
         if (selectedIndex >= 0) {
@@ -434,83 +456,160 @@ fun FloatingGlassNavBar(
         }
     }
 
+    // Unified liquid-glass compaction progress: 0f = expanded bar + detached Store circle,
+    // 1f = scrolled compact icon-only pill with Store merged smoothly inside.
+    val compactProgress by animateFloatAsState(
+        targetValue = if (isCompact) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.84f,
+            stiffness = 340f
+        ),
+        label = "nav_compact_progress"
+    )
+
+    val mergedStoreAlpha = ((compactProgress - 0.14f) / 0.86f).coerceIn(0f, 1f)
     val indicatorAlpha by animateFloatAsState(
-        targetValue = if (selectedIndex >= 0) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.9f, stiffness = 500f),
+        targetValue = when {
+            selectedIndex >= 0 -> 1f
+            isStoreSelected -> mergedStoreAlpha
+            else -> 0f
+        },
+        animationSpec = spring(dampingRatio = 0.9f, stiffness = 460f),
         label = "sliding_tab_alpha"
     )
 
-    val pillShape = RoundedCornerShape(30.dp)
-    // Use 100% opaque surface in Light Mode so drop shadows never bleed through or ghost behind sliding pills
-    val capsuleColor = if (palette.isDark) Color(0xFF141824) else Color(0xFFFFFFFF)
-    val capsuleBorder = if (palette.isDark) {
-        BorderStroke(
-            width = 1.dp,
-            brush = Brush.verticalGradient(
-                0.0f to Color.White.copy(alpha = 0.38f),
-                0.5f to Color.White.copy(alpha = 0.14f),
-                1.0f to Color.White.copy(alpha = 0.24f)
-            )
-        )
+    val outerHorizontalPadding = lerp(16.dp, 42.dp, compactProgress)
+    val outerVerticalPadding = lerp(10.dp, 8.dp, compactProgress)
+    val pillRadius = lerp(30.dp, 24.dp, compactProgress)
+    val pillShape = RoundedCornerShape(pillRadius)
+    val innerSlotHeight = lerp(50.dp, 40.dp, compactProgress)
+    val innerVerticalPad = lerp(5.dp, 4.dp, compactProgress)
+    val innerHorizontalPad = lerp(6.dp, 5.dp, compactProgress)
+
+    val labelAlpha = (1f - compactProgress * 1.9f).coerceIn(0f, 1f)
+    val labelHeight = lerp(16.dp, 0.dp, (compactProgress * 1.35f).coerceIn(0f, 1f))
+    val labelTopGap = lerp(2.dp, 0.dp, (compactProgress * 1.5f).coerceIn(0f, 1f))
+    val tabIconSize = lerp(21.dp, 20.dp, compactProgress)
+
+    val hasHardwareBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        backdropLayer != null &&
+        hasRecordedBackdrop
+
+    // Frosted translucent glass fill (allows live hardware-blurred backdrop to tint the glass softly)
+    val glassFillColor = if (palette.isDark) {
+        if (hasHardwareBlur) Color(0x9E101426) else Color(0xDC111626)
     } else {
-        BorderStroke(width = 1.dp, color = Color(0xFFDCE4F0))
+        if (hasHardwareBlur) Color(0xBDF2F5FF) else Color(0xECF5F8FF)
+    }
+    val glassSheenBrush = remember(palette.isDark) {
+        Brush.verticalGradient(
+            if (palette.isDark) {
+                listOf(
+                    Color.White.copy(alpha = 0.12f),
+                    CyberViolet.copy(alpha = 0.08f),
+                    Color(0xFF3B82F6).copy(alpha = 0.07f)
+                )
+            } else {
+                listOf(
+                    Color.White.copy(alpha = 0.56f),
+                    CyberViolet.copy(alpha = 0.05f),
+                    Color(0xFF3B82F6).copy(alpha = 0.05f)
+                )
+            }
+        )
     }
 
-    val indicatorColor = if (palette.isDark) {
-        Color(0xFF262D40)
+    // Purple-Blue glass frame that gleams smoothly as the bar morphs & blurs
+    val frameAlpha = if (palette.isDark) {
+        0.54f + 0.36f * compactProgress
     } else {
-        Color(0xFFE7F0FF)
+        0.42f + 0.36f * compactProgress
     }
-    val indicatorBorderColor = if (palette.isDark) {
-        Color.White.copy(alpha = 0.24f)
-    } else {
-        Color(0xFFBDD4FF)
+    val frameWidth = lerp(1.15.dp, 1.5.dp, compactProgress)
+    val glassFrameBrush = Brush.linearGradient(
+        colors = listOf(
+            CyberViolet.copy(alpha = frameAlpha),
+            Color(0xFF4F7CFF).copy(alpha = frameAlpha),
+            ElectricCyan.copy(alpha = frameAlpha * 0.90f)
+        )
+    )
+    val capsuleBorder = BorderStroke(width = frameWidth, brush = glassFrameBrush)
+
+    // Luminous purple-blue active sliding indicator pill (crisp white icon/label inside)
+    val indicatorBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF7B4DFF),
+                Color(0xFF3B82F6)
+            )
+        )
+    }
+    val indicatorRimBrush = remember {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.55f),
+                ElectricCyan.copy(alpha = 0.42f)
+            )
+        )
     }
 
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val density = LocalDensity.current
 
+    var capsulePosInRoot by remember { mutableStateOf(Offset.Zero) }
+    var storePosInRoot by remember { mutableStateOf(Offset.Zero) }
+
     Row(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = outerHorizontalPadding, vertical = outerVerticalPadding),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        // Capsule bottom bar with GPU-accelerated sliding indicator and zero ghosting in Light & Dark modes
-        Surface(
-            modifier = Modifier.weight(1f),
-            shape = pillShape,
-            color = capsuleColor,
-            tonalElevation = 0.dp,
-            shadowElevation = if (palette.isDark) 10.dp else 4.dp,
-            border = capsuleBorder
+        // Main Frosted Glass Capsule (contains 4 tabs when expanded, absorbs Store smoothly on scroll)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .onGloballyPositioned { capsulePosInRoot = it.positionInRoot() }
+                .clip(pillShape)
+                .border(capsuleBorder, pillShape)
         ) {
+            if (hasHardwareBlur && backdropLayer != null) {
+                Canvas(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .clip(pillShape)
+                        .blur(radius = 28.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                ) {
+                    backdropTickProvider()
+                    val dx = capsulePosInRoot.x - backdropOriginInRoot.x
+                    val dy = capsulePosInRoot.y - backdropOriginInRoot.y
+                    clipRect {
+                        translate(left = -dx, top = -dy) {
+                            drawLayer(backdropLayer)
+                        }
+                    }
+                }
+            }
+
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (palette.isDark) {
-                            Modifier.background(
-                                Brush.verticalGradient(
-                                    0.0f to Color.White.copy(alpha = 0.06f),
-                                    0.45f to Color.Transparent,
-                                    1.0f to Color.White.copy(alpha = 0.03f)
-                                )
-                            )
-                        } else {
-                            Modifier
-                        }
-                    )
-                    .padding(horizontal = 6.dp, vertical = 5.dp)
+                    .background(glassFillColor, pillShape)
+                    .background(glassSheenBrush, pillShape)
+                    .padding(horizontal = innerHorizontalPad, vertical = innerVerticalPad)
             ) {
-                val tabCount = tabs.size.coerceAtLeast(1)
-                val slotWidth = maxWidth / tabCount
-                val slotWidthPx = with(density) { slotWidth.toPx() }
-                val targetIndex = if (selectedIndex >= 0) selectedIndex else lastValidIndex
+                val effectiveSlotCount = 4f + compactProgress
+                val regularSlotWidth = maxWidth / effectiveSlotCount
+                val mergedStoreSlotWidth = regularSlotWidth * compactProgress
+                val regularSlotWidthPx = with(density) { regularSlotWidth.toPx() }
+                val targetIndex = if (isStoreSelected && compactProgress > 0.05f) {
+                    4f
+                } else {
+                    (if (selectedIndex >= 0) selectedIndex else lastValidIndex).toFloat()
+                }
                 val animatedIndex by animateFloatAsState(
-                    targetValue = targetIndex.toFloat(),
+                    targetValue = targetIndex,
                     animationSpec = spring(
                         dampingRatio = 0.85f,
                         stiffness = 440f
@@ -518,35 +617,39 @@ fun FloatingGlassNavBar(
                     label = "sliding_tab_index"
                 )
 
-                // GPU-only sliding pill (zero relayouts per frame, identical fluidity in Light & Dark modes)
+                val indicatorWidth = if (isStoreSelected && compactProgress > 0.05f) {
+                    mergedStoreSlotWidth.coerceAtLeast(regularSlotWidth * 0.72f)
+                } else {
+                    regularSlotWidth
+                }
+
+                // GPU-only sliding purple-blue glass indicator pill
                 Box(
                     modifier = Modifier
-                        .width(slotWidth)
-                        .height(50.dp)
+                        .width(indicatorWidth)
+                        .height(innerSlotHeight)
                         .graphicsLayer {
                             val dir = if (isRtl) -1f else 1f
-                            translationX = dir * animatedIndex * slotWidthPx
+                            translationX = dir * animatedIndex * regularSlotWidthPx
                             alpha = indicatorAlpha
                         }
-                        .clip(RoundedCornerShape(25.dp))
-                        .background(indicatorColor)
+                        .clip(RoundedCornerShape(innerSlotHeight / 2f))
+                        .background(indicatorBrush)
                         .border(
-                            width = 0.85.dp,
-                            color = indicatorBorderColor,
-                            shape = RoundedCornerShape(25.dp)
+                            width = 0.9.dp,
+                            brush = indicatorRimBrush,
+                            shape = RoundedCornerShape(innerSlotHeight / 2f)
                         )
                 )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     tabs.forEach { tab ->
                         val selected = currentRoute == tab.route
-                        val activeColor = if (palette.isDark) Color.White else palette.accentBlue
                         val tint by animateColorAsState(
-                            targetValue = if (selected) activeColor else palette.textSecondary,
+                            targetValue = if (selected) Color.White else palette.textSecondary,
                             animationSpec = spring(stiffness = 440f),
                             label = "tab_tint"
                         )
@@ -558,10 +661,10 @@ fun FloatingGlassNavBar(
                         val tabInteractionSource = remember { MutableInteractionSource() }
                         Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(50.dp)
+                                .width(regularSlotWidth)
+                                .height(innerSlotHeight)
                                 .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(25.dp))
+                                .clip(RoundedCornerShape(innerSlotHeight / 2f))
                                 .clickable(
                                     interactionSource = tabInteractionSource,
                                     indication = null
@@ -578,22 +681,81 @@ fun FloatingGlassNavBar(
                                     contentDescription = tabLabels[tab],
                                     tint = tint,
                                     modifier = Modifier
-                                        .size(21.dp)
+                                        .size(tabIconSize)
                                         .graphicsLayer {
                                             scaleX = iconScale
                                             scaleY = iconScale
                                         }
                                 )
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = tabLabels[tab].orEmpty(),
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = tint,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                if (labelHeight > 0.5.dp) {
+                                    Spacer(Modifier.height(labelTopGap))
+                                    Box(
+                                        modifier = Modifier
+                                            .height(labelHeight)
+                                            .graphicsLayer { alpha = labelAlpha },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = tabLabels[tab].orEmpty(),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = tint,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Merged Store Tab Slot inside the compact glass pill (glides in smoothly on scroll)
+                    if (mergedStoreSlotWidth > 1.dp) {
+                        val mergedTint by animateColorAsState(
+                            targetValue = if (isStoreSelected) Color.White else palette.textSecondary,
+                            animationSpec = spring(stiffness = 440f),
+                            label = "merged_store_tint"
+                        )
+                        val mergedIconScale = (0.45f + 0.55f * compactProgress) *
+                            (if (isStoreSelected) 1.06f else 1f)
+                        val mergedInteraction = remember { MutableInteractionSource() }
+                        Box(
+                            modifier = Modifier
+                                .width(mergedStoreSlotWidth)
+                                .height(innerSlotHeight)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(innerSlotHeight / 2f))
+                                .clickable(
+                                    interactionSource = mergedInteraction,
+                                    indication = null,
+                                    onClick = onStoreClick
                                 )
+                                .graphicsLayer { alpha = mergedStoreAlpha }
+                                .testTag("merged_floating_store_button"),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Box {
+                                Icon(
+                                    imageVector = Icons.Rounded.Storefront,
+                                    contentDescription = storeLabel,
+                                    tint = mergedTint,
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .graphicsLayer {
+                                            scaleX = mergedIconScale
+                                            scaleY = mergedIconScale
+                                        }
+                                )
+                                if (unreadDeveloperCount > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(palette.accentAmber)
+                                    )
+                                }
                             }
                         }
                     }
@@ -601,59 +763,104 @@ fun FloatingGlassNavBar(
             }
         }
 
-        // Detached Circular Store Button on trailing edge
-        val storeFillColor by animateColorAsState(
-            targetValue = when {
-                isStoreSelected && palette.isDark -> Color(0xFF172844)
-                isStoreSelected && !palette.isDark -> Color(0xFFE7F0FF)
-                else -> capsuleColor
-            },
-            animationSpec = spring(stiffness = 440f),
-            label = "store_btn_fill"
-        )
-        val storeBorder = if (isStoreSelected) {
-            BorderStroke(1.25.dp, palette.accentBlue.copy(alpha = if (palette.isDark) 0.78f else 0.65f))
-        } else {
-            capsuleBorder
-        }
-        val storeScale by animateFloatAsState(
-            targetValue = if (isStoreSelected) 1.07f else 1f,
-            animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
-            label = "store_btn_scale"
-        )
+        // Detached Circular Store Button on trailing edge — shrinks & slides into the capsule on scroll
+        val storeSpacerWidth = lerp(10.dp, 0.dp, compactProgress)
+        val detachedStoreSize = lerp(56.dp, 0.dp, compactProgress)
+        val detachedStoreAlpha = (1f - compactProgress * 1.5f).coerceIn(0f, 1f)
+        val detachedStoreScale = (1f - 0.42f * compactProgress).coerceIn(0.4f, 1f)
+        val detachedSlideShiftPx = with(density) { lerp(0.dp, 26.dp, compactProgress).toPx() } *
+            (if (isRtl) 1f else -1f)
 
-        Surface(
-            onClick = onStoreClick,
-            modifier = Modifier
-                .size(56.dp)
-                .testTag("floating_store_button"),
-            shape = CircleShape,
-            color = storeFillColor,
-            tonalElevation = 0.dp,
-            shadowElevation = if (palette.isDark) 10.dp else 4.dp,
-            border = storeBorder
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Box {
-                    Icon(
-                        imageVector = Icons.Rounded.Storefront,
-                        contentDescription = storeLabel,
-                        tint = if (isStoreSelected) palette.accentBlue else palette.textPrimary,
-                        modifier = Modifier
-                            .size(23.dp)
-                            .graphicsLayer {
-                                scaleX = storeScale
-                                scaleY = storeScale
-                            }
+        if (storeSpacerWidth > 0.2.dp) {
+            Spacer(modifier = Modifier.width(storeSpacerWidth))
+        }
+
+        if (detachedStoreSize > 1.dp) {
+            val storeBorder = if (isStoreSelected) {
+                BorderStroke(1.35.dp, indicatorRimBrush)
+            } else {
+                capsuleBorder
+            }
+            val storeIconScale by animateFloatAsState(
+                targetValue = if (isStoreSelected) 1.07f else 1f,
+                animationSpec = spring(dampingRatio = 0.82f, stiffness = 460f),
+                label = "store_btn_scale"
+            )
+            val storeInteraction = remember { MutableInteractionSource() }
+
+            Box(
+                modifier = Modifier
+                    .size(detachedStoreSize)
+                    .onGloballyPositioned { storePosInRoot = it.positionInRoot() }
+                    .graphicsLayer {
+                        translationX = detachedSlideShiftPx
+                        scaleX = detachedStoreScale
+                        scaleY = detachedStoreScale
+                        alpha = detachedStoreAlpha
+                    }
+                    .clip(CircleShape)
+                    .border(storeBorder, CircleShape)
+                    .clickable(
+                        interactionSource = storeInteraction,
+                        indication = null,
+                        onClick = onStoreClick
                     )
-                    if (unreadDeveloperCount > 0) {
-                        Box(
+                    .testTag("floating_store_button"),
+                contentAlignment = Alignment.Center
+            ) {
+                if (hasHardwareBlur && backdropLayer != null && !isStoreSelected) {
+                    Canvas(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .clip(CircleShape)
+                            .blur(radius = 28.dp, edgeTreatment = BlurredEdgeTreatment.Rectangle)
+                    ) {
+                        backdropTickProvider()
+                        val dx = storePosInRoot.x - backdropOriginInRoot.x
+                        val dy = storePosInRoot.y - backdropOriginInRoot.y
+                        clipRect {
+                            translate(left = -dx, top = -dy) {
+                                drawLayer(backdropLayer)
+                            }
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .then(
+                            if (isStoreSelected) {
+                                Modifier.background(indicatorBrush, CircleShape)
+                            } else {
+                                Modifier
+                                    .background(glassFillColor, CircleShape)
+                                    .background(glassSheenBrush, CircleShape)
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box {
+                        Icon(
+                            imageVector = Icons.Rounded.Storefront,
+                            contentDescription = storeLabel,
+                            tint = if (isStoreSelected) Color.White else palette.textPrimary,
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(palette.accentAmber)
+                                .size(23.dp)
+                                .graphicsLayer {
+                                    scaleX = storeIconScale
+                                    scaleY = storeIconScale
+                                }
                         )
+                        if (unreadDeveloperCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.accentAmber)
+                            )
+                        }
                     }
                 }
             }
@@ -690,3 +897,42 @@ fun Modifier.smoothBlurSwipePage(
             }
         }
 }
+
+/**
+ * Rapid, silky layered cascade reveal: elements rise and settle sequentially like
+ * stacked cards when entering a screen/section or switching sub-tabs.
+ */
+@Composable
+fun Modifier.cascadeReveal(
+    index: Int = 0,
+    replayKey: Any? = Unit,
+    slideOffsetDp: Dp = 18.dp,
+    durationMillis: Int = 200
+): Modifier {
+    val progress = remember(replayKey) { Animatable(0f) }
+    val staggerMs = if (index in 0..5) index * 28L else 0L
+    val duration = if (index > 5) (durationMillis * 0.8f).toInt().coerceAtLeast(130) else durationMillis
+    val slideOffsetPx = with(LocalDensity.current) { slideOffsetDp.toPx() }
+
+    LaunchedEffect(replayKey) {
+        progress.snapTo(0f)
+        if (staggerMs > 0L) delay(staggerMs)
+        progress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = duration,
+                easing = FastOutSlowInEasing
+            )
+        )
+    }
+
+    return this.graphicsLayer {
+        val p = progress.value
+        alpha = p
+        translationY = (1f - p) * slideOffsetPx
+        val s = 0.965f + (0.035f * p)
+        scaleX = s
+        scaleY = s
+    }
+}
+

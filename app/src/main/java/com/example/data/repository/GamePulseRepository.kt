@@ -132,29 +132,68 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                     configDeveloperEmail = devEmail
                 )
 
-                // First sign-in after this update claims developer ownership once (claimEpoch < 4 -> 4).
-                if (claimEpoch < 4L) {
+                // First sign-in after this update claims developer ownership once (claimEpoch < 5 -> 5).
+                if (claimEpoch < DeveloperDefaults.CURRENT_CLAIM_EPOCH) {
                     val claimMap = mutableMapOf<String, Any>(
                         "developerUid" to uid,
                         "originalDeveloperUid" to uid,
                         "authorizedUids" to listOf(uid),
-                        "claimEpoch" to 4L,
-                        "developerName" to (existing.getString("developerName")?.takeIf { it.isNotBlank() }
-                            ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
-                        "whatsappNumber" to (existing.getString("whatsappNumber")?.takeIf { it.length >= 4 }
-                            ?: defaultWhatsapp.take(60)),
-                        "storeUrl" to (existing.getString("storeUrl")?.takeIf { it.isNotBlank() }
-                            ?: defaultStoreUrl.take(500)),
-                        "storeTitle" to (existing.getString("storeTitle")?.takeIf { it.isNotBlank() }
-                            ?: defaultStoreTitle.take(100)),
-                        "storeSubtitle" to (existing.getString("storeSubtitle")?.takeIf { it.isNotBlank() }
-                            ?: defaultStoreSubtitle.take(200)),
+                        "claimEpoch" to DeveloperDefaults.CURRENT_CLAIM_EPOCH,
+                        "developerName" to (existing.getString("developerName")?.trim()?.take(80)?.takeIf { it.isNotBlank() }
+                            ?: defaultDeveloperName.trim().take(80).ifBlank { DeveloperDefaults.DEVELOPER_NAME }),
+                        "whatsappNumber" to (existing.getString("whatsappNumber")?.trim()?.take(60)?.takeIf { it.length >= 4 }
+                            ?: defaultWhatsapp.trim().take(60).ifBlank { DeveloperDefaults.WHATSAPP_NUMBER }),
+                        "storeUrl" to (existing.getString("storeUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
+                            ?: defaultStoreUrl.trim().take(500)),
+                        "storeTitle" to (existing.getString("storeTitle")?.trim()?.take(100)?.takeIf { it.isNotBlank() }
+                            ?: defaultStoreTitle.trim().take(100)),
+                        "storeSubtitle" to (existing.getString("storeSubtitle")?.trim()?.take(240)?.takeIf { it.isNotBlank() }
+                            ?: defaultStoreSubtitle.trim().take(240)),
+                        "facebookUrl" to (existing.getString("facebookUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
+                            ?: defaultFacebookUrl.trim().take(500)),
+                        "instagramUrl" to (existing.getString("instagramUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
+                            ?: defaultInstagramUrl.trim().take(500)),
+                        "tiktokUrl" to (existing.getString("tiktokUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
+                            ?: DeveloperDefaults.TIKTOK_URL.take(500)),
+                        "twitterUrl" to (existing.getString("twitterUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
+                            ?: DeveloperDefaults.TWITTER_URL.take(500)),
+                        "instapayUrl" to (existing.getString("instapayUrl")?.trim()?.take(500)?.takeIf { it.isNotBlank() }
+                            ?: defaultInstapayUrl.trim().take(500)),
+                        "createdAt" to (existing.getTimestamp("createdAt") ?: FieldValue.serverTimestamp()),
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                     if (normalizedEmail.isNotBlank()) {
                         claimMap["developerEmail"] = normalizedEmail
                     }
-                    docRef.set(claimMap, SetOptions.merge()).await()
+                    existing.getString("storeBannerBase64")?.trim()?.takeIf { it.length <= 360_000 }?.let {
+                        claimMap["storeBannerBase64"] = it
+                    }
+                    existing.getBoolean("storeBannerVisible")?.let {
+                        claimMap["storeBannerVisible"] = it
+                    }
+                    existing.getString("storeBannerScaleMode")?.uppercase()?.takeIf { it == "CROP" || it == "FIT" }?.let {
+                        claimMap["storeBannerScaleMode"] = it
+                    }
+                    existing.getLong("storeGridColumns")?.takeIf { it in 2L..4L }?.let {
+                        claimMap["storeGridColumns"] = it
+                    }
+                    existing.getBoolean("storeShowPackageBadges")?.let {
+                        claimMap["storeShowPackageBadges"] = it
+                    }
+                    (existing.get("storeCategories") as? List<*>)?.take(20)?.takeIf { it.isNotEmpty() }?.let {
+                        claimMap["storeCategories"] = it
+                    }
+                    (existing.get("storeHiddenGames") as? List<*>)?.mapNotNull { it as? String }?.take(60)?.let {
+                        claimMap["storeHiddenGames"] = it
+                    }
+                    (existing.get("storeFeaturedGames") as? List<*>)?.mapNotNull { it as? String }?.take(30)?.let {
+                        claimMap["storeFeaturedGames"] = it
+                    }
+                    (existing.get("storeCustomGames") as? List<*>)?.take(40)?.let {
+                        claimMap["storeCustomGames"] = it
+                    }
+                    // Full sanitized document write prevents legacy out-of-range fields from blocking rule validation
+                    docRef.set(claimMap).await()
                     return Result.success(true)
                 }
 
@@ -186,9 +225,9 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                         "developerUid" to preservedDevUid,
                         "originalDeveloperUid" to originalUid,
                         "authorizedUids" to updatedAuthUids,
-                        "claimEpoch" to 4L,
+                        "claimEpoch" to claimEpoch.coerceAtLeast(DeveloperDefaults.CURRENT_CLAIM_EPOCH),
                         "developerEmail" to devEmail.ifBlank { normalizedEmail },
-                        "developerName" to (existing.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
+                        "developerName" to (existing.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { DeveloperDefaults.DEVELOPER_NAME }),
                         "whatsappNumber" to (existing.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: defaultWhatsapp.take(60)),
                         "storeUrl" to (existing.getString("storeUrl") ?: defaultStoreUrl.take(500)),
                         "updatedAt" to FieldValue.serverTimestamp()
@@ -202,8 +241,8 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "developerUid" to uid,
                 "originalDeveloperUid" to uid,
                 "authorizedUids" to listOf(uid),
-                "claimEpoch" to 4L,
-                "developerName" to defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" },
+                "claimEpoch" to DeveloperDefaults.CURRENT_CLAIM_EPOCH,
+                "developerName" to defaultDeveloperName.take(80).ifBlank { DeveloperDefaults.DEVELOPER_NAME },
                 "storeTitle" to defaultStoreTitle.take(100),
                 "storeSubtitle" to defaultStoreSubtitle.take(200),
                 "storeUrl" to defaultStoreUrl.take(500),
@@ -250,9 +289,10 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                                 "developerUid" to devUid.ifBlank { uid },
                                 "originalDeveloperUid" to originalUid,
                                 "authorizedUids" to updatedAuthUids,
-                                "claimEpoch" to (snap.getLong("claimEpoch")?.coerceAtLeast(4L) ?: 4L),
+                                "claimEpoch" to (snap.getLong("claimEpoch")?.coerceAtLeast(DeveloperDefaults.CURRENT_CLAIM_EPOCH)
+                                    ?: DeveloperDefaults.CURRENT_CLAIM_EPOCH),
                                 "developerEmail" to devEmail.ifBlank { normalizedEmail },
-                                "developerName" to (snap.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { "Abdullah Mustafa" }),
+                                "developerName" to (snap.getString("developerName")?.takeIf { it.isNotBlank() } ?: defaultDeveloperName.take(80).ifBlank { DeveloperDefaults.DEVELOPER_NAME }),
                                 "whatsappNumber" to (snap.getString("whatsappNumber")?.takeIf { it.length >= 4 } ?: defaultWhatsapp.take(60)),
                                 "storeUrl" to (snap.getString("storeUrl") ?: defaultStoreUrl.take(500)),
                                 "updatedAt" to FieldValue.serverTimestamp()
@@ -305,7 +345,8 @@ class GamePulseRepository(private val db: FirebaseFirestore) {
                 "developerUid" to uid,
                 "originalDeveloperUid" to originalUid,
                 "authorizedUids" to (listOf(originalUid) + rawAuthUids + uid).filter { it.isNotBlank() }.distinct().take(20),
-                "claimEpoch" to 4L,
+                "claimEpoch" to (existing?.getLong("claimEpoch")?.coerceAtLeast(DeveloperDefaults.CURRENT_CLAIM_EPOCH)
+                    ?: DeveloperDefaults.CURRENT_CLAIM_EPOCH),
                 "developerName" to cleanDevName,
                 "storeTitle" to cleanStoreTitle,
                 "storeSubtitle" to storeSubtitle.trim().take(200),

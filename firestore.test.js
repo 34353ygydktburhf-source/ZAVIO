@@ -45,7 +45,7 @@ function nowTs() {
   return new Date();
 }
 
-function devConfigPayload(uid, originalUid = uid, authorizedUids = [uid], claimEpoch = 4) {
+function devConfigPayload(uid, originalUid = uid, authorizedUids = [uid], claimEpoch = 5) {
   return {
     developerUid: uid,
     originalDeveloperUid: originalUid,
@@ -126,19 +126,19 @@ describe('ZAVIO Zero-Trust Firestore Security Rules', () => {
     );
   });
 
-  it('allows one-time first-login claim after update when claimEpoch < 4 then locks out future users', async () => {
+  it('allows one-time first-login claim after update when claimEpoch < 5 then locks out future users', async () => {
     const legacyDevDb = ctx('legacy_uid', 'legacy@example.com', true).firestore(DB_ID);
     const firstPostUpdateDb = ctx(ALICE_UID, 'alice@example.com', true).firestore(DB_ID);
     const secondUserDb = ctx(BOB_UID, 'bob@example.com', true).firestore(DB_ID);
 
-    // Seed pre-update config with claimEpoch < 4
-    await assertSucceeds(legacyDevDb.doc('app_config/developer').set(devConfigPayload('legacy_uid', 'legacy_uid', ['legacy_uid'], 3)));
+    // Seed pre-update config with claimEpoch < 5
+    await assertSucceeds(legacyDevDb.doc('app_config/developer').set(devConfigPayload('legacy_uid', 'legacy_uid', ['legacy_uid'], 4)));
 
-    // First sign-in after update claims developer role and sets claimEpoch = 4
-    await assertSucceeds(firstPostUpdateDb.doc('app_config/developer').set(devConfigPayload(ALICE_UID, ALICE_UID, [ALICE_UID], 4)));
+    // First sign-in after update claims developer role and sets claimEpoch = 5
+    await assertSucceeds(firstPostUpdateDb.doc('app_config/developer').set(devConfigPayload(ALICE_UID, ALICE_UID, [ALICE_UID], 5)));
 
-    // Second user cannot reclaim or overwrite now that claimEpoch == 4
-    await assertFails(secondUserDb.doc('app_config/developer').set(devConfigPayload(BOB_UID, BOB_UID, [BOB_UID], 4)));
+    // Second user cannot reclaim or overwrite now that claimEpoch == 5
+    await assertFails(secondUserDb.doc('app_config/developer').set(devConfigPayload(BOB_UID, BOB_UID, [BOB_UID], 5)));
   });
 
   it('allows all app startup list queries for both developer and standard users', async () => {

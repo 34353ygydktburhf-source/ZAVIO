@@ -555,7 +555,7 @@ private fun SettingsHubPage(
                         SettingsMenuRow(
                             icon = Icons.Rounded.Copyright,
                             iconTint = palette.textSecondary,
-                            title = if (strings.isArabic) "ZAVIO • الحقوق ومعلومات التطبيق" else "ZAVIO • Copyright & App Info",
+                            title = if (strings.isArabic) "الحقوق ومعلومات التطبيق" else "Copyright & App Info",
                             onClick = { showAboutAppDialog = true },
                             modifier = Modifier.testTag("about_app_info_btn")
                         )
@@ -581,11 +581,6 @@ private fun SettingsHubPage(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(CircleShape)
-                                .border(
-                                    1.75.dp,
-                                    Brush.linearGradient(listOf(SunsetAmber, ElectricCyan)),
-                                    CircleShape
-                                )
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.img_developer_avatar),
@@ -988,24 +983,12 @@ private fun OfficialAccountsModalDialog(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    Brush.linearGradient(
-                                        listOf(ElectricCyan.copy(alpha = 0.22f), CyberViolet.copy(alpha = 0.22f))
-                                    )
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Public,
-                                contentDescription = null,
-                                tint = ElectricCyan,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Public,
+                            contentDescription = null,
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(24.dp)
+                        )
                         Column {
                             Text(
                                 text = if (isAr) "حساباتنا الرسمية" else "Our Official Accounts",
@@ -1101,20 +1084,12 @@ private fun OfficialAccountsModalDialog(
                             .weight(1f)
                             .testTag("official_accounts_store")
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Brush.linearGradient(listOf(SunsetAmber, Color(0xFFF97316)))),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Storefront,
-                                contentDescription = storeTitle,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Storefront,
+                            contentDescription = storeTitle,
+                            tint = SunsetAmber,
+                            modifier = Modifier.size(34.dp)
+                        )
                     }
                 }
 
@@ -1158,42 +1133,35 @@ private fun OfficialAccountsModalDialog(
 @Composable
 private fun DeveloperSocialIconTile(
     label: String,
-    accent: Color,
+    @Suppress("UNUSED_PARAMETER") accent: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     iconContent: @Composable () -> Unit
 ) {
     val palette = ZavioTheme.colors
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = accent.copy(alpha = if (palette.isDark) 0.14f else 0.09f),
-        border = BorderStroke(0.85.dp, accent.copy(alpha = if (palette.isDark) 0.34f else 0.25f)),
+    Column(
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(12.dp))
             .clickable(onClick = onClick)
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 11.dp, horizontal = 8.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Box(
+            modifier = Modifier.size(40.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier.size(38.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                iconContent()
-            }
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            iconContent()
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.textPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 
