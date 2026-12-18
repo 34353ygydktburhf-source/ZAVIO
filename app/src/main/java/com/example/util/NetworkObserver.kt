@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Build
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -17,10 +18,6 @@ object NetworkObserver {
             ?: return false
         val activeNetwork = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
-        return isCapabilitiesOnline(caps)
-    }
-
-    private fun isCapabilitiesOnline(caps: NetworkCapabilities): Boolean {
         val hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         val notSuspended = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_SUSPENDED)
@@ -31,8 +28,9 @@ object NetworkObserver {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
             caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
             caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        val isValidated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-        return hasInternet && notSuspended && hasTransport && isValidated
+        return hasInternet && notSuspended && (
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) || hasTransport
+        )
     }
 
     fun observeIsOnline(context: Context): Flow<Boolean> = callbackFlow {
@@ -43,29 +41,25 @@ object NetworkObserver {
             return@callbackFlow
         }
 
-        trySend(isCurrentlyOnline(context))
+        val sendCurrent = {
+            trySend(isCurrentlyOnline(context))
+        }
+        sendCurrent()
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
-                val caps = cm.getNetworkCapabilities(network)
-                trySend(caps != null && isCapabilitiesOnline(caps))
+                sendCurrent()
             }
 
             override fun onLost(network: Network) {
-                val currentActive = cm.activeNetwork
-                if (currentActive == null || currentActive == network) {
-                    trySend(false)
-                } else {
-                    val caps = cm.getNetworkCapabilities(currentActive)
-                    trySend(caps != null && isCapabilitiesOnline(caps))
-                }
+                sendCurrent()
             }
 
             override fun onCapabilitiesChanged(
                 network: Network,
                 networkCapabilities: NetworkCapabilities
             ) {
-                trySend(isCapabilitiesOnline(networkCapabilities))
+                sendCurrent()
             }
 
             override fun onUnavailable() {
@@ -73,8 +67,12 @@ object NetworkObserver {
             }
         }
 
-        runCatching { cm.registerDefaultNetworkCallback(callback) }
-            .onFailure { trySend(isCurrentlyOnline(context)) }
+        val request = NetworkRequest.Builder()
+            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .build()
+
+        runCatching { cm.registerNetworkCallback(request, callback) }
+            .onFailure { sendCurrent() }
 
         awaitClose {
             runCatching { cm.unregisterNetworkCallback(callback) }

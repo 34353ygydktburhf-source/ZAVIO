@@ -1,15 +1,6 @@
 package com.example.ui.screens
 
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -36,19 +27,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Bookmark
+import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Favorite
-import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Paid
 import androidx.compose.material.icons.rounded.PhoneAndroid
@@ -71,8 +60,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,7 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -100,9 +86,7 @@ import com.example.data.model.GamePlatform
 import com.example.data.model.ReleaseStatus
 import com.example.i18n.CreatorRegion
 import com.example.i18n.LocalAppStrings
-import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GameBannerImage
-import com.example.ui.components.GameDetailSkeletonScreen
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPill
@@ -111,12 +95,10 @@ import com.example.ui.components.ZavioStatusCompanionPill
 import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
-import com.example.ui.theme.NeonRose
 import com.example.ui.theme.SunsetAmber
 import com.example.ui.theme.ZavioTheme
 import com.example.util.DeviceAnalyzer
 import com.example.util.ImageUtils
-import kotlinx.coroutines.delay
 import java.util.Locale
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
@@ -132,17 +114,6 @@ fun GameDetailScreen(
     onOpenInstallHub: () -> Unit,
     onBack: () -> Unit
 ) {
-    var isLoading by remember(game.id) { mutableStateOf(true) }
-    LaunchedEffect(game.id) {
-        delay(280L)
-        isLoading = false
-    }
-
-    if (isLoading) {
-        GameDetailSkeletonScreen(onBack = onBack)
-        return
-    }
-
     val context = LocalContext.current
     val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
@@ -152,8 +123,8 @@ fun GameDetailScreen(
         DeviceAnalyzer.isPackageInstalled(context, game.androidPackage)
     }
 
-    val displayTitle = game.title.ifBlank { game.titleAr }
-    val displayGenre = com.example.data.model.compactGenreLabel(game.genre)
+    val displayTitle = if (strings.isArabic) game.titleAr else game.title
+    val displayGenre = if (strings.isArabic) game.genreAr else game.genre
     val displaySubtitle = if (strings.isArabic) game.subtitleAr else game.subtitle
     val displaySummary = if (strings.isArabic) game.summaryAr else game.summary
     val reviewText = (if (strings.isArabic) game.reviewHighlightAr else game.reviewHighlight)
@@ -168,20 +139,13 @@ fun GameDetailScreen(
         }
     }
 
-    val listState = rememberLazyListState()
-    val showStickyHeader = remember {
-        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 130 }
-    }
-
-    Box(modifier = Modifier.fillMaxSize()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding(),
-            contentPadding = PaddingValues(bottom = 44.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
-        ) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding(),
+        contentPadding = PaddingValues(bottom = 44.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
         // 1. Curved-Cutout 16:9 Real Artwork Hero + Floating Top Controls
         item {
             val canvasBg = palette.background
@@ -273,17 +237,14 @@ fun GameDetailScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Surface(
                             shape = CircleShape,
-                            color = if (isSaved) NeonRose.copy(alpha = 0.30f) else Color.Black.copy(alpha = 0.48f),
-                            border = if (isSaved) BorderStroke(1.dp, NeonRose.copy(alpha = 0.7f)) else null,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .testTag("top_favorite_button")
+                            color = if (isSaved) EmeraldPulse.copy(alpha = 0.35f) else Color.Black.copy(alpha = 0.48f),
+                            modifier = Modifier.size(48.dp)
                         ) {
                             IconButton(onClick = onSaveGame) {
                                 Icon(
-                                    imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                    imageVector = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                                     contentDescription = if (isSaved) strings.savedInLibrary else strings.saveToLibrary,
-                                    tint = if (isSaved) NeonRose else Color.White
+                                    tint = if (isSaved) EmeraldPulse else Color.White
                                 )
                             }
                         }
@@ -353,25 +314,13 @@ fun GameDetailScreen(
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = game.developer,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
-                            Text(
-                                text = "•",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = palette.textSecondary
-                            )
-                            CompactGenreBadge(genre = game.genre, fallbackText = displayGenre)
-                        }
+                        Text(
+                            text = "${game.developer} • $displayGenre",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -509,10 +458,9 @@ fun GameDetailScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     ZavioActionCard(
-                        icon = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                        icon = if (isSaved) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
                         label = if (isSaved) strings.savedInLibrary else strings.wishlistBtn,
-                        tint = if (isSaved) NeonRose else palette.textPrimary,
-                        isActive = isSaved,
+                        tint = if (isSaved) EmeraldPulse else palette.textPrimary,
                         onClick = onSaveGame,
                         modifier = Modifier
                             .weight(1f)
@@ -680,12 +628,8 @@ fun GameDetailScreen(
             }
         }
 
-        // 5. Game Summary + Always-Visible Active Players & Revenue + Collapsible Accordions (Awards & Records, Pro Strategies)
+        // 5. SVG Pulse Telemetry Card + Game Summary
         item {
-            var expandAwardsSection by remember(game.id) { mutableStateOf(false) }
-            var expandStrategiesSection by remember(game.id) { mutableStateOf(false) }
-            val strategiesList = if (strings.isArabic) game.strategiesAr else game.strategies
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -704,165 +648,149 @@ fun GameDetailScreen(
                     color = palette.textSecondary
                 )
 
-                // Always-Visible Active Players & Revenue Wave Card
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(palette.glassFill)
-                        .border(0.85.dp, palette.glassBorder, RoundedCornerShape(20.dp))
-                        .testTag("game_active_players_revenue_card")
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = palette.glassFill,
+                    border = BorderStroke(0.75.dp, palette.glassBorder),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Canvas(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(64.dp)
-                            .align(Alignment.BottomCenter)
-                    ) {
-                        val w = size.width
-                        val h = size.height
-                        val wave = Path().apply {
-                            moveTo(0f, h * 0.72f)
-                            cubicTo(w * 0.18f, h * 0.25f, w * 0.34f, h * 0.85f, w * 0.52f, h * 0.42f)
-                            cubicTo(w * 0.68f, h * 0.12f, w * 0.84f, h * 0.58f, w, h * 0.22f)
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(68.dp)
+                                .align(Alignment.BottomCenter)
+                        ) {
+                            val w = size.width
+                            val h = size.height
+                            val wave = Path().apply {
+                                moveTo(0f, h * 0.72f)
+                                cubicTo(w * 0.18f, h * 0.25f, w * 0.34f, h * 0.85f, w * 0.52f, h * 0.42f)
+                                cubicTo(w * 0.68f, h * 0.12f, w * 0.84f, h * 0.58f, w, h * 0.22f)
+                            }
+                            drawPath(
+                                path = wave,
+                                brush = Brush.horizontalGradient(
+                                    listOf(
+                                        ElectricCyan.copy(alpha = 0.28f),
+                                        EmeraldPulse.copy(alpha = 0.36f)
+                                    )
+                                ),
+                                style = Stroke(width = 3f, cap = StrokeCap.Round)
+                            )
                         }
-                        drawPath(
-                            path = wave,
-                            brush = Brush.horizontalGradient(
-                                listOf(
-                                    ElectricCyan.copy(alpha = 0.28f),
-                                    EmeraldPulse.copy(alpha = 0.36f)
-                                )
-                            ),
-                            style = Stroke(width = 3f, cap = StrokeCap.Round)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MetricTile(
+                                icon = Icons.Rounded.Groups,
+                                label = strings.activePlayersLabel,
+                                value = if (strings.isArabic) game.activePlayersAr else game.activePlayersText,
+                                accent = ElectricCyan,
+                                modifier = Modifier.weight(1f)
+                            )
+                            MetricTile(
+                                icon = Icons.Rounded.Paid,
+                                label = strings.revenueLabel,
+                                value = if (strings.isArabic) game.revenueAr else game.revenueText,
+                                accent = EmeraldPulse,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
+                }
+            }
+        }
+
+        // 6. Custom SVG Trophy Awards & World Records
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HorizontalDivider(color = palette.glassBorder)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_zavio_trophy),
+                        contentDescription = null,
+                        tint = SunsetAmber,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = strings.awardsAndRecordsTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.textPrimary
+                    )
+                }
+                Text(
+                    text = "${strings.awardsLabel}: ${if (strings.isArabic) game.awardsSummaryAr else game.awardsSummary}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textPrimary
+                )
+                Text(
+                    text = "${strings.worldRecordsLabel}: ${if (strings.isArabic) game.recordsSummaryAr else game.recordsSummary}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.textSecondary
+                )
+            }
+        }
+
+        // 7. Strategies & Pro Tips
+        item {
+            val strategiesList = if (strings.isArabic) game.strategiesAr else game.strategies
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HorizontalDivider(color = palette.glassBorder)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Rounded.Lightbulb,
+                        contentDescription = null,
+                        tint = if (isInstalled) EmeraldPulse else ElectricCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = strings.strategiesTitle,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = palette.textPrimary
+                    )
+                }
+                strategiesList.forEachIndexed { idx, tip ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(vertical = 3.dp),
+                        verticalAlignment = Alignment.Top
                     ) {
-                        MetricTile(
-                            icon = Icons.Rounded.Groups,
-                            label = strings.activePlayersLabel,
-                            value = if (strings.isArabic) game.activePlayersAr else game.activePlayersText,
-                            accent = ElectricCyan,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MetricTile(
-                            icon = Icons.Rounded.Paid,
-                            label = strings.revenueLabel,
-                            value = if (strings.isArabic) game.revenueAr else game.revenueText,
-                            accent = EmeraldPulse,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                }
-
-                // Compact Stacked Accordion Container (ONLY Awards & Records + Pro Strategies collapse by default)
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = palette.glassFill,
-                    border = BorderStroke(0.85.dp, palette.glassBorder),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        // Accordion 1: Awards & World Records
-                        GameDetailAccordionSection(
-                            title = strings.awardsAndRecordsTitle,
-                            subtitleCollapsed = if (strings.isArabic) "اضغط لعرض الجوائز والأرقام" else "Tap to view awards & records",
-                            accent = SunsetAmber,
-                            expanded = expandAwardsSection,
-                            onToggle = { expandAwardsSection = !expandAwardsSection },
-                            testTag = "game_accordion_awards",
-                            leadingIcon = {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.ic_zavio_trophy),
-                                    contentDescription = null,
-                                    tint = SunsetAmber,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
+                        Surface(
+                            shape = CircleShape,
+                            color = ElectricCyan.copy(alpha = 0.14f),
+                            modifier = Modifier.size(24.dp)
                         ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Text(
-                                    text = "${strings.awardsLabel}: ${if (strings.isArabic) game.awardsSummaryAr else game.awardsSummary}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textPrimary
-                                )
-                                Text(
-                                    text = "${strings.worldRecordsLabel}: ${if (strings.isArabic) game.recordsSummaryAr else game.recordsSummary}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = palette.textSecondary
+                                    text = "${idx + 1}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = ElectricCyan
                                 )
                             }
                         }
-
-                        HorizontalDivider(thickness = 0.6.dp, color = palette.glassBorder)
-
-                        // Accordion 2: Strategies & Pro Tips
-                        GameDetailAccordionSection(
-                            title = strings.strategiesTitle,
-                            subtitleCollapsed = if (strings.isArabic) {
-                                "${strategiesList.size} خطط ونصائح احترافية"
-                            } else {
-                                "${strategiesList.size} pro tips & strategies"
-                            },
-                            accent = if (isInstalled) EmeraldPulse else ElectricCyan,
-                            expanded = expandStrategiesSection,
-                            onToggle = { expandStrategiesSection = !expandStrategiesSection },
-                            testTag = "game_accordion_strategies",
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lightbulb,
-                                    contentDescription = null,
-                                    tint = if (isInstalled) EmeraldPulse else ElectricCyan,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                strategiesList.forEachIndexed { idx, tip ->
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 2.dp),
-                                        verticalAlignment = Alignment.Top
-                                    ) {
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = ElectricCyan.copy(alpha = 0.14f),
-                                            modifier = Modifier.size(24.dp)
-                                        ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Text(
-                                                    text = "${idx + 1}",
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                    color = ElectricCyan
-                                                )
-                                            }
-                                        }
-                                        Spacer(Modifier.width(10.dp))
-                                        Text(
-                                            text = tip,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = palette.textPrimary
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = tip,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.textPrimary
+                        )
                     }
                 }
             }
@@ -1065,155 +993,253 @@ fun GameDetailScreen(
             }
         }
     }
+}
 
-        AnimatedVisibility(
-            visible = showStickyHeader.value,
-            enter = fadeIn(tween(200)) + slideInVertically(tween(200)) { -it },
-            exit = fadeOut(tween(200)) + slideOutVertically(tween(200)) { -it },
-            modifier = Modifier.align(Alignment.TopCenter)
+@Composable
+private fun YoutubeCreatorAvatarChip(
+    name: String,
+    accent: Color,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val palette = ZavioTheme.colors
+    val avatarColors = remember(name) {
+        val palettes = listOf(
+            listOf(Color(0xFFFF416C), Color(0xFFFF4B2B)),
+            listOf(Color(0xFF00B4DB), Color(0xFF0083B0)),
+            listOf(Color(0xFF8E2DE2), Color(0xFF4A00E0)),
+            listOf(Color(0xFF11998E), Color(0xFF38EF7D)),
+            listOf(Color(0xFFF7971E), Color(0xFFFFD200))
+        )
+        palettes[kotlin.math.abs(name.hashCode()) % palettes.size]
+    }
+    val initials = remember(name) {
+        name.trim().split(Regex("\\s+")).take(2)
+            .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+            .joinToString("")
+            .ifBlank { "YT" }
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = palette.surfaceElevated,
+        border = BorderStroke(0.75.dp, palette.glassBorder),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 6.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            FrostedStickyHeader {
-                Row(
+            Box(modifier = Modifier.size(44.dp)) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(avatarColors))
+                        .border(1.5.dp, accent.copy(alpha = 0.65f), CircleShape),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = palette.surfaceElevated,
-                        border = BorderStroke(0.75.dp, palette.borderDim),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = strings.backLabel,
-                                tint = palette.textPrimary
-                            )
-                        }
-                    }
-
-                    GameIconImage(
-                        game = game,
-                        size = 36.dp,
-                        shape = RoundedCornerShape(10.dp)
-                    )
-
                     Text(
-                        text = displayTitle,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
+                        text = initials,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = Color.White
                     )
-
-                    Surface(
-                        shape = CircleShape,
-                        color = if (isSaved) EmeraldPulse.copy(alpha = 0.2f) else palette.surfaceElevated,
-                        border = BorderStroke(0.75.dp, if (isSaved) EmeraldPulse else palette.borderDim),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        IconButton(onClick = onSaveGame) {
-                            Icon(
-                                imageVector = if (isSaved) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                contentDescription = strings.saveToLibrary,
-                                tint = if (isSaved) EmeraldPulse else palette.textPrimary
-                            )
-                        }
-                    }
                 }
+                // Crisp YouTube Play Badge pinned to bottom-end
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .size(18.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFFFF0000))
+                        .border(1.5.dp, palette.surfaceElevated, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.PlayArrow,
+                        contentDescription = subtitle,
+                        tint = Color.White,
+                        modifier = Modifier.size(12.dp)
+                    )
+                }
+            }
+
+            Column {
+                Text(
+                    text = name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.textPrimary,
+                    maxLines = 1
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFFFF4E45)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun GameDetailAccordionSection(
+private fun DownloadSourceSheetRow(
+    icon: ImageVector,
     title: String,
-    subtitleCollapsed: String,
     accent: Color,
-    expanded: Boolean,
-    onToggle: () -> Unit,
-    testTag: String,
-    leadingIcon: @Composable () -> Unit,
-    content: @Composable () -> Unit
+    openLabel: String,
+    onClick: () -> Unit
 ) {
     val palette = ZavioTheme.colors
-    val chevronRotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(durationMillis = 220),
-        label = "accordion_chevron_$testTag"
-    )
-
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = palette.surfaceElevated,
+        border = BorderStroke(0.75.dp, palette.glassBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .clickable(onClick = onToggle)
-                .padding(horizontal = 14.dp, vertical = 12.dp)
-                .testTag(testTag),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(11.dp))
-                    .background(accent.copy(alpha = if (palette.isDark) 0.16f else 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                leadingIcon()
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = palette.textPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (!expanded && subtitleCollapsed.isNotBlank()) {
-                    Text(
-                        text = subtitleCollapsed,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.textSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
             Surface(
-                shape = CircleShape,
-                color = if (expanded) accent.copy(alpha = 0.18f) else palette.surfaceElevated,
-                modifier = Modifier.size(30.dp)
+                shape = RoundedCornerShape(12.dp),
+                color = accent.copy(alpha = 0.14f),
+                modifier = Modifier.size(42.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                        contentDescription = null,
-                        tint = if (expanded) accent else palette.textSecondary,
-                        modifier = Modifier
-                            .size(20.dp)
-                            .rotate(chevronRotation)
-                    )
+                    Icon(imageVector = icon, contentDescription = null, tint = accent)
                 }
             }
-        }
-
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically(animationSpec = tween(240)) + fadeIn(animationSpec = tween(200)),
-            exit = shrinkVertically(animationSpec = tween(200)) + fadeOut(animationSpec = tween(150))
-        ) {
-            content()
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.textPrimary,
+                modifier = Modifier.weight(1f)
+            )
+            GlassPill(
+                text = openLabel,
+                icon = Icons.AutoMirrored.Rounded.OpenInNew,
+                accentColor = accent,
+                selected = true
+            )
         }
     }
 }
 
+@Composable
+private fun PlatformSvgBadge(platform: GamePlatform) {
+    val palette = ZavioTheme.colors
+    val (resId, label, accent) = when (platform) {
+        GamePlatform.ANDROID -> Triple(R.drawable.ic_zavio_platform_android, "Android", EmeraldPulse)
+        GamePlatform.IOS -> Triple(R.drawable.ic_zavio_platform_ios, "iOS", ElectricCyan)
+        GamePlatform.PC -> Triple(R.drawable.ic_zavio_platform_pc, "PC", CyberViolet)
+        GamePlatform.CONSOLE -> Triple(R.drawable.ic_zavio_platform_console, "Console", SunsetAmber)
+    }
+    Surface(
+        shape = CircleShape,
+        color = accent.copy(alpha = 0.14f),
+        border = BorderStroke(0.75.dp, accent.copy(alpha = 0.38f))
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                painter = painterResource(id = resId),
+                contentDescription = label,
+                tint = accent,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = palette.textPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun ZavioActionCard(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = ZavioTheme.colors
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = palette.surfaceElevated,
+        border = BorderStroke(0.75.dp, palette.glassBorder),
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = tint,
+                modifier = Modifier.size(22.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = palette.textPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun MetricTile(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    val palette = ZavioTheme.colors
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.textSecondary
+            )
+        }
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = palette.textPrimary
+        )
+    }
+}

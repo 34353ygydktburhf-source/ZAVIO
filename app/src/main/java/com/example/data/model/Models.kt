@@ -15,29 +15,7 @@ object DeveloperDefaults {
     const val WHATSAPP_NUMBER = "201063006506"
     const val FACEBOOK_URL = "https://www.facebook.com/share/p/1U38UkuyTM/"
     const val INSTAGRAM_URL = "https://www.instagram.com/alord_store0?knvt=bnAzc2NyNXpleGN0"
-    const val TIKTOK_URL = "https://www.tiktok.com/"
-    const val TWITTER_URL = "https://x.com/"
     const val INSTAPAY_URL = "https://ipn.eg/S/abdullahmustafasaab/instapay/3rCqDi"
-    const val CURRENT_CLAIM_EPOCH = 6L
-
-    val VERIFIED_DEVELOPER_EMAILS = setOf(
-        "34353ygydk@gmail.com",
-        "abdullahmustafasaab@gmail.com"
-    )
-}
-
-fun isAuthorizedDeveloperEmail(
-    email: String?,
-    isEmailVerified: Boolean,
-    configDeveloperEmail: String? = null,
-    authorizedEmails: List<String> = emptyList()
-): Boolean {
-    val normalized = email?.trim()?.lowercase().orEmpty()
-    if (normalized.isEmpty()) return false
-    if (isEmailVerified && normalized in DeveloperDefaults.VERIFIED_DEVELOPER_EMAILS) return true
-    val configured = configDeveloperEmail?.trim()?.lowercase().orEmpty()
-    if (isEmailVerified && configured.isNotEmpty() && normalized == configured) return true
-    return isEmailVerified && authorizedEmails.any { it.trim().lowercase() == normalized }
 }
 
 fun DeveloperConfig?.resolvedDeveloperName(isArabic: Boolean = false): String {
@@ -64,65 +42,14 @@ fun DeveloperConfig?.resolvedFacebookUrl(): String =
 fun DeveloperConfig?.resolvedInstagramUrl(): String =
     this?.instagramUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.INSTAGRAM_URL
 
-fun DeveloperConfig?.resolvedTiktokUrl(): String =
-    this?.tiktokUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.TIKTOK_URL
-
-fun DeveloperConfig?.resolvedTwitterUrl(): String =
-    this?.twitterUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.TWITTER_URL
-
 fun DeveloperConfig?.resolvedInstapayUrl(): String =
     this?.instapayUrl?.takeIf { it.isNotBlank() } ?: DeveloperDefaults.INSTAPAY_URL
-
-@Keep
-@IgnoreExtraProperties
-data class StoreCategorySpec(
-    val id: String = "",
-    val labelAr: String = "",
-    val labelEn: String = ""
-)
-
-fun defaultStoreCategorySpecs(): List<StoreCategorySpec> = listOf(
-    StoreCategorySpec(id = "TOP_UP", labelAr = "شحن ألعاب", labelEn = "Top-Ups"),
-    StoreCategorySpec(id = "MEMBERSHIP", labelAr = "عضويات وحزم شهرية", labelEn = "Monthly & Memberships"),
-    StoreCategorySpec(id = "CLUB", labelAr = "بطاقات وأندية", labelEn = "Passes & Clubs"),
-    StoreCategorySpec(id = "GAME_ACCOUNT", labelAr = "حسابات", labelEn = "Accounts"),
-    StoreCategorySpec(id = "GIFT_CARD", labelAr = "بطاقات رقمية", labelEn = "Gift Cards"),
-    StoreCategorySpec(id = "SERVICE", labelAr = "خدمات", labelEn = "Services")
-)
-
-fun DeveloperConfig?.resolvedStoreCategories(): List<StoreCategorySpec> {
-    val custom = this?.storeCategories
-        ?.filter { it.id.isNotBlank() && (it.labelAr.isNotBlank() || it.labelEn.isNotBlank()) }
-        .orEmpty()
-    if (custom.isEmpty()) return defaultStoreCategorySpecs()
-    val merged = LinkedHashMap<String, StoreCategorySpec>()
-    custom.forEach { merged[it.id] = it }
-    return merged.values.toList()
-}
-
-@Keep
-@IgnoreExtraProperties
-data class StoreCustomGameSpec(
-    val title: String = "",
-    val iconUrl: String = ""
-)
-
-@Keep
-@IgnoreExtraProperties
-data class StoreGameDiscountSpec(
-    val gameTitle: String = "",
-    val discountPercent: Long = 0L
-)
 
 @Keep
 @IgnoreExtraProperties
 data class DeveloperConfig(
     @DocumentId val id: String = "",
     val developerUid: String = "",
-    val originalDeveloperUid: String = "",
-    val authorizedUids: List<String> = emptyList(),
-    val authorizedEmails: List<String> = emptyList(),
-    val developerEmail: String = "",
     val developerName: String = "",
     val storeTitle: String = "",
     val storeSubtitle: String = "",
@@ -130,61 +57,10 @@ data class DeveloperConfig(
     val whatsappNumber: String = "",
     val facebookUrl: String = "",
     val instagramUrl: String = "",
-    val tiktokUrl: String = "",
-    val twitterUrl: String = "",
     val instapayUrl: String = "",
-    val storeCategories: List<StoreCategorySpec> = emptyList(),
-    val storeBannerBase64: String = "",
-    val storeBannerVisible: Boolean = true,
-    val storeBannerScaleMode: String = "CROP",
-    val storeGridColumns: Long = 3L,
-    val storeShowPackageBadges: Boolean = true,
-    val storeHiddenGames: List<String> = emptyList(),
-    val storeFeaturedGames: List<String> = emptyList(),
-    val storeCustomGames: List<StoreCustomGameSpec> = emptyList(),
-    val storeGameDiscounts: List<StoreGameDiscountSpec> = emptyList(),
-    val claimEpoch: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
-
-fun DeveloperConfig?.isDeveloperUid(uid: String?): Boolean {
-    if (this == null || uid.isNullOrBlank()) return false
-    return developerUid == uid || originalDeveloperUid == uid || uid in authorizedUids
-}
-
-fun DeveloperConfig?.isPrimaryDeveloper(
-    uid: String?,
-    email: String? = null,
-    isEmailVerified: Boolean = false
-): Boolean {
-    val normalized = email?.trim()?.lowercase().orEmpty()
-    if (isEmailVerified && normalized in DeveloperDefaults.VERIFIED_DEVELOPER_EMAILS) return true
-    if (this == null || uid.isNullOrBlank()) return false
-    val primaryUid = originalDeveloperUid.ifBlank { developerUid }
-    return primaryUid == uid
-}
-
-fun DeveloperConfig?.discountPercentForGame(
-    gameTitle: String,
-    matchedGame: GameDossier? = null
-): Int {
-    val clean = gameTitle.trim()
-    if (clean.isEmpty() || this == null) return 0
-    val hit = storeGameDiscounts.firstOrNull { spec ->
-        val target = spec.gameTitle.trim()
-        target.isNotEmpty() && (
-            target.equals(clean, ignoreCase = true) ||
-                target.contains(clean, ignoreCase = true) ||
-                clean.contains(target, ignoreCase = true) ||
-                (matchedGame != null && (
-                    target.equals(matchedGame.title, ignoreCase = true) ||
-                        target.equals(matchedGame.titleAr, ignoreCase = true)
-                    ))
-            )
-    }
-    return (hit?.discountPercent ?: 0L).toInt().coerceIn(0, 95)
-}
 
 @Keep
 @IgnoreExtraProperties
@@ -193,10 +69,8 @@ data class StoreItem(
     val developerUid: String = "",
     val title: String = "",
     val gameTitle: String = "",
-    val gameIconUrl: String = "",
-    val category: String = "TOP_UP", // TOP_UP, MEMBERSHIP, CLUB, GAME_ACCOUNT, GIFT_CARD, SERVICE, or custom section id
+    val category: String = "TOP_UP", // TOP_UP, GAME_ACCOUNT, GIFT_CARD, SERVICE
     val priceText: String = "",
-    val discountPercent: Long = 0L, // Optional per-package discount percentage (0..95)
     val description: String = "",
     val accountProvider: String = "", // Optional label e.g. Google / Facebook / Riot
     val inStock: Boolean = true,
@@ -204,21 +78,12 @@ data class StoreItem(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
-fun StoreItem.effectiveDiscountPercent(gameDiscountPercent: Int = 0): Int {
-    val pkg = discountPercent.toInt().coerceIn(0, 95)
-    return if (pkg > 0) pkg else gameDiscountPercent.coerceIn(0, 95)
-}
-
 @Keep
 @IgnoreExtraProperties
 data class UserProfile(
     @DocumentId val id: String = "",
     val userId: String = "",
     val displayName: String = "",
-    val bio: String = "",
-    val photoBase64: String = "",
-    val profileBannerBase64: String = "",
-    val currentlyPlayingGameIds: List<String> = emptyList(),
     val preferredLanguage: String = "en",
     val creatorRegion: String = "both",
     val favoritePlatforms: List<String> = emptyList(),
@@ -307,41 +172,13 @@ data class SupportMessage(
 @IgnoreExtraProperties
 data class CommunityPost(
     @DocumentId val id: String = "",
-    val postSection: String = "ADMIN_POST", // ADMIN_POST, PLAYER_POST, ACCOUNT_LISTING
     val userId: String = "",
     val authorName: String = "",
-    val authorPhotoBase64: String = "",
     val authorRole: String = "USER", // USER, DEVELOPER
     val gameId: String = "",
     val gameTitle: String = "",
-    val gameIconUrl: String = "",
-    val title: String = "",
-    val topic: String = "REVIEW", // ANNOUNCEMENT, GUIDE, REVIEW, ACCOUNT_SALE
+    val topic: String = "REVIEW", // REVIEW, TIPS, SQUAD, HIGHLIGHT
     val body: String = "",
-    val priceText: String = "",
-    val imageBase64: String = "",
-    val imagesBase64: List<String> = emptyList(),
-    val listingStatus: String = "AVAILABLE", // AVAILABLE, IN_ESCROW, SOLD
-    val pinned: Boolean = false,
-    val commentsCount: Long = 0L,
-    val likesCount: Long = 0L,
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
-
-fun CommunityPost.resolvedImagesBase64(): List<String> =
-    imagesBase64.filter { it.isNotBlank() }.ifEmpty {
-        if (imageBase64.isNotBlank()) listOf(imageBase64) else emptyList()
-    }.take(3)
-
-@Keep
-@IgnoreExtraProperties
-data class SellerContactPrivate(
-    @DocumentId val id: String = "",
-    val sellerUid: String = "",
-    val whatsappNumber: String = "",
-    val facebookUrl: String = "",
-    val otherContact: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -364,58 +201,6 @@ data class CommunityComment(
     val authorName: String = "",
     val authorRole: String = "USER",
     val body: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null
-)
-
-@Keep
-@IgnoreExtraProperties
-data class TradeChat(
-    @DocumentId val id: String = "",
-    val listingPostId: String = "",
-    val gameTitle: String = "",
-    val gameIconUrl: String = "",
-    val priceText: String = "",
-    val sellerUid: String = "",
-    val sellerName: String = "",
-    val buyerUid: String = "",
-    val buyerName: String = "",
-    val mediatorUid: String = "",
-    val mediatorStatus: String = "NONE", // NONE, REQUESTED, JOINED, CLOSED
-    val lastMessage: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
-
-@Keep
-@IgnoreExtraProperties
-data class TradeMessage(
-    @DocumentId val id: String = "",
-    val chatId: String = "",
-    val buyerUid: String = "",
-    val sellerUid: String = "",
-    val senderUid: String = "",
-    val senderName: String = "",
-    val senderRole: String = "BUYER", // BUYER, SELLER, MEDIATOR
-    val body: String = "",
-    val messageType: String = "TEXT", // TEXT, SYSTEM
-    val containsSensitiveInfo: Boolean = false,
-    val piiStatus: String = "NONE", // NONE, HELD_FOR_MEDIATOR, APPROVED_BY_MEDIATOR
-    val approvedText: String = "",
-    @ServerTimestamp val createdAt: Timestamp? = null,
-    @ServerTimestamp val updatedAt: Timestamp? = null
-)
-
-@Keep
-@IgnoreExtraProperties
-data class HeldPiiRecord(
-    @DocumentId val id: String = "",
-    val messageId: String = "",
-    val chatId: String = "",
-    val senderUid: String = "",
-    val buyerUid: String = "",
-    val sellerUid: String = "",
-    val rawText: String = "",
-    val detectedReason: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null
 )
 
@@ -556,30 +341,3 @@ fun SavedGame.toGameDossier(): GameDossier {
         verifiedSourceAr = if (aiGenerated) "موثق عبر البحث والمتاجر الرسمية" else "موثق من الناشر والمتاجر الرسمية"
     )
 }
-
-fun compactGenreLabel(rawGenre: String): String {
-    val g = rawGenre.trim().lowercase()
-    if (g.isEmpty()) return "ACT"
-    return when {
-        "action rpg" in g || ("action" in g && "rpg" in g) || "mmorpg" in g -> "ARPG"
-        "battle royale" in g || "battle" in g -> "BR"
-        "open world" in g -> "OW"
-        "metroidvania" in g -> "MV"
-        "tactical" in g || "shooter" in g || "fps" in g -> "FPS"
-        "moba" in g || "arena" in g -> "MOBA"
-        "strategy" in g -> "STR"
-        "sandbox" in g -> "SBX"
-        "racing" in g -> "RACE"
-        "sport" in g || "football" in g || "soccer" in g -> "SPT"
-        "survival" in g || "horror" in g -> "SURV"
-        "fighting" in g -> "FGT"
-        "simulation" in g -> "SIM"
-        "adventure" in g -> "ADV"
-        "puzzle" in g -> "PZL"
-        "card" in g -> "CARD"
-        "rpg" in g || "role" in g -> "RPG"
-        "action" in g -> "ACT"
-        else -> rawGenre.trim().take(10)
-    }
-}
-

@@ -36,14 +36,12 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.ArrowUpward
-import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Chat
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -51,7 +49,6 @@ import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.CircularProgressIndicator
@@ -94,14 +91,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.model.DeveloperDefaults
 import com.example.data.model.GameDossier
 import com.example.data.model.SupportMessage
 import com.example.data.model.SupportThread
 import com.example.i18n.LocalAppStrings
-import com.example.ui.components.FrostedStickyHeader
 import com.example.ui.components.GameIconImage
 import com.example.ui.components.GlassPageHeader
 import com.example.ui.components.GlassPill
@@ -235,8 +230,7 @@ fun SupportTicketsScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .navigationBarsPadding(),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        contentPadding = PaddingValues(vertical = 8.dp)
                     ) {
                         items(filtered, key = { it.id }) { thread ->
                             val statusColor = when (thread.status) {
@@ -249,121 +243,103 @@ fun SupportTicketsScreen(
                                 "IN_PROGRESS" -> strings.statusInProgress
                                 else -> strings.statusOpen
                             }
-                            val highlightUnread = isDeveloperInbox && thread.unreadByDeveloper
-                            Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = palette.surfaceCard,
-                                border = BorderStroke(
-                                    width = if (highlightUnread) 1.dp else 0.75.dp,
-                                    color = if (highlightUnread) EmeraldPulse.copy(alpha = 0.55f) else palette.borderDim
-                                ),
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(20.dp))
                                     .clickable { onOpenThread(thread.id) }
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 13.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Box(modifier = Modifier.size(50.dp)) {
-                                        if (!isDeveloperInbox) {
-                                            Image(
-                                                painter = painterResource(id = R.drawable.img_developer_avatar),
-                                                contentDescription = null,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier
-                                                    .fillMaxSize()
-                                                    .clip(CircleShape)
-                                                    .scale(1.08f)
-                                            )
-                                        } else {
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = ElectricCyan.copy(alpha = 0.16f),
-                                                border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.35f)),
-                                                modifier = Modifier.fillMaxSize()
-                                            ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Text(
-                                                        text = thread.userName.take(1).uppercase().ifBlank { "P" },
-                                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                                        color = ElectricCyan
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        if (highlightUnread) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopEnd)
-                                                    .size(12.dp)
-                                                    .clip(CircleShape)
-                                                    .background(EmeraldPulse)
-                                            )
-                                        }
-                                    }
-
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically
+                                Box(modifier = Modifier.size(50.dp)) {
+                                    if (!isDeveloperInbox) {
+                                        Image(
+                                            painter = painterResource(id = R.drawable.img_developer_avatar),
+                                            contentDescription = null,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .clip(CircleShape)
+                                                .scale(1.08f)
+                                        )
+                                    } else {
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = ElectricCyan.copy(alpha = 0.16f),
+                                            border = BorderStroke(0.75.dp, ElectricCyan.copy(alpha = 0.35f)),
+                                            modifier = Modifier.fillMaxSize()
                                         ) {
-                                            Text(
-                                                text = thread.subject,
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = palette.textPrimary,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f)
-                                            )
-                                            Spacer(Modifier.width(8.dp))
-                                            Surface(
-                                                shape = CircleShape,
-                                                color = statusColor.copy(alpha = 0.15f),
-                                                border = BorderStroke(0.6.dp, statusColor.copy(alpha = 0.4f))
-                                            ) {
+                                            Box(contentAlignment = Alignment.Center) {
                                                 Text(
-                                                    text = statusText,
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                    color = statusColor,
-                                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                                                    text = thread.userName.take(1).uppercase().ifBlank { "P" },
+                                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = ElectricCyan
                                                 )
                                             }
                                         }
-                                        Text(
-                                            text = "${thread.userName} • ${thread.category}" +
-                                                if (thread.gameTitle.isNotBlank()) " • ${thread.gameTitle}" else "",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = ElectricCyan,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        val parsedPreview = remember(thread.lastMessage) {
-                                            parseStoreOrderMessage(thread.lastMessage)
-                                        }
-                                        val displayPreview = if (parsedPreview != null) {
-                                            "${parsedPreview.gameTitle} • ${parsedPreview.paymentMethod} • ${parsedPreview.totalPrice}"
-                                        } else {
-                                            thread.lastMessage
-                                        }
-                                        Text(
-                                            text = displayPreview,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = palette.textSecondary,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                    }
+                                    if (isDeveloperInbox && thread.unreadByDeveloper) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopEnd)
+                                                .size(12.dp)
+                                                .clip(CircleShape)
+                                                .background(EmeraldPulse)
                                         )
                                     }
                                 }
+
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = thread.subject,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.textPrimary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = statusColor.copy(alpha = 0.16f)
+                                        ) {
+                                            Text(
+                                                text = statusText,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = statusColor,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = "${thread.userName} • ${thread.category}" +
+                                            if (thread.gameTitle.isNotBlank()) " • ${thread.gameTitle}" else "",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = ElectricCyan,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = thread.lastMessage,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = palette.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
+                            HorizontalDivider(
+                                color = palette.borderDim.copy(alpha = 0.4f),
+                                modifier = Modifier.padding(start = 78.dp, end = 16.dp)
+                            )
                         }
                     }
                 }
@@ -483,7 +459,7 @@ fun NewSupportTicketScreen(
 
             GlassPrimaryButton(
                 text = strings.sendViaWhatsappToo,
-                icon = Icons.AutoMirrored.Rounded.Chat,
+                icon = Icons.Rounded.Chat,
                 accentGradient = listOf(EmeraldPulse, EmeraldPulse),
                 onClick = {
                     val text = buildString {
@@ -587,10 +563,14 @@ fun SupportThreadChatScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         // Modern Conversational Header
-        FrostedStickyHeader {
+        Surface(
+            color = palette.surfaceFrosted,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .statusBarsPadding()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -659,6 +639,8 @@ fun SupportThreadChatScreen(
                 }
             }
         }
+
+        HorizontalDivider(color = palette.borderDim.copy(alpha = 0.6f))
 
         Box(
             modifier = Modifier
@@ -997,7 +979,7 @@ fun SupportThreadChatScreen(
                                 }
                                 onSendAppShare(
                                     thread,
-                                    game.title.ifBlank { game.titleAr },
+                                    if (strings.isArabic) game.titleAr else game.title,
                                     game.androidPackage,
                                     url
                                 ) {}
@@ -1011,7 +993,7 @@ fun SupportThreadChatScreen(
                             GameIconImage(game = game, size = 42.dp, shape = RoundedCornerShape(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = game.title.ifBlank { game.titleAr },
+                                    text = if (strings.isArabic) game.titleAr else game.title,
                                     color = palette.textPrimary,
                                     style = MaterialTheme.typography.titleSmall,
                                     maxLines = 1,
@@ -1038,39 +1020,29 @@ fun SupportThreadChatScreen(
         )
     }
 
-    // 4. Fullscreen Natural-Aspect Photo Preview Dialog
+    // 4. Fullscreen Photo Preview Dialog
     val fullBmp = previewBitmap
     if (fullBmp != null) {
-        Dialog(
-            onDismissRequest = { previewBitmap = null },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        ) {
+        Dialog(onDismissRequest = { previewBitmap = null }) {
             Box(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.96f))
-                    .clickable { previewBitmap = null }
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.Black)
             ) {
                 Image(
                     bitmap = fullBmp,
-                    contentDescription = strings.viewFullPhotoDesc,
+                    contentDescription = null,
                     contentScale = ContentScale.Fit,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 8.dp, vertical = 56.dp)
+                        .fillMaxWidth()
+                        .heightIn(max = 520.dp)
                 )
-                Surface(
-                    shape = CircleShape,
-                    color = Color.White.copy(alpha = 0.16f),
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .statusBarsPadding()
-                        .padding(16.dp)
-                        .size(48.dp)
+                IconButton(
+                    onClick = { previewBitmap = null },
+                    modifier = Modifier.align(Alignment.TopEnd)
                 ) {
-                    IconButton(onClick = { previewBitmap = null }) {
-                        Icon(Icons.Rounded.Close, contentDescription = strings.closeLabel, tint = Color.White)
-                    }
+                    Icon(Icons.Rounded.Close, contentDescription = strings.backLabel, tint = Color.White)
                 }
             }
         }
@@ -1604,241 +1576,13 @@ private fun RichSupportMessageBubble(
                     }
 
                     else -> {
-                        val parsedOrder = remember(msg.body) { parseStoreOrderMessage(msg.body) }
-                        if (parsedOrder != null) {
-                            StoreOrderChatCard(
-                                order = parsedOrder,
-                                allGames = allGames,
-                                isMine = isMine,
-                                onCopyTarget = { text ->
-                                    clipboard.setText(AnnotatedString(text))
-                                }
-                            )
-                        } else {
-                            Text(
-                                text = msg.body,
-                                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
-                                color = if (isMine) Color.White else palette.textPrimary
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StoreOrderChatCard(
-    order: ParsedStoreOrderPayload,
-    allGames: List<GameDossier>,
-    @Suppress("UNUSED_PARAMETER") isMine: Boolean,
-    onCopyTarget: (String) -> Unit
-) {
-    val strings = LocalAppStrings.current
-    val palette = ZavioTheme.colors
-    val isAr = strings.isArabic
-    val matchedGame = remember(order.gameTitle, allGames) {
-        matchGameForStoreItem(order.gameTitle, allGames)
-    }
-    val paymentEnum = remember(order.paymentMethod) {
-        StorePaymentMethod.fromNameOrId(order.paymentMethod)
-    }
-
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = palette.surfaceElevated,
-        border = BorderStroke(1.dp, CyberViolet.copy(alpha = 0.5f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("store_order_chat_card")
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            // Card Header Badge + Game
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                if (matchedGame != null) {
-                    GameIconImage(
-                        game = matchedGame,
-                        size = 42.dp,
-                        shape = RoundedCornerShape(11.dp)
-                    )
-                } else {
-                    Surface(
-                        shape = RoundedCornerShape(11.dp),
-                        color = CyberViolet.copy(alpha = 0.18f),
-                        modifier = Modifier.size(42.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Rounded.ShoppingBag,
-                                contentDescription = null,
-                                tint = CyberViolet,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        }
-                    }
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isAr) "طلب شحن متجر موثق" else "Verified Store Order",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = CyberViolet
-                    )
-                    Text(
-                        text = order.gameTitle,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = palette.textPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (order.totalPrice.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = EmeraldPulse.copy(alpha = 0.18f),
-                        border = BorderStroke(0.75.dp, EmeraldPulse.copy(alpha = 0.5f))
-                    ) {
                         Text(
-                            text = order.totalPrice,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = EmeraldPulse,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            text = msg.body,
+                            style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 22.sp),
+                            color = if (isMine) Color.White else palette.textPrimary
                         )
                     }
                 }
-            }
-
-            // Itemized Packages
-            if (order.packages.isNotEmpty()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = palette.surfaceCard,
-                    border = BorderStroke(0.5.dp, palette.borderDim),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = if (isAr) "الحزم المطلوبة" else "Selected Packages",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textSecondary
-                        )
-                        order.packages.forEach { pkg ->
-                            Text(
-                                text = "• $pkg",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = palette.textPrimary
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Recharge Target Box (Player ID or Account) with Copy Action
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = palette.surfaceCard,
-                border = BorderStroke(0.5.dp, ElectricCyan.copy(alpha = 0.35f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = if (order.rechargeMode == StoreRechargeMode.PLAYER_ID) {
-                            Icons.Rounded.Badge
-                        } else {
-                            Icons.Rounded.AccountCircle
-                        },
-                        contentDescription = null,
-                        tint = ElectricCyan,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (order.rechargeMode == StoreRechargeMode.PLAYER_ID) {
-                                if (isAr) "معرّف اللاعب (Player ID)" else "Player ID"
-                            } else {
-                                if (isAr) "الشحن عبر الحساب" else "Charge via Account"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.textSecondary
-                        )
-                        Text(
-                            text = order.targetValue.ifBlank { "—" },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = EmeraldPulse
-                        )
-                    }
-                    if (order.targetValue.isNotBlank()) {
-                        IconButton(
-                            onClick = { onCopyTarget(order.targetValue) },
-                            modifier = Modifier.size(36.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = null,
-                                tint = ElectricCyan,
-                                modifier = Modifier.size(17.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Payment Method Pill with Branded Badge
-            if (order.paymentMethod.isNotBlank()) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = palette.surfaceCard,
-                    border = BorderStroke(0.5.dp, palette.borderDim),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        if (paymentEnum != null) {
-                            PaymentBrandBadge(method = paymentEnum)
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isAr) "طريقة الدفع المختارة" else "Payment Method",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.textSecondary
-                            )
-                            Text(
-                                text = order.paymentMethod,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                color = palette.textPrimary
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (order.note.isNotBlank()) {
-                Text(
-                    text = "${if (isAr) "ملاحظة: " else "Note: "}${order.note}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = palette.textSecondary
-                )
             }
         }
     }

@@ -8,16 +8,17 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,10 +31,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CodeOff
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,14 +51,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.i18n.LocalAppStrings
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.SunsetAmber
 import com.example.ui.theme.ZavioTheme
 import kotlinx.coroutines.delay
 
 /**
- * Full-screen minimalist skeleton shimmer layout modeled after modern sleek OS loading canvases.
- * Drawn sequentially with a smooth continuous shimmer sweep and zero noisy text banners.
- * Used app-wide whenever the device is offline or loading initial screens.
+ * Staggered sequential Skeleton Ledger screen shown after sign-in when offline
+ * or while remote dashboard blocks are loading. Draws page sections and icons
+ * sequentially one after another with an animated shimmer curtain.
  */
 @Composable
 fun ZavioSkeletonLedgerScreen(
@@ -65,381 +73,375 @@ fun ZavioSkeletonLedgerScreen(
     onViewOfflineCache: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     val palette = ZavioTheme.colors
 
-    var revealedCount by remember(retryTick) { mutableIntStateOf(2) }
+    var revealedCount by remember(retryTick) { mutableIntStateOf(0) }
     LaunchedEffect(retryTick) {
-        revealedCount = 2
-        for (stage in 3..8) {
-            delay(55L)
+        revealedCount = 0
+        for (stage in 1..14) {
+            delay(85L)
             revealedCount = stage
         }
     }
 
-    val shimmerTransition = rememberInfiniteTransition(label = "zavio_universal_shimmer")
+    val shimmerTransition = rememberInfiniteTransition(label = "skeleton_ledger_shimmer")
     val shimmerProgress by shimmerTransition.animateFloat(
-        initialValue = -0.6f,
-        targetValue = 1.8f,
+        initialValue = -0.5f,
+        targetValue = 1.6f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "shimmer_offset"
+        label = "shimmer_sweep"
     )
 
-    val canvasBg = if (palette.isDark) Color(0xFF0C0D0F) else Color(0xFFF3F5F8)
-    val cardBg = if (palette.isDark) Color(0xFF17181C) else Color(0xFFE7ECF2)
-    val baseBone = if (palette.isDark) Color(0xFF2E3036) else Color(0xFFD5DCE6)
-    val highlightBone = if (palette.isDark) Color(0xFF474A54) else Color(0xFFF1F5F9)
-    val deepPillBase = if (palette.isDark) Color(0xFF1A1B1F) else Color(0xFFE2E8F0)
-    val deepPillHighlight = if (palette.isDark) Color(0xFF2A2C33) else Color(0xFFF8FAFC)
-
+    val baseBoneColor = if (palette.isDark) Color(0xFF1A2134) else Color(0xFFE3E9F3)
+    val highlightColor = if (palette.isDark) ElectricCyan.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.85f)
     val shimmerBrush = Brush.linearGradient(
-        colors = listOf(baseBone, highlightBone, baseBone),
-        start = Offset(shimmerProgress * 720f - 260f, 0f),
-        end = Offset(shimmerProgress * 720f + 260f, 220f)
-    )
-    val deepPillBrush = Brush.linearGradient(
-        colors = listOf(deepPillBase, deepPillHighlight, deepPillBase),
-        start = Offset(shimmerProgress * 720f - 260f, 0f),
-        end = Offset(shimmerProgress * 720f + 260f, 180f)
+        colors = listOf(baseBoneColor, highlightColor, baseBoneColor),
+        start = Offset(shimmerProgress * 700f - 240f, 0f),
+        end = Offset(shimmerProgress * 700f + 240f, 220f)
     )
 
-    Box(
+    LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(canvasBg)
-            .testTag("zavio_skeleton_ledger")
+            .testTag("zavio_skeleton_ledger"),
+        contentPadding = PaddingValues(bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 14.dp,
-                bottom = 120.dp
-            ),
-            verticalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            // 1. Large Rounded Hero Card Placeholder
-            item(key = "skel_hero") {
-                StaggeredLedgerStage(visible = revealedCount >= 1) {
-                    SkeletonBone(
-                        brush = shimmerBrush,
-                        shape = RoundedCornerShape(24.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(215.dp)
-                    )
+        // 0. Top Header Skeleton (sequential stage 1)
+        item(key = "skel_header") {
+            StaggeredLedgerStage(visible = revealedCount >= 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        SkeletonBone(brush = shimmerBrush, shape = CircleShape, modifier = Modifier.size(38.dp))
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            SkeletonBone(brush = shimmerBrush, modifier = Modifier.width(110.dp).height(22.dp))
+                            SkeletonBone(brush = shimmerBrush, modifier = Modifier.width(160.dp).height(11.dp))
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SkeletonBone(brush = shimmerBrush, shape = CircleShape, modifier = Modifier.size(48.dp))
+                        SkeletonBone(brush = shimmerBrush, shape = CircleShape, modifier = Modifier.size(48.dp))
+                    }
                 }
             }
+        }
 
-            // 2. Square Avatar + Two Title Bars
-            item(key = "skel_avatar_block") {
-                StaggeredLedgerStage(visible = revealedCount >= 2) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // Offline notice pill when device has no internet
+        if (isOffline) {
+            item(key = "skel_offline_banner") {
+                StaggeredLedgerStage(visible = revealedCount >= 1) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = SunsetAmber.copy(alpha = 0.13f),
+                        border = BorderStroke(0.85.dp, SunsetAmber.copy(alpha = 0.48f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp)
+                    ) {
                         Row(
-                            verticalAlignment = Alignment.Bottom,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.WifiOff,
+                                contentDescription = null,
+                                tint = SunsetAmber,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = if (strings.isArabic) "لا يوجد اتصال بالإنترنت" else "No Internet Connection",
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (strings.isArabic) {
+                                        "جارٍ رسم الصفحة... تحقق من الشبكة للتحميل الكامل"
+                                    } else {
+                                        "Waiting for network to load live elements"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = palette.textSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Surface(
+                                shape = CircleShape,
+                                color = SunsetAmber.copy(alpha = 0.22f),
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onRetry)
+                                    .testTag("skeleton_retry_button")
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        tint = SunsetAmber,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = if (strings.isArabic) "إعادة" else "Retry",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.textPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1. Top Underline Section Tabs Skeleton (stage 2)
+        item(key = "skel_tabs") {
+            StaggeredLedgerStage(visible = revealedCount >= 2) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp)
+                ) {
+                    listOf(64.dp, 76.dp, 68.dp, 58.dp).forEachIndexed { idx, w ->
+                        AnimatedVisibility(
+                            visible = revealedCount >= 2 + idx / 2,
+                            enter = fadeIn(tween(240))
+                        ) {
+                            SkeletonBone(
+                                brush = shimmerBrush,
+                                shape = CircleShape,
+                                modifier = Modifier.width(w).height(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Category Chips Skeleton (sequential chips stage 3..6)
+        item(key = "skel_chips") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                listOf(64.dp, 88.dp, 102.dp, 82.dp).forEachIndexed { idx, width ->
+                    AnimatedVisibility(
+                        visible = revealedCount >= 3 + idx,
+                        enter = fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 3 }
+                    ) {
+                        SkeletonBone(
+                            brush = shimmerBrush,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.width(width).height(34.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Installed / Quick Icons Strip Skeleton (sequential icons drawn one by one!)
+        item(key = "skel_installed_strip") {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StaggeredLedgerStage(visible = revealedCount >= 5) {
+                    SkeletonBone(brush = shimmerBrush, modifier = Modifier.width(150.dp).height(18.dp))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    repeat(4) { idx ->
+                        AnimatedVisibility(
+                            visible = revealedCount >= 6 + idx,
+                            enter = fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 3 },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                SkeletonBone(
+                                    brush = shimmerBrush,
+                                    shape = RoundedCornerShape(18.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                )
+                                SkeletonBone(
+                                    brush = shimmerBrush,
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.76f)
+                                        .height(11.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. Featured Hero Card Skeleton (stage 9)
+        item(key = "skel_hero_card") {
+            StaggeredLedgerStage(visible = revealedCount >= 9) {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = palette.surfaceCard,
+                    border = BorderStroke(0.75.dp, palette.borderDim),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SkeletonBone(
+                            brush = shimmerBrush,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(16f / 9f)
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             SkeletonBone(
                                 brush = shimmerBrush,
                                 shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.size(52.dp)
+                                modifier = Modifier.size(50.dp)
                             )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                SkeletonBone(brush = shimmerBrush, modifier = Modifier.fillMaxWidth(0.68f).height(16.dp))
+                                SkeletonBone(brush = shimmerBrush, modifier = Modifier.fillMaxWidth(0.45f).height(12.dp))
+                            }
                             SkeletonBone(
                                 brush = shimmerBrush,
                                 shape = CircleShape,
-                                modifier = Modifier
-                                    .width(78.dp)
-                                    .height(10.dp)
-                                    .padding(bottom = 2.dp)
+                                modifier = Modifier.width(66.dp).height(32.dp)
                             )
                         }
-                        SkeletonBone(
-                            brush = shimmerBrush,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth(0.45f)
-                                .height(9.dp)
-                        )
                     }
                 }
             }
+        }
 
-            // 3. Four Clean Paragraph Lines + Full-Width Action Pill Bar
-            item(key = "skel_text_and_pill") {
-                StaggeredLedgerStage(visible = revealedCount >= 3) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        SkeletonBone(
-                            brush = shimmerBrush,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(10.dp)
-                        )
-                        SkeletonBone(
-                            brush = shimmerBrush,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(10.dp)
-                        )
-                        SkeletonBone(
-                            brush = shimmerBrush,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(10.dp)
-                        )
-                        SkeletonBone(
-                            brush = shimmerBrush,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth(0.38f)
-                                .height(10.dp)
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        SkeletonBone(
-                            brush = deepPillBrush,
-                            shape = CircleShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        )
+        // 5. Curated 4-Icon Shelves Skeletons (sequential shelves stages 10..14)
+        items(2) { shelfIdx ->
+            val shelfStage = 10 + shelfIdx * 2
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                StaggeredLedgerStage(visible = revealedCount >= shelfStage) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        SkeletonBone(brush = shimmerBrush, modifier = Modifier.width(190.dp).height(18.dp))
+                        SkeletonBone(brush = shimmerBrush, shape = CircleShape, modifier = Modifier.size(22.dp))
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    repeat(4) { iconIdx ->
+                        AnimatedVisibility(
+                            visible = revealedCount >= shelfStage + (iconIdx / 2) + 1,
+                            enter = fadeIn(tween(240)) + slideInVertically(tween(240)) { it / 4 },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                SkeletonBone(
+                                    brush = shimmerBrush,
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .aspectRatio(1f)
+                                )
+                                SkeletonBone(
+                                    brush = shimmerBrush,
+                                    modifier = Modifier.fillMaxWidth(0.82f).height(10.dp)
+                                )
+                            }
+                        }
                     }
                 }
             }
+        }
 
-            // 4. Section Label Bar
-            item(key = "skel_section_label") {
-                StaggeredLedgerStage(visible = revealedCount >= 4) {
-                    SkeletonBone(
-                        brush = shimmerBrush,
-                        shape = CircleShape,
+        if (isOffline && onViewOfflineCache != null) {
+            item(key = "skel_offline_cache_btn") {
+                StaggeredLedgerStage(visible = revealedCount >= 12) {
+                    Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.32f)
-                            .height(10.dp)
-                    )
-                }
-            }
-
-            // 5. Two-Column Card Grid Matching Reference Shimmer Layout
-            item(key = "skel_two_col_cards") {
-                StaggeredLedgerStage(visible = revealedCount >= 5) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .fillMaxWidth()
+                            .navigationBarsPadding()
+                            .padding(horizontal = 16.dp),
+                        contentAlignment = Alignment.Center
                     ) {
-                        repeat(2) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(cardBg)
-                            ) {
-                                SkeletonBone(
-                                    brush = shimmerBrush,
-                                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(148.dp)
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(9.dp)
-                                ) {
-                                    SkeletonBone(
-                                        brush = shimmerBrush,
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.65f)
-                                            .height(9.dp)
-                                    )
-                                    Spacer(Modifier.height(4.dp))
-                                    SkeletonBone(
-                                        brush = shimmerBrush,
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(8.dp)
-                                    )
-                                    SkeletonBone(
-                                        brush = shimmerBrush,
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(8.dp)
-                                    )
-                                    Spacer(Modifier.height(6.dp))
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        SkeletonBone(
-                                            brush = shimmerBrush,
-                                            shape = CircleShape,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        SkeletonBone(
-                                            brush = shimmerBrush,
-                                            shape = CircleShape,
-                                            modifier = Modifier
-                                                .fillMaxWidth(0.62f)
-                                                .height(8.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 6. Extra Secondary Shimmer Row for Longer Screens
-            item(key = "skel_secondary_row") {
-                StaggeredLedgerStage(visible = revealedCount >= 6) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        repeat(2) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(cardBg)
-                            ) {
-                                SkeletonBone(
-                                    brush = shimmerBrush,
-                                    shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(110.dp)
-                                )
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    SkeletonBone(
-                                        brush = shimmerBrush,
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.7f)
-                                            .height(8.dp)
-                                    )
-                                    SkeletonBone(
-                                        brush = shimmerBrush,
-                                        shape = CircleShape,
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.9f)
-                                            .height(8.dp)
-                                    )
-                                }
-                            }
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.surfaceElevated,
+                            border = BorderStroke(0.75.dp, palette.glassBorder),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable(onClick = onViewOfflineCache)
+                                .testTag("skeleton_view_cached_button")
+                        ) {
+                            Text(
+                                text = if (strings.isArabic) "عرض الألعاب المحفوظة محلياً" else "Browse Offline Cached Catalog",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = ElectricCyan,
+                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)
+                            )
                         }
                     }
                 }
             }
         }
-
-        // Discreet minimal red WifiOff icon ONLY when offline (zero text banner!)
-        if (isOffline) {
-            MinimalBottomStatusIcon(
-                isOffline = true,
-                hasCodeError = false,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .navigationBarsPadding()
-                    .padding(bottom = 18.dp)
-            )
-        }
     }
-}
-
-/**
- * Minimal red status indicator anchored discreetly at the bottom of the screen.
- * - Offline: small red WifiOff icon (no text).
- * - Code / Data Error (when online): small red CodeOff icon (no text).
- */
-@Composable
-fun MinimalBottomStatusIcon(
-    isOffline: Boolean,
-    hasCodeError: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null
-) {
-    val visible = isOffline || hasCodeError
-    val palette = ZavioTheme.colors
-    val alertRed = Color(0xFFEF4444)
-
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(220)),
-        exit = fadeOut(tween(180)),
-        modifier = modifier
-    ) {
-        if (onClick != null) {
-            Surface(
-                onClick = onClick,
-                shape = CircleShape,
-                color = if (palette.isDark) Color(0xE614161B) else Color(0xF2FFFFFF),
-                border = BorderStroke(1.dp, alertRed.copy(alpha = 0.55f)),
-                shadowElevation = 6.dp,
-                modifier = Modifier
-                    .size(48.dp)
-                    .testTag(if (isOffline) "minimal_offline_wifi_icon" else "minimal_code_error_icon")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isOffline) Icons.Rounded.WifiOff else Icons.Rounded.CodeOff,
-                        contentDescription = if (isOffline) "Offline" else "Retry sync",
-                        tint = alertRed,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        } else {
-            Surface(
-                shape = CircleShape,
-                color = if (palette.isDark) Color(0xE614161B) else Color(0xF2FFFFFF),
-                border = BorderStroke(1.dp, alertRed.copy(alpha = 0.55f)),
-                shadowElevation = 6.dp,
-                modifier = Modifier
-                    .size(36.dp)
-                    .testTag(if (isOffline) "minimal_offline_wifi_icon" else "minimal_code_error_icon")
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = if (isOffline) Icons.Rounded.WifiOff else Icons.Rounded.CodeOff,
-                        contentDescription = if (isOffline) "Offline" else "Code error",
-                        tint = alertRed,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
- * Clean monochrome skeleton screen for GameDetailScreen while a dossier is resolving.
- */
-@Composable
-fun GameDetailSkeletonScreen(
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    ZavioSkeletonLedgerScreen(
-        isOffline = false,
-        modifier = modifier
-    )
 }
 
 @Composable
@@ -449,10 +451,7 @@ private fun StaggeredLedgerStage(
 ) {
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(240)) + slideInVertically(
-            animationSpec = tween(260),
-            initialOffsetY = { it / 6 }
-        )
+        enter = fadeIn(tween(280)) + slideInVertically(tween(280)) { it / 5 }
     ) {
         content()
     }
@@ -461,8 +460,8 @@ private fun StaggeredLedgerStage(
 @Composable
 private fun SkeletonBone(
     brush: Brush,
-    shape: Shape,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(8.dp)
 ) {
     Box(
         modifier = modifier

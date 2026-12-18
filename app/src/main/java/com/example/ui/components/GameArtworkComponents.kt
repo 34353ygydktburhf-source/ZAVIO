@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,93 +35,26 @@ import com.example.ui.theme.CyberViolet
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldPulse
 import com.example.ui.theme.ZavioTheme
-import com.example.util.ImageUtils
 
 @Composable
 fun rememberResolvedArtwork(game: GameDossier): GameArtwork {
-    val cacheKey = remember(game.id, game.title) { GameArtworkResolver.cacheKeyFor(game) }
-    val preserveDirectBanner = remember(game.id, game.bannerUrl, game.aiGenerated) {
-        game.bannerUrl.startsWith("data:image", ignoreCase = true) ||
-            game.id.startsWith("online_") ||
-            game.aiGenerated
-    }
+    val cacheKey = remember(game.id, game.title) { "${game.id}_${game.title}".lowercase() }
     var artwork by remember(cacheKey, game.iconUrl, game.bannerUrl) {
         mutableStateOf(
-            if (preserveDirectBanner && game.iconUrl.isNotBlank() && game.bannerUrl.isNotBlank()) {
-                GameArtwork(iconUrl = game.iconUrl, bannerUrl = game.bannerUrl)
-            } else {
-                GameArtworkResolver.getCached(cacheKey)
-                    ?: GameArtwork(
-                        iconUrl = game.iconUrl,
-                        bannerUrl = if (preserveDirectBanner) game.bannerUrl else ""
-                    )
-            }
+            GameArtworkResolver.getCached(cacheKey)
+                ?: GameArtwork(iconUrl = game.iconUrl, bannerUrl = game.bannerUrl)
         )
     }
 
     LaunchedEffect(cacheKey, game.iconUrl, game.bannerUrl) {
-        if (game.iconUrl.isNotBlank() && artwork.iconUrl.isBlank()) {
-            artwork = artwork.copy(iconUrl = game.iconUrl)
-        }
-        if (preserveDirectBanner && game.bannerUrl.isNotBlank() && artwork.bannerUrl.isBlank()) {
-            artwork = artwork.copy(bannerUrl = game.bannerUrl)
-        }
         if (artwork.iconUrl.isBlank() || artwork.bannerUrl.isBlank()) {
             val fetched = GameArtworkResolver.resolveForGame(game)
             if (fetched.iconUrl.isNotBlank() || fetched.bannerUrl.isNotBlank()) {
-                artwork = GameArtwork(
-                    iconUrl = game.iconUrl.ifBlank { fetched.iconUrl },
-                    bannerUrl = if (preserveDirectBanner) {
-                        game.bannerUrl.ifBlank { fetched.bannerUrl }
-                    } else {
-                        fetched.bannerUrl.ifBlank { game.bannerUrl }
-                    },
-                    screenshots = fetched.screenshots
-                )
+                artwork = fetched
             }
         }
     }
     return artwork
-}
-
-@Composable
-fun ZavioResolvedImage(
-    url: String,
-    contentDescription: String?,
-    modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop,
-    fallback: @Composable () -> Unit
-) {
-    if (url.isBlank()) {
-        fallback()
-        return
-    }
-    if (url.startsWith("data:image", ignoreCase = true)) {
-        val bitmap = remember(url) { ImageUtils.decodeBase64ToImageBitmap(url) }
-        if (bitmap != null) {
-            Image(
-                bitmap = bitmap,
-                contentDescription = contentDescription,
-                contentScale = contentScale,
-                modifier = modifier
-            )
-        } else {
-            fallback()
-        }
-        return
-    }
-    val context = LocalContext.current
-    SubcomposeAsyncImage(
-        model = ImageRequest.Builder(context)
-            .data(url)
-            .crossfade(true)
-            .build(),
-        contentDescription = contentDescription,
-        contentScale = contentScale,
-        modifier = modifier,
-        loading = { fallback() },
-        error = { fallback() }
-    )
 }
 
 @Composable
@@ -133,15 +65,24 @@ fun GameBannerImage(
 ) {
     val artwork = rememberResolvedArtwork(game)
     val url = artwork.bannerUrl.ifBlank { artwork.iconUrl }
+    val context = LocalContext.current
 
     if (url.isNotBlank()) {
-        ZavioResolvedImage(
-            url = url,
+        SubcomposeAsyncImage(
+            model = ImageRequest.Builder(context)
+                .data(url)
+                .crossfade(true)
+                .build(),
             contentDescription = contentDescription,
-            modifier = modifier
-        ) {
-            GameBannerPlaceholder(game = game, modifier = Modifier.fillMaxSize())
-        }
+            contentScale = ContentScale.Crop,
+            modifier = modifier,
+            loading = {
+                GameBannerPlaceholder(game = game, modifier = Modifier.fillMaxSize())
+            },
+            error = {
+                GameBannerPlaceholder(game = game, modifier = Modifier.fillMaxSize())
+            }
+        )
     } else {
         GameBannerPlaceholder(game = game, modifier = modifier)
     }
@@ -156,6 +97,7 @@ fun GameIconImage(
 ) {
     val artwork = rememberResolvedArtwork(game)
     val url = artwork.iconUrl.ifBlank { artwork.bannerUrl }
+    val context = LocalContext.current
 
     Box(
         modifier = modifier
@@ -164,37 +106,24 @@ fun GameIconImage(
             .background(ZavioTheme.colors.surfaceElevated),
         contentAlignment = Alignment.Center
     ) {
-        ZavioResolvedImage(
-            url = url,
-            contentDescription = game.title,
-            modifier = Modifier.fillMaxSize()
-        ) {
+        if (url.isNotBlank()) {
+            SubcomposeAsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(url)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = game.title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                loading = {
+                    GameMonogramBox(game.title)
+                },
+                error = {
+                    GameMonogramBox(game.title)
+                }
+            )
+        } else {
             GameMonogramBox(game.title)
-        }
-    }
-}
-
-@Composable
-fun GameIconUrlAvatar(
-    gameTitle: String,
-    iconUrl: String,
-    size: Dp = 44.dp,
-    shape: Shape = RoundedCornerShape(12.dp),
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(shape)
-            .background(ZavioTheme.colors.surfaceElevated),
-        contentAlignment = Alignment.Center
-    ) {
-        ZavioResolvedImage(
-            url = iconUrl,
-            contentDescription = gameTitle,
-            modifier = Modifier.fillMaxSize()
-        ) {
-            GameMonogramBox(gameTitle)
         }
     }
 }

@@ -1,62 +1,17 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
 
     function isSignedIn() {
       return request.auth != null;
     }
 
-    function isOwner(userId) {
-      return isSignedIn() && request.auth.uid == userId;
-    }
-
-    function isVerifiedDeveloperEmail() {
-      return isSignedIn()
-        && ('email' in request.auth.token)
-        && request.auth.token.email is string
-        && (
-          request.auth.token.email.lower() == '34353ygydk@gmail.com'
-          || request.auth.token.email.lower() == 'abdullahmustafasaab@gmail.com'
-        )
-        && (
-          (('email_verified' in request.auth.token) && request.auth.token.email_verified == true)
-          || (('firebase' in request.auth.token) && ('sign_in_provider' in request.auth.token.firebase) && request.auth.token.firebase.sign_in_provider == 'google.com')
-        );
-    }
-
-    function devConfigExists() {
-      return exists(/databases/$(database)/documents/app_config/developer);
-    }
-
-    function isAuthorizedSecondaryDeveloperEmail(cfg) {
-      return isSignedIn()
-        && ('email' in request.auth.token)
-        && request.auth.token.email is string
-        && (
-          (('email_verified' in request.auth.token) && request.auth.token.email_verified == true)
-          || (('firebase' in request.auth.token) && ('sign_in_provider' in request.auth.token.firebase) && request.auth.token.firebase.sign_in_provider == 'google.com')
-        )
-        && cfg != null && cfg.data != null
-        && ('authorizedEmails' in cfg.data)
-        && cfg.data.authorizedEmails is list
-        && request.auth.token.email.lower() in cfg.data.authorizedEmails;
-    }
-
-    function matchesDeveloperConfig(cfg) {
-      return cfg != null && cfg.data != null && (
-        (('developerUid' in cfg.data) && cfg.data.developerUid == request.auth.uid) ||
-        (('originalDeveloperUid' in cfg.data) && cfg.data.originalDeveloperUid == request.auth.uid) ||
-        (('authorizedUids' in cfg.data) && cfg.data.authorizedUids is list &&
-          request.auth.uid in cfg.data.authorizedUids) ||
-        isAuthorizedSecondaryDeveloperEmail(cfg)
-      );
-    }
-
-    function isDeveloperIdentity() {
-      return isSignedIn() && (
-        isVerifiedDeveloperEmail() ||
-        (devConfigExists() && matchesDeveloperConfig(get(/databases/$(database)/documents/app_config/developer)))
-      );
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
     function incoming() {
@@ -67,474 +22,380 @@ service cloud.firestore {
       return resource.data;
     }
 
-    function isTimestampValid(ts) {
-      return ts is timestamp || (ts is string && ts.size() >= 10 && ts.size() <= 40);
+    function isValidDeveloperConfig(data) {
+      return data.developerUid is string && data.developerUid.size() >= 1 && data.developerUid.size() <= 128 &&
+             data.developerName is string && data.developerName.size() >= 1 && data.developerName.size() <= 80 &&
+             data.storeTitle is string && data.storeTitle.size() >= 1 && data.storeTitle.size() <= 100 &&
+             (!('storeSubtitle' in data) || (data.storeSubtitle is string && data.storeSubtitle.size() <= 200)) &&
+             (!('storeUrl' in data) || (data.storeUrl is string && data.storeUrl.size() <= 500)) &&
+             (!('whatsappNumber' in data) || (data.whatsappNumber is string && data.whatsappNumber.size() <= 60)) &&
+             (!('facebookUrl' in data) || (data.facebookUrl is string && data.facebookUrl.size() <= 500)) &&
+             (!('instagramUrl' in data) || (data.instagramUrl is string && data.instagramUrl.size() <= 500)) &&
+             (!('instapayUrl' in data) || (data.instapayUrl is string && data.instapayUrl.size() <= 500));
     }
 
-    function isValidUserProfile(userId) {
-      return incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'onboardingCompleted', 'updatedAt'])
-        && incoming().userId == userId
-        && incoming().displayName is string && incoming().displayName.size() >= 1 && incoming().displayName.size() <= 80
-        && (!('bio' in incoming()) || (incoming().bio is string && incoming().bio.size() <= 240))
-        && (!('photoBase64' in incoming()) || (incoming().photoBase64 is string && incoming().photoBase64.size() <= 180000))
-        && (!('profileBannerBase64' in incoming()) || (incoming().profileBannerBase64 is string && incoming().profileBannerBase64.size() <= 300000))
-        && (!('currentlyPlayingGameIds' in incoming()) || (incoming().currentlyPlayingGameIds is list && incoming().currentlyPlayingGameIds.size() <= 12))
-        && incoming().preferredLanguage in ['ar', 'en']
-        && (!('creatorRegion' in incoming()) || incoming().creatorRegion in ['arab', 'global', 'both', 'ALL', 'ARAB', 'GLOBAL'])
-        && (!('favoritePlatforms' in incoming()) || (incoming().favoritePlatforms is list && incoming().favoritePlatforms.size() <= 10))
-        && (!('favoriteGenres' in incoming()) || (incoming().favoriteGenres is list && incoming().favoriteGenres.size() <= 20))
-        && incoming().onboardingCompleted is bool
-        && (!('createdAt' in incoming()) || isTimestampValid(incoming().createdAt))
-        && isTimestampValid(incoming().updatedAt);
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.preferredLanguage in ['ar', 'en'] &&
+             data.creatorRegion in ['arab', 'global', 'both'] &&
+             data.favoritePlatforms is list && data.favoritePlatforms.size() <= 6 && (data.favoritePlatforms.size() == 0 || data.favoritePlatforms[0] is string) &&
+             data.favoriteGenres is list && data.favoriteGenres.size() <= 12 && (data.favoriteGenres.size() == 0 || data.favoriteGenres[0] is string) &&
+             data.onboardingCompleted is bool;
     }
 
-    function isValidSavedGame(userId) {
-      return incoming().keys().hasAll(['userId', 'title', 'genre', 'updatedAt'])
-        && incoming().userId == userId
-        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160
-        && (!('subtitle' in incoming()) || (incoming().subtitle is string && incoming().subtitle.size() <= 300))
-        && (!('developer' in incoming()) || (incoming().developer is string && incoming().developer.size() <= 160))
-        && incoming().genre is string && incoming().genre.size() >= 0 && incoming().genre.size() <= 80
-        && (!('summary' in incoming()) || (incoming().summary is string && incoming().summary.size() <= 3500))
-        && (!('strategies' in incoming()) || (incoming().strategies is list && incoming().strategies.size() <= 25))
-        && (!('creatorsArab' in incoming()) || (incoming().creatorsArab is list && incoming().creatorsArab.size() <= 20))
-        && (!('creatorsGlobal' in incoming()) || (incoming().creatorsGlobal is list && incoming().creatorsGlobal.size() <= 20))
-        && (!('releaseYear' in incoming()) || (incoming().releaseYear is int && incoming().releaseYear >= 1970 && incoming().releaseYear <= 2100))
-        && (!('rating' in incoming()) || (incoming().rating is number && incoming().rating >= 0 && incoming().rating <= 5.0))
-        && (!('createdAt' in incoming()) || isTimestampValid(incoming().createdAt))
-        && isTimestampValid(incoming().updatedAt);
+    function isValidSavedGame(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 240)) &&
+             (!('developer' in data) || (data.developer is string && data.developer.size() <= 120)) &&
+             (!('genre' in data) || (data.genre is string && data.genre.size() <= 60)) &&
+             (!('platformsCsv' in data) || (data.platformsCsv is string && data.platformsCsv.size() <= 160)) &&
+             data.releaseYear is int && data.releaseYear >= 1970 && data.releaseYear <= 2035 &&
+             (!('activePlayersText' in data) || (data.activePlayersText is string && data.activePlayersText.size() <= 120)) &&
+             (!('revenueText' in data) || (data.revenueText is string && data.revenueText.size() <= 120)) &&
+             data.rating is number && data.rating >= 0.0 && data.rating <= 5.0 &&
+             (!('summary' in data) || (data.summary is string && data.summary.size() <= 3000)) &&
+             (!('awardsSummary' in data) || (data.awardsSummary is string && data.awardsSummary.size() <= 1500)) &&
+             (!('recordsSummary' in data) || (data.recordsSummary is string && data.recordsSummary.size() <= 1500)) &&
+             (!('androidPackage' in data) || (data.androidPackage is string && data.androidPackage.size() <= 160)) &&
+             (!('playStoreUrl' in data) || (data.playStoreUrl is string && data.playStoreUrl.size() <= 500)) &&
+             (!('appStoreUrl' in data) || (data.appStoreUrl is string && data.appStoreUrl.size() <= 500)) &&
+             (!('officialWebUrl' in data) || (data.officialWebUrl is string && data.officialWebUrl.size() <= 500)) &&
+             (!('altStoreUrl' in data) || (data.altStoreUrl is string && data.altStoreUrl.size() <= 500)) &&
+             (!('iconUrl' in data) || (data.iconUrl is string && data.iconUrl.size() <= 500)) &&
+             (!('bannerUrl' in data) || (data.bannerUrl is string && data.bannerUrl.size() <= 500)) &&
+             (!('appSizeText' in data) || (data.appSizeText is string && data.appSizeText.size() <= 60)) &&
+             (!('strategies' in data) || (data.strategies is list && data.strategies.size() <= 15 && (data.strategies.size() == 0 || data.strategies[0] is string))) &&
+             (!('creatorsArab' in data) || (data.creatorsArab is list && data.creatorsArab.size() <= 10 && (data.creatorsArab.size() == 0 || data.creatorsArab[0] is string))) &&
+             (!('creatorsGlobal' in data) || (data.creatorsGlobal is list && data.creatorsGlobal.size() <= 10 && (data.creatorsGlobal.size() == 0 || data.creatorsGlobal[0] is string))) &&
+             (!('journeyMilestones' in data) || (data.journeyMilestones is list && data.journeyMilestones.size() <= 15 && (data.journeyMilestones.size() == 0 || data.journeyMilestones[0] is string))) &&
+             data.aiGenerated is bool;
     }
 
-    function isValidDeveloperConfigShape() {
-      return incoming().keys().hasAll(['developerUid', 'developerName', 'whatsappNumber', 'storeUrl', 'updatedAt'])
-        && incoming().developerUid is string && incoming().developerUid.size() >= 1 && incoming().developerUid.size() <= 128
-        && (!('originalDeveloperUid' in incoming()) || (incoming().originalDeveloperUid is string && incoming().originalDeveloperUid.size() >= 1 && incoming().originalDeveloperUid.size() <= 128))
-        && (!('authorizedUids' in incoming()) || (incoming().authorizedUids is list && incoming().authorizedUids.size() >= 1 && incoming().authorizedUids.size() <= 20))
-        && (!('authorizedEmails' in incoming()) || (incoming().authorizedEmails is list && incoming().authorizedEmails.size() <= 20))
-        && (!('developerEmail' in incoming()) || (incoming().developerEmail is string && incoming().developerEmail.size() <= 160))
-        && incoming().developerName is string && incoming().developerName.size() >= 1 && incoming().developerName.size() <= 80
-        && incoming().whatsappNumber is string && incoming().whatsappNumber.size() >= 4 && incoming().whatsappNumber.size() <= 60
-        && (!('facebookUrl' in incoming()) || (incoming().facebookUrl is string && incoming().facebookUrl.size() <= 500))
-        && (!('instagramUrl' in incoming()) || (incoming().instagramUrl is string && incoming().instagramUrl.size() <= 500))
-        && (!('tiktokUrl' in incoming()) || (incoming().tiktokUrl is string && incoming().tiktokUrl.size() <= 500))
-        && (!('twitterUrl' in incoming()) || (incoming().twitterUrl is string && incoming().twitterUrl.size() <= 500))
-        && (!('instapayUrl' in incoming()) || (incoming().instapayUrl is string && incoming().instapayUrl.size() <= 500))
-        && incoming().storeUrl is string && incoming().storeUrl.size() <= 500
-        && (!('storeTitle' in incoming()) || (incoming().storeTitle is string && incoming().storeTitle.size() <= 100))
-        && (!('storeSubtitle' in incoming()) || (incoming().storeSubtitle is string && incoming().storeSubtitle.size() <= 240))
-        && (!('storeCategories' in incoming()) || (incoming().storeCategories is list && incoming().storeCategories.size() <= 20))
-        && (!('storeBannerBase64' in incoming()) || (incoming().storeBannerBase64 is string && incoming().storeBannerBase64.size() <= 360000))
-        && (!('storeBannerVisible' in incoming()) || incoming().storeBannerVisible is bool)
-        && (!('storeBannerScaleMode' in incoming()) || incoming().storeBannerScaleMode in ['CROP', 'FIT'])
-        && (!('storeGridColumns' in incoming()) || (incoming().storeGridColumns is int && incoming().storeGridColumns >= 2 && incoming().storeGridColumns <= 4))
-        && (!('storeShowPackageBadges' in incoming()) || incoming().storeShowPackageBadges is bool)
-        && (!('storeHiddenGames' in incoming()) || (incoming().storeHiddenGames is list && incoming().storeHiddenGames.size() <= 60))
-        && (!('storeFeaturedGames' in incoming()) || (incoming().storeFeaturedGames is list && incoming().storeFeaturedGames.size() <= 30))
-        && (!('storeCustomGames' in incoming()) || (incoming().storeCustomGames is list && incoming().storeCustomGames.size() <= 40))
-        && (!('storeGameDiscounts' in incoming()) || (incoming().storeGameDiscounts is list && incoming().storeGameDiscounts.size() <= 50))
-        && (!('claimEpoch' in incoming()) || (incoming().claimEpoch is int && incoming().claimEpoch >= 1 && incoming().claimEpoch <= 100))
-        && isTimestampValid(incoming().updatedAt);
+    function isValidStoreItem(data) {
+      return data.developerUid is string && data.developerUid.size() >= 1 && data.developerUid.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.gameTitle is string && data.gameTitle.size() >= 1 && data.gameTitle.size() <= 120 &&
+             data.category in ['TOP_UP', 'GAME_ACCOUNT', 'GIFT_CARD', 'SERVICE'] &&
+             data.priceText is string && data.priceText.size() >= 1 && data.priceText.size() <= 60 &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 1000)) &&
+             (!('accountProvider' in data) || (data.accountProvider is string && data.accountProvider.size() <= 60)) &&
+             data.inStock is bool;
     }
 
-    function isValidStoreItem() {
-      return incoming().keys().hasAll(['developerUid', 'title', 'gameTitle', 'category', 'priceText', 'inStock', 'updatedAt'])
-        && incoming().developerUid is string && incoming().developerUid.size() >= 1 && incoming().developerUid.size() <= 128
-        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 120
-        && incoming().gameTitle is string && incoming().gameTitle.size() >= 1 && incoming().gameTitle.size() <= 120
-        && (!('gameIconUrl' in incoming()) || (incoming().gameIconUrl is string && incoming().gameIconUrl.size() <= 250000))
-        && incoming().category is string && incoming().category.size() >= 1 && incoming().category.size() <= 60
-        && incoming().priceText is string && incoming().priceText.size() >= 1 && incoming().priceText.size() <= 60
-        && (!('discountPercent' in incoming()) || (incoming().discountPercent is int && incoming().discountPercent >= 0 && incoming().discountPercent <= 95))
-        && (!('description' in incoming()) || (incoming().description is string && incoming().description.size() <= 1000))
-        && (!('accountProvider' in incoming()) || (incoming().accountProvider is string && incoming().accountProvider.size() <= 60))
-        && incoming().inStock is bool
-        && (!('createdAt' in incoming()) || isTimestampValid(incoming().createdAt))
-        && isTimestampValid(incoming().updatedAt);
+    function isValidSupportThread(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.developerUid is string && data.developerUid.size() >= 1 && data.developerUid.size() <= 128 &&
+             data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 80 &&
+             data.category in ['BUG_REPORT', 'GAME_ISSUE', 'STORE_INQUIRY', 'GENERAL'] &&
+             data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 120 &&
+             (!('gameTitle' in data) || (data.gameTitle is string && data.gameTitle.size() <= 120)) &&
+             data.lastMessage is string && data.lastMessage.size() <= 1000 &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+             data.unreadByDeveloper is bool;
     }
 
-    function isValidCatalogGame() {
-      return incoming().keys().hasAll(['title', 'genre', 'updatedAt'])
-        && incoming().title is string && incoming().title.size() >= 1 && incoming().title.size() <= 160
-        && (!('subtitle' in incoming()) || (incoming().subtitle is string && incoming().subtitle.size() <= 300))
-        && (!('developer' in incoming()) || (incoming().developer is string && incoming().developer.size() <= 160))
-        && incoming().genre is string && incoming().genre.size() >= 1 && incoming().genre.size() <= 80
-        && (!('iconUrl' in incoming()) || (incoming().iconUrl is string && incoming().iconUrl.size() <= 250000))
-        && (!('bannerUrl' in incoming()) || (incoming().bannerUrl is string && incoming().bannerUrl.size() <= 350000))
-        && (!('summary' in incoming()) || (incoming().summary is string && incoming().summary.size() <= 3500))
-        && (!('strategies' in incoming()) || (incoming().strategies is list && incoming().strategies.size() <= 25))
-        && (!('creatorsArab' in incoming()) || (incoming().creatorsArab is list && incoming().creatorsArab.size() <= 20))
-        && (!('creatorsGlobal' in incoming()) || (incoming().creatorsGlobal is list && incoming().creatorsGlobal.size() <= 20))
-        && (!('releaseYear' in incoming()) || (incoming().releaseYear is int && incoming().releaseYear >= 1970 && incoming().releaseYear <= 2100))
-        && (!('rating' in incoming()) || (incoming().rating is number && incoming().rating >= 0 && incoming().rating <= 5.0))
-        && (!('createdAt' in incoming()) || isTimestampValid(incoming().createdAt))
-        && isTimestampValid(incoming().updatedAt);
+    function isValidSupportMessage(data) {
+      return data.threadOwnerId is string && data.threadOwnerId.size() >= 1 && data.threadOwnerId.size() <= 128 &&
+             data.developerUid is string && data.developerUid.size() >= 1 && data.developerUid.size() <= 128 &&
+             data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.senderRole in ['USER', 'DEVELOPER'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 2000 &&
+             (!('gameTitle' in data) || (data.gameTitle is string && data.gameTitle.size() <= 120)) &&
+             (!('messageType' in data) || data.messageType in ['TEXT', 'IMAGE', 'APP_SHARE', 'ACCOUNT_VAULT']) &&
+             (!('imageBase64' in data) || (data.imageBase64 is string && data.imageBase64.size() <= 350000)) &&
+             (!('sharedAppName' in data) || (data.sharedAppName is string && data.sharedAppName.size() <= 120)) &&
+             (!('sharedAppPackage' in data) || (data.sharedAppPackage is string && data.sharedAppPackage.size() <= 160)) &&
+             (!('sharedAppUrl' in data) || (data.sharedAppUrl is string && data.sharedAppUrl.size() <= 500)) &&
+             (!('vaultProvider' in data) || (data.vaultProvider is string && data.vaultProvider.size() <= 60)) &&
+             (!('vaultCiphertext' in data) || (data.vaultCiphertext is string && data.vaultCiphertext.size() <= 4000)) &&
+             (!('vaultSalt' in data) || (data.vaultSalt is string && data.vaultSalt.size() <= 200)) &&
+             (!('vaultIv' in data) || (data.vaultIv is string && data.vaultIv.size() <= 200)) &&
+             (!('vaultHint' in data) || (data.vaultHint is string && data.vaultHint.size() <= 120));
     }
 
-    function isValidCommunityPost() {
-      return incoming().keys().hasAll(['userId', 'authorName', 'gameTitle', 'body', 'updatedAt'])
-        && incoming().userId == request.auth.uid
-        && incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 80
-        && (!('authorPhotoBase64' in incoming()) || (incoming().authorPhotoBase64 is string && incoming().authorPhotoBase64.size() <= 180000))
-        && (!('authorRole' in incoming()) || incoming().authorRole in ['USER', 'DEVELOPER'])
-        && (!('postSection' in incoming()) || incoming().postSection in ['ADMIN_POST', 'PLAYER_POST', 'ACCOUNT_LISTING'])
-        && (!('topic' in incoming()) || incoming().topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT', 'ANNOUNCEMENT', 'GUIDE', 'DISCUSSION', 'ACCOUNT_SALE'])
-        && (!('gameId' in incoming()) || (incoming().gameId is string && incoming().gameId.size() <= 120))
-        && incoming().gameTitle is string && incoming().gameTitle.size() >= 1 && incoming().gameTitle.size() <= 120
-        && (!('gameIconUrl' in incoming()) || (incoming().gameIconUrl is string && incoming().gameIconUrl.size() <= 250000))
-        && (!('title' in incoming()) || (incoming().title is string && incoming().title.size() <= 160))
-        && incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000
-        && (!('priceText' in incoming()) || (incoming().priceText is string && incoming().priceText.size() <= 60))
-        && (!('imageBase64' in incoming()) || (incoming().imageBase64 is string && incoming().imageBase64.size() <= 350000))
-        && (!('imagesBase64' in incoming()) || (
-          incoming().imagesBase64 is list
-          && incoming().imagesBase64.size() <= 3
-          && (incoming().imagesBase64.size() == 0 || (incoming().imagesBase64[0] is string && incoming().imagesBase64[0].size() <= 180000))
-          && (incoming().imagesBase64.size() <= 1 || (incoming().imagesBase64[1] is string && incoming().imagesBase64[1].size() <= 180000))
-          && (incoming().imagesBase64.size() <= 2 || (incoming().imagesBase64[2] is string && incoming().imagesBase64[2].size() <= 180000))
-        ))
-        && (!('listingStatus' in incoming()) || incoming().listingStatus in ['AVAILABLE', 'IN_ESCROW', 'SOLD'])
-        && (!('pinned' in incoming()) || (incoming().pinned is bool && (incoming().pinned == false || isDeveloperIdentity())))
-        && (!('commentsCount' in incoming()) || (incoming().commentsCount is int && incoming().commentsCount >= 0))
-        && (!('likesCount' in incoming()) || (incoming().likesCount is int && incoming().likesCount >= 0))
-        && (!('createdAt' in incoming()) || isTimestampValid(incoming().createdAt))
-        && isTimestampValid(incoming().updatedAt);
+    function isOfficialDevCaller() {
+      return exists(/databases/$(database)/documents/app_config/developer) &&
+             get(/databases/$(database)/documents/app_config/developer).data.developerUid == request.auth.uid;
     }
 
-    function isValidSellerContact() {
-      return incoming().keys().hasAll(['sellerUid', 'whatsappNumber', 'createdAt', 'updatedAt'])
-        && incoming().sellerUid == request.auth.uid
-        && incoming().whatsappNumber is string && incoming().whatsappNumber.size() >= 4 && incoming().whatsappNumber.size() <= 40
-        && (!('facebookUrl' in incoming()) || (incoming().facebookUrl is string && incoming().facebookUrl.size() <= 300))
-        && (!('otherContact' in incoming()) || (incoming().otherContact is string && incoming().otherContact.size() <= 200))
-        && isTimestampValid(incoming().createdAt)
-        && isTimestampValid(incoming().updatedAt);
+    function isValidCommunityPost(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.authorRole in ['USER', 'DEVELOPER'] &&
+             (!('gameId' in data) || (data.gameId is string && data.gameId.size() <= 120)) &&
+             (!('gameTitle' in data) || (data.gameTitle is string && data.gameTitle.size() <= 120)) &&
+             data.topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1500;
     }
 
-    function isValidTradeChatCreate() {
-      return incoming().keys().hasAll(['listingPostId', 'gameTitle', 'sellerUid', 'buyerUid', 'mediatorStatus', 'createdAt', 'updatedAt'])
-        && incoming().listingPostId is string && incoming().listingPostId.size() >= 1 && incoming().listingPostId.size() <= 100
-        && incoming().gameTitle is string && incoming().gameTitle.size() >= 1 && incoming().gameTitle.size() <= 120
-        && (!('gameIconUrl' in incoming()) || (incoming().gameIconUrl is string && incoming().gameIconUrl.size() <= 250000))
-        && (!('priceText' in incoming()) || (incoming().priceText is string && incoming().priceText.size() <= 60))
-        && incoming().sellerUid is string && incoming().sellerUid.size() >= 1 && incoming().sellerUid.size() <= 128
-        && incoming().buyerUid == request.auth.uid
-        && incoming().sellerUid != incoming().buyerUid
-        && (!('sellerName' in incoming()) || (incoming().sellerName is string && incoming().sellerName.size() <= 80))
-        && (!('buyerName' in incoming()) || (incoming().buyerName is string && incoming().buyerName.size() <= 80))
-        && (!('mediatorUid' in incoming()) || incoming().mediatorUid == '')
-        && incoming().mediatorStatus == 'NONE'
-        && (!('lastMessage' in incoming()) || (incoming().lastMessage is string && incoming().lastMessage.size() <= 250))
-        && isTimestampValid(incoming().createdAt)
-        && isTimestampValid(incoming().updatedAt);
+    function isValidCommunityComment(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.authorRole in ['USER', 'DEVELOPER'] &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 600;
     }
 
-    function isValidTradeMessageCreate() {
-      return incoming().keys().hasAll(['chatId', 'buyerUid', 'sellerUid', 'senderUid', 'senderRole', 'body', 'messageType', 'containsSensitiveInfo', 'piiStatus', 'createdAt', 'updatedAt'])
-        && incoming().chatId is string && incoming().chatId.size() >= 1 && incoming().chatId.size() <= 120
-        && incoming().buyerUid is string && incoming().buyerUid.size() >= 1 && incoming().buyerUid.size() <= 128
-        && incoming().sellerUid is string && incoming().sellerUid.size() >= 1 && incoming().sellerUid.size() <= 128
-        && incoming().senderUid == request.auth.uid
-        && (!('senderName' in incoming()) || (incoming().senderName is string && incoming().senderName.size() <= 80))
-        && (
-          (isDeveloperIdentity() && incoming().senderRole in ['MEDIATOR', 'SELLER', 'BUYER']) ||
-          (incoming().buyerUid == request.auth.uid && incoming().senderRole == 'BUYER') ||
-          (incoming().sellerUid == request.auth.uid && incoming().senderRole == 'SELLER')
-        )
-        && incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 1500
-        && incoming().messageType in ['TEXT', 'SYSTEM']
-        && incoming().containsSensitiveInfo is bool
-        && (
-          (isDeveloperIdentity() && incoming().piiStatus in ['NONE', 'HELD_FOR_MEDIATOR', 'APPROVED_BY_MEDIATOR']) ||
-          (!isDeveloperIdentity() && incoming().piiStatus in ['NONE', 'HELD_FOR_MEDIATOR'] && (!('approvedText' in incoming()) || incoming().approvedText == ''))
-        )
-        && isTimestampValid(incoming().createdAt)
-        && isTimestampValid(incoming().updatedAt);
+    function isValidCommunityLike(data) {
+      return data.postId is string && data.postId.size() >= 1 && data.postId.size() <= 128 &&
+             data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128;
     }
 
-    function isValidSupportThread() {
-      return incoming().keys().hasAll(['userId', 'developerUid', 'userName', 'subject', 'status', 'updatedAt'])
-        && incoming().userId is string && incoming().userId.size() >= 1 && incoming().userId.size() <= 128
-        && incoming().developerUid is string && incoming().developerUid.size() >= 1 && incoming().developerUid.size() <= 128
-        && incoming().userName is string && incoming().userName.size() >= 1 && incoming().userName.size() <= 80
-        && incoming().subject is string && incoming().subject.size() >= 1 && incoming().subject.size() <= 160
-        && (!('gameTitle' in incoming()) || (incoming().gameTitle is string && incoming().gameTitle.size() <= 120))
-        && (!('category' in incoming()) || incoming().category in ['BUG_REPORT', 'GAME_ISSUE', 'STORE_INQUIRY', 'GENERAL'])
-        && incoming().status in ['OPEN', 'IN_PROGRESS', 'RESOLVED']
-        && (!('lastMessage' in incoming()) || (incoming().lastMessage is string && incoming().lastMessage.size() <= 1000))
-        && (!('createdAt' in incoming()) || isTimestampValid(incoming().createdAt))
-        && isTimestampValid(incoming().updatedAt);
-    }
-
-    function isValidSupportMessage() {
-      return incoming().keys().hasAll(['threadOwnerId', 'developerUid', 'senderUid', 'senderRole', 'body', 'createdAt'])
-        && incoming().threadOwnerId is string && incoming().threadOwnerId.size() >= 1 && incoming().threadOwnerId.size() <= 128
-        && incoming().developerUid is string && incoming().developerUid.size() >= 1 && incoming().developerUid.size() <= 128
-        && incoming().senderUid == request.auth.uid
-        && (!('senderName' in incoming()) || (incoming().senderName is string && incoming().senderName.size() <= 80))
-        && incoming().senderRole in ['USER', 'DEVELOPER']
-        && (!('messageType' in incoming()) || incoming().messageType in ['TEXT', 'IMAGE', 'APP_SHARE', 'ACCOUNT_VAULT'])
-        && incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000
-        && (!('imageBase64' in incoming()) || (incoming().imageBase64 is string && incoming().imageBase64.size() <= 350000))
-        && isTimestampValid(incoming().createdAt);
-    }
-
-    match /users/{userId} {
-      allow get: if isSignedIn();
+    // 1. Official Developer Config Singleton
+    // The VERY FIRST user to sign in creates /app_config/developer and becomes the official developer.
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && configId == 'developer';
       allow list: if false;
-      allow create: if isOwner(userId) && isValidUserProfile(userId);
-      allow update: if isOwner(userId)
-        && isValidUserProfile(userId)
-        && incoming().userId == existing().userId;
+
+      allow create: if isSignedIn() &&
+                       configId == 'developer' &&
+                       !exists(/databases/$(database)/documents/app_config/developer) &&
+                       incoming().developerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['developerUid', 'developerName', 'storeTitle', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['developerUid', 'developerName', 'storeTitle', 'storeSubtitle', 'storeUrl', 'whatsappNumber', 'facebookUrl', 'instagramUrl', 'instapayUrl', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidDeveloperConfig(incoming());
+
+      allow update: if isSignedIn() &&
+                       configId == 'developer' &&
+                       existing().developerUid == request.auth.uid &&
+                       incoming().developerUid == existing().developerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidDeveloperConfig(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['developerName', 'storeTitle', 'storeSubtitle', 'storeUrl', 'whatsappNumber', 'facebookUrl', 'instagramUrl', 'instapayUrl', 'updatedAt']);
+
       allow delete: if false;
+    }
+
+    // 2. User Profiles & Saved / AI-Generated Games
+    match /users/{userId} {
+      allow get: if isSignedIn() && request.auth.uid == userId && isValidId(userId);
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'preferredLanguage', 'creatorRegion', 'favoritePlatforms', 'favoriteGenres', 'onboardingCompleted', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'preferredLanguage', 'creatorRegion', 'favoritePlatforms', 'favoriteGenres', 'onboardingCompleted', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       request.auth.uid == userId &&
+                       isValidId(userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredLanguage', 'creatorRegion', 'favoritePlatforms', 'favoriteGenres', 'onboardingCompleted', 'updatedAt']);
+
+      allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(userId);
 
       match /saved_games/{gameId} {
-        allow get, list: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidSavedGame(userId);
-        allow update: if isOwner(userId) && isValidSavedGame(userId);
-        allow delete: if isOwner(userId);
+        allow get: if isSignedIn() && request.auth.uid == userId && isValidId(userId) && isValidId(gameId);
+        allow list: if isSignedIn() && request.auth.uid == userId;
+
+        allow create: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(userId) &&
+                         isValidId(gameId) &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'title', 'releaseYear', 'rating', 'aiGenerated', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'title', 'subtitle', 'developer', 'genre', 'platformsCsv', 'releaseYear', 'activePlayersText', 'revenueText', 'rating', 'summary', 'awardsSummary', 'recordsSummary', 'androidPackage', 'playStoreUrl', 'appStoreUrl', 'officialWebUrl', 'altStoreUrl', 'iconUrl', 'bannerUrl', 'appSizeText', 'strategies', 'creatorsArab', 'creatorsGlobal', 'journeyMilestones', 'aiGenerated', 'createdAt', 'updatedAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidSavedGame(incoming());
+
+        allow update: if isSignedIn() &&
+                         request.auth.uid == userId &&
+                         isValidId(userId) &&
+                         isValidId(gameId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidSavedGame(incoming()) &&
+                         incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'developer', 'genre', 'platformsCsv', 'releaseYear', 'activePlayersText', 'revenueText', 'rating', 'summary', 'awardsSummary', 'recordsSummary', 'androidPackage', 'playStoreUrl', 'appStoreUrl', 'officialWebUrl', 'altStoreUrl', 'iconUrl', 'bannerUrl', 'appSizeText', 'strategies', 'creatorsArab', 'creatorsGlobal', 'journeyMilestones', 'aiGenerated', 'updatedAt']);
+
+        allow delete: if isSignedIn() && request.auth.uid == userId && isValidId(userId) && isValidId(gameId);
       }
     }
 
-    match /app_config/developer {
-      allow get: if isSignedIn();
-      allow list: if false;
-      allow create: if isSignedIn()
-        && isValidDeveloperConfigShape()
-        && incoming().developerUid == request.auth.uid
-        && (!('originalDeveloperUid' in incoming()) || incoming().originalDeveloperUid == request.auth.uid)
-        && (!('authorizedUids' in incoming()) || request.auth.uid in incoming().authorizedUids);
-      allow update: if isValidDeveloperConfigShape() && (
-        (
-          // Verified primary Abdullah Mustafa email always retains & can restore primary ownership.
-          isVerifiedDeveloperEmail()
-          && (!('authorizedUids' in incoming()) || request.auth.uid in incoming().authorizedUids)
-        ) || (
-          isDeveloperIdentity()
-          && (
-            !('originalDeveloperUid' in existing()) ||
-            (('originalDeveloperUid' in incoming()) && incoming().originalDeveloperUid == existing().originalDeveloperUid)
-          )
-          && (
-            !('originalDeveloperUid' in existing()) ||
-            !('authorizedUids' in incoming()) ||
-            existing().originalDeveloperUid in incoming().authorizedUids
-          )
-          && (
-            (('originalDeveloperUid' in existing()) && existing().originalDeveloperUid == request.auth.uid)
-            || !('authorizedEmails' in incoming())
-            || (!('authorizedEmails' in existing()) && incoming().authorizedEmails.size() == 0)
-            || (('authorizedEmails' in existing()) && incoming().authorizedEmails == existing().authorizedEmails)
-          )
-        )
-      );
-      allow delete: if false;
-    }
-
+    // 2B. Internal Top-Up & Game Accounts Store (/store_items/{itemId})
     match /store_items/{itemId} {
       allow get, list: if isSignedIn();
-      allow create: if isDeveloperIdentity()
-        && isValidStoreItem()
-        && incoming().developerUid == request.auth.uid;
-      allow update: if isDeveloperIdentity()
-        && isValidStoreItem()
-        && incoming().developerUid == existing().developerUid;
-      allow delete: if isDeveloperIdentity();
+
+      allow create: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       exists(/databases/$(database)/documents/app_config/developer) &&
+                       get(/databases/$(database)/documents/app_config/developer).data.developerUid == request.auth.uid &&
+                       incoming().developerUid == request.auth.uid &&
+                       incoming().keys().hasAll(['developerUid', 'title', 'gameTitle', 'category', 'priceText', 'inStock', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['developerUid', 'title', 'gameTitle', 'category', 'priceText', 'description', 'accountProvider', 'inStock', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidStoreItem(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       exists(/databases/$(database)/documents/app_config/developer) &&
+                       get(/databases/$(database)/documents/app_config/developer).data.developerUid == request.auth.uid &&
+                       incoming().developerUid == existing().developerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidStoreItem(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'gameTitle', 'category', 'priceText', 'description', 'accountProvider', 'inStock', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(itemId) &&
+                       exists(/databases/$(database)/documents/app_config/developer) &&
+                       get(/databases/$(database)/documents/app_config/developer).data.developerUid == request.auth.uid;
     }
 
-    match /catalog_games/{gameId} {
+    // 3. Support Threads & Developer Inbox
+    match /support_threads/{threadId} {
+      allow get: if isSignedIn() &&
+                    isValidId(threadId) &&
+                    (existing().userId == request.auth.uid || existing().developerUid == request.auth.uid);
+
+      allow list: if isSignedIn() &&
+                     (resource.data.userId == request.auth.uid || resource.data.developerUid == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(threadId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       incoming().keys().hasAll(['userId', 'developerUid', 'userName', 'category', 'subject', 'lastMessage', 'status', 'unreadByDeveloper', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'developerUid', 'userName', 'category', 'subject', 'gameTitle', 'lastMessage', 'status', 'unreadByDeveloper', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidSupportThread(incoming()) &&
+                       exists(/databases/$(database)/documents/app_config/developer) &&
+                       incoming().developerUid == get(/databases/$(database)/documents/app_config/developer).data.developerUid;
+
+      allow update: if isSignedIn() &&
+                       isValidId(threadId) &&
+                       isValidSupportThread(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().developerUid == existing().developerUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         (existing().userId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'unreadByDeveloper', 'updatedAt'])) ||
+                         (existing().developerUid == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['lastMessage', 'status', 'unreadByDeveloper', 'updatedAt']))
+                       );
+
+      allow delete: if isSignedIn() &&
+                       isValidId(threadId) &&
+                       (existing().userId == request.auth.uid || existing().developerUid == request.auth.uid);
+
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+                      isValidId(threadId) &&
+                      isValidId(messageId) &&
+                      (existing().threadOwnerId == request.auth.uid || existing().developerUid == request.auth.uid);
+
+        allow list: if isSignedIn() &&
+                       (resource.data.threadOwnerId == request.auth.uid || resource.data.developerUid == request.auth.uid);
+
+        allow create: if isSignedIn() &&
+                         isValidId(threadId) &&
+                         isValidId(messageId) &&
+                         incoming().senderUid == request.auth.uid &&
+                         incoming().keys().hasAll(['threadOwnerId', 'developerUid', 'senderUid', 'senderName', 'senderRole', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['threadOwnerId', 'developerUid', 'senderUid', 'senderName', 'senderRole', 'body', 'gameTitle', 'messageType', 'imageBase64', 'sharedAppName', 'sharedAppPackage', 'sharedAppUrl', 'vaultProvider', 'vaultCiphertext', 'vaultSalt', 'vaultIv', 'vaultHint', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidSupportMessage(incoming()) &&
+                         exists(/databases/$(database)/documents/support_threads/$(threadId)) &&
+                         incoming().threadOwnerId == get(/databases/$(database)/documents/support_threads/$(threadId)).data.userId &&
+                         incoming().developerUid == get(/databases/$(database)/documents/support_threads/$(threadId)).data.developerUid &&
+                         (
+                           (incoming().senderRole == 'USER' && incoming().threadOwnerId == request.auth.uid) ||
+                           (incoming().senderRole == 'DEVELOPER' && incoming().developerUid == request.auth.uid)
+                         );
+
+        allow update, delete: if false;
+      }
+    }
+
+    // 4. TapTap-style Community Social Feed
+    match /community_posts/{postId} {
       allow get, list: if isSignedIn();
-      allow create, update: if isDeveloperIdentity() && isValidCatalogGame();
-      allow delete: if isDeveloperIdentity();
+
+      allow create: if isSignedIn() &&
+                       isValidId(postId) &&
+                       incoming().userId == request.auth.uid &&
+                       (incoming().authorRole == 'USER' || (incoming().authorRole == 'DEVELOPER' && isOfficialDevCaller())) &&
+                       incoming().keys().hasAll(['userId', 'authorName', 'authorRole', 'topic', 'body', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'authorName', 'authorRole', 'gameId', 'gameTitle', 'topic', 'body', 'createdAt', 'updatedAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidCommunityPost(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(postId) &&
+                       existing().userId == request.auth.uid &&
+                       incoming().userId == existing().userId &&
+                       incoming().authorRole == existing().authorRole &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidCommunityPost(incoming()) &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'gameId', 'gameTitle', 'body', 'updatedAt']);
+
+      allow delete: if isSignedIn() &&
+                       isValidId(postId) &&
+                       (existing().userId == request.auth.uid || isOfficialDevCaller());
+
+      match /comments/{commentId} {
+        allow get, list: if isSignedIn();
+
+        allow create: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         exists(/databases/$(database)/documents/community_posts/$(postId)) &&
+                         incoming().postId == postId &&
+                         incoming().userId == request.auth.uid &&
+                         (incoming().authorRole == 'USER' || (incoming().authorRole == 'DEVELOPER' && isOfficialDevCaller())) &&
+                         incoming().keys().hasAll(['postId', 'userId', 'authorName', 'authorRole', 'body', 'createdAt']) &&
+                         incoming().keys().hasOnly(['postId', 'userId', 'authorName', 'authorRole', 'body', 'createdAt']) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         isValidCommunityComment(incoming());
+
+        allow update: if false;
+
+        allow delete: if isSignedIn() &&
+                         isValidId(postId) &&
+                         isValidId(commentId) &&
+                         (existing().userId == request.auth.uid || isOfficialDevCaller());
+      }
     }
 
     match /community_likes/{likeId} {
       allow get, list: if isSignedIn();
-      allow create: if isSignedIn()
-        && incoming().keys().hasAll(['postId', 'userId', 'createdAt'])
-        && incoming().userId == request.auth.uid
-        && incoming().postId is string && incoming().postId.size() >= 1 && incoming().postId.size() <= 120
-        && isTimestampValid(incoming().createdAt);
-      allow delete: if isSignedIn() && existing().userId == request.auth.uid;
-    }
 
-    match /community_posts/{postId} {
-      allow get, list: if isSignedIn();
-      allow create: if isSignedIn()
-        && isValidCommunityPost()
-        && (
-          !('postSection' in incoming()) ||
-          incoming().postSection != 'ADMIN_POST' ||
-          isDeveloperIdentity()
-        );
-      allow update: if isSignedIn() && (
-        (
-          isDeveloperIdentity()
-          && incoming().userId == existing().userId
-          && (!('postSection' in incoming()) || !('postSection' in existing()) || incoming().postSection == existing().postSection)
-          && (!('listingStatus' in incoming()) || incoming().listingStatus in ['AVAILABLE', 'IN_ESCROW', 'SOLD'])
-          && (!('pinned' in incoming()) || incoming().pinned is bool)
-          && (!('title' in incoming()) || (incoming().title is string && incoming().title.size() <= 160))
-          && (!('body' in incoming()) || (incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000))
-          && (!('priceText' in incoming()) || (incoming().priceText is string && incoming().priceText.size() <= 60))
-          && (!('topic' in incoming()) || incoming().topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT', 'ANNOUNCEMENT', 'GUIDE', 'DISCUSSION', 'ACCOUNT_SALE'])
-          && (!('authorPhotoBase64' in incoming()) || (incoming().authorPhotoBase64 is string && incoming().authorPhotoBase64.size() <= 180000))
-          && (!('imageBase64' in incoming()) || (incoming().imageBase64 is string && incoming().imageBase64.size() <= 350000))
-          && (!('imagesBase64' in incoming()) || (incoming().imagesBase64 is list && incoming().imagesBase64.size() <= 3))
-          && isTimestampValid(incoming().updatedAt)
-        ) || (
-          existing().userId == request.auth.uid
-          && incoming().userId == existing().userId
-          && (!('postSection' in incoming()) || !('postSection' in existing()) || incoming().postSection == existing().postSection)
-          && (!('listingStatus' in incoming()) || incoming().listingStatus in ['AVAILABLE', 'IN_ESCROW', 'SOLD'])
-          && (!('title' in incoming()) || (incoming().title is string && incoming().title.size() <= 160))
-          && (!('body' in incoming()) || (incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 2000))
-          && (!('priceText' in incoming()) || (incoming().priceText is string && incoming().priceText.size() <= 60))
-          && (!('topic' in incoming()) || incoming().topic in ['REVIEW', 'TIPS', 'SQUAD', 'HIGHLIGHT', 'ANNOUNCEMENT', 'GUIDE', 'DISCUSSION', 'ACCOUNT_SALE'])
-          && (!('authorPhotoBase64' in incoming()) || (incoming().authorPhotoBase64 is string && incoming().authorPhotoBase64.size() <= 180000))
-          && (!('imageBase64' in incoming()) || (incoming().imageBase64 is string && incoming().imageBase64.size() <= 350000))
-          && (!('imagesBase64' in incoming()) || (incoming().imagesBase64 is list && incoming().imagesBase64.size() <= 3))
-          && (
-            !('pinned' in incoming()) ||
-            (('pinned' in existing()) && incoming().pinned == existing().pinned) ||
-            (!('pinned' in existing()) && incoming().pinned == false)
-          )
-          && isTimestampValid(incoming().updatedAt)
-        ) || (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['commentsCount', 'updatedAt'])
-          && incoming().commentsCount is int
-          && incoming().commentsCount >= 1
-          && (!('commentsCount' in existing()) || incoming().commentsCount == existing().commentsCount + 1)
-          && isTimestampValid(incoming().updatedAt)
-        )
-      );
-      allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isDeveloperIdentity());
+      allow create: if isSignedIn() &&
+                       isValidId(likeId) &&
+                       incoming().userId == request.auth.uid &&
+                       likeId == (incoming().postId + '_' + request.auth.uid) &&
+                       exists(/databases/$(database)/documents/community_posts/$(incoming().postId)) &&
+                       incoming().keys().hasAll(['postId', 'userId', 'createdAt']) &&
+                       incoming().keys().hasOnly(['postId', 'userId', 'createdAt']) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       isValidCommunityLike(incoming());
 
-      match /comments/{commentId} {
-        allow get, list: if isSignedIn();
-        allow create: if isSignedIn()
-          && incoming().keys().hasAll(['postId', 'userId', 'authorName', 'body', 'createdAt'])
-          && incoming().userId == request.auth.uid
-          && incoming().authorName is string && incoming().authorName.size() >= 1 && incoming().authorName.size() <= 80
-          && incoming().body is string && incoming().body.size() >= 1 && incoming().body.size() <= 600
-          && isTimestampValid(incoming().createdAt);
-        allow delete: if isSignedIn() && (existing().userId == request.auth.uid || isDeveloperIdentity());
-      }
+      allow update: if false;
 
-      match /seller_contact/{docId} {
-        allow get, list: if isSignedIn() && (existing().sellerUid == request.auth.uid || isDeveloperIdentity());
-        allow create: if isSignedIn() && isValidSellerContact();
-        allow update: if isSignedIn()
-          && (existing().sellerUid == request.auth.uid || isDeveloperIdentity())
-          && isValidSellerContact()
-          && incoming().sellerUid == existing().sellerUid
-          && incoming().createdAt == existing().createdAt;
-        allow delete: if isSignedIn() && (existing().sellerUid == request.auth.uid || isDeveloperIdentity());
-      }
-    }
-
-    match /trade_chats/{chatId} {
-      allow get, list: if isSignedIn() && (
-        existing().buyerUid == request.auth.uid ||
-        existing().sellerUid == request.auth.uid ||
-        existing().mediatorUid == request.auth.uid ||
-        isDeveloperIdentity()
-      );
-      allow create: if isSignedIn() && isValidTradeChatCreate();
-      allow update: if isSignedIn() && (
-        (
-          isDeveloperIdentity()
-          && incoming().buyerUid == existing().buyerUid
-          && incoming().sellerUid == existing().sellerUid
-          && incoming().listingPostId == existing().listingPostId
-          && incoming().createdAt == existing().createdAt
-          && incoming().mediatorStatus in ['NONE', 'REQUESTED', 'JOINED', 'CLOSED']
-          && isTimestampValid(incoming().updatedAt)
-        ) ||
-        (
-          (existing().buyerUid == request.auth.uid || existing().sellerUid == request.auth.uid)
-          && incoming().buyerUid == existing().buyerUid
-          && incoming().sellerUid == existing().sellerUid
-          && incoming().listingPostId == existing().listingPostId
-          && incoming().mediatorUid == existing().mediatorUid
-          && incoming().createdAt == existing().createdAt
-          && (
-            incoming().mediatorStatus == existing().mediatorStatus ||
-            (existing().mediatorStatus == 'NONE' && incoming().mediatorStatus == 'REQUESTED')
-          )
-          && (!('lastMessage' in incoming()) || (incoming().lastMessage is string && incoming().lastMessage.size() <= 250))
-          && isTimestampValid(incoming().updatedAt)
-        )
-      );
-      allow delete: if isDeveloperIdentity();
-
-      match /messages/{messageId} {
-        allow get, list: if isSignedIn() && (
-          existing().buyerUid == request.auth.uid ||
-          existing().sellerUid == request.auth.uid ||
-          isDeveloperIdentity()
-        );
-        allow create: if isSignedIn() && isValidTradeMessageCreate();
-        allow update: if isDeveloperIdentity()
-          && incoming().chatId == existing().chatId
-          && incoming().buyerUid == existing().buyerUid
-          && incoming().sellerUid == existing().sellerUid
-          && incoming().senderUid == existing().senderUid
-          && incoming().createdAt == existing().createdAt
-          && incoming().piiStatus in ['NONE', 'HELD_FOR_MEDIATOR', 'APPROVED_BY_MEDIATOR']
-          && (!('approvedText' in incoming()) || (incoming().approvedText is string && incoming().approvedText.size() <= 1500))
-          && isTimestampValid(incoming().updatedAt);
-        allow delete: if isDeveloperIdentity();
-      }
-
-      match /held_pii/{messageId} {
-        allow get, list: if isSignedIn() && (
-          existing().senderUid == request.auth.uid ||
-          isDeveloperIdentity()
-        );
-        allow create: if isSignedIn()
-          && incoming().keys().hasAll(['messageId', 'chatId', 'senderUid', 'rawText', 'createdAt'])
-          && incoming().senderUid == request.auth.uid
-          && incoming().rawText is string && incoming().rawText.size() >= 1 && incoming().rawText.size() <= 1500
-          && isTimestampValid(incoming().createdAt);
-        allow update: if false;
-        allow delete: if isDeveloperIdentity();
-      }
-    }
-
-    match /support_threads/{threadId} {
-      allow get, list: if isSignedIn() && (
-        existing().userId == request.auth.uid ||
-        existing().developerUid == request.auth.uid ||
-        isDeveloperIdentity()
-      );
-      allow create: if isSignedIn()
-        && isValidSupportThread()
-        && incoming().userId == request.auth.uid
-        && incoming().status == 'OPEN';
-      allow update: if isSignedIn()
-        && isValidSupportThread()
-        && incoming().userId == existing().userId
-        && (
-          isDeveloperIdentity()
-          || (existing().userId == request.auth.uid && incoming().status == existing().status)
-        );
-      allow delete: if isDeveloperIdentity();
-
-      match /messages/{messageId} {
-        allow get, list: if isSignedIn() && (
-          existing().threadOwnerId == request.auth.uid ||
-          existing().developerUid == request.auth.uid ||
-          isDeveloperIdentity()
-        );
-        allow create: if isSignedIn()
-          && isValidSupportMessage()
-          && (
-            (incoming().threadOwnerId == request.auth.uid && incoming().senderRole == 'USER')
-            || (isDeveloperIdentity() && incoming().senderRole == 'DEVELOPER')
-          );
-        allow update: if isDeveloperIdentity();
-        allow delete: if isDeveloperIdentity();
-      }
+      allow delete: if isSignedIn() &&
+                       isValidId(likeId) &&
+                       existing().userId == request.auth.uid;
     }
   }
 }
